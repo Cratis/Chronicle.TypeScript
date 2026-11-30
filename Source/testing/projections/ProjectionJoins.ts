@@ -7,9 +7,9 @@ import type { ProjectionJoinRecord } from './ProjectionJoinRecord.js';
 
 /** The kernel's join AutoMap differs from From: explicitly consumed sources are not mapped again. */
 export class ProjectionJoins {
-    /** Builds the effective root join mappings, including inherited settings and exclusions. */
-    static properties(definition: ProjectionDefinition, eventSchema: JsonSchema, modelSchema: JsonSchema): Record<string, string> {
-        const join = (definition.Join[0] as ProjectionJoinRecord).Value;
+    /** Builds the effective mappings of one root join, including inherited settings and exclusions. */
+    static properties(definition: ProjectionDefinition, record: ProjectionJoinRecord, eventSchema: JsonSchema, modelSchema: JsonSchema): Record<string, string> {
+        const join = record.Value;
         const properties = { ...join.Properties };
         const autoMap = (join.AutoMap ?? AutoMap.Inherit) === AutoMap.Inherit ? definition.AutoMap : join.AutoMap;
         if (autoMap === AutoMap.Disabled) return properties;
