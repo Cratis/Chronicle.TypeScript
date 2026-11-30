@@ -280,11 +280,11 @@ export class ProjectionDefinitionCompiler {
         const eventSequenceId = getEventSequenceMetadata(type);
         const properties = TypeIntrospector.getTrackedProperties(type);
         const prototype = type.prototype;
-        const collection = createModelBoundCollection(type, properties);
+        const collection = createModelBoundCollection(type, prototype, properties);
 
         collectClassLevelMappings(type, collection);
         for (const property of properties) {
-            collectPropertyMappings(type, property, collection);
+            collectPropertyMappings({ type, prototype }, property, collection);
         }
 
         const lowering = this.lowerVariant(type, collection);
@@ -495,10 +495,10 @@ function createSharedMappingCollector(overrides: Map<string, string>): SharedMap
     };
 }
 
-function createModelBoundCollection(type: Constructor, properties: string[]): ModelBoundCollection {
+function createModelBoundCollection(type: Constructor, prototype: object, properties: string[]): ModelBoundCollection {
     const overrides = new Map<string, string>();
     const declaredFrom = new Set(getFromEventMetadata(type).map(entry => getEventTypeMapKey(toContractEventType(entry.eventType))));
-    const subscribesToAllEvents = properties.some(property => getFromAllEventsMetadata(type.prototype, property) !== undefined);
+    const subscribesToAllEvents = properties.some(property => getFromAllEventsMetadata(prototype, property) !== undefined);
     if (subscribesToAllEvents) overrides.set('SubscribesToAllEvents', '@fromAllEvents');
     return {
         overrides,
@@ -599,8 +599,8 @@ function collectClearWithMappings(prototype: object, property: string, collectio
     }
 }
 
-function collectPropertyMappings(type: Constructor, property: string, collection: ModelBoundCollection): void {
-    const prototype = type.prototype;
+function collectPropertyMappings(owner: { type: Constructor; prototype: object }, property: string, collection: ModelBoundCollection): void {
+    const { type, prototype } = owner;
     recordDeclaredMappings(prototype, property, collection);
     applyPropertyMappings(prototype, property, collection.fromByEventType);
     collectJoinMappings(prototype, property, collection);

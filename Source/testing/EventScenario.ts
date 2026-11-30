@@ -265,16 +265,21 @@ function validateRemovalReferences(eventTypes: Constructor[], definitions: Reado
 
 type ScenarioArtifacts = NonNullable<EventScenarioOptions['artifacts']>;
 
-function resolveScenarioConstraints(options: EventScenarioOptions, artifacts: ScenarioArtifacts,
-    eventTypes: Constructor[]): InProcessConstraints | undefined {
-    const selectedArtifacts = options.artifacts;
-    const selectedConstraints = selectedArtifacts?.constraints;
+type ScenarioSelection = {
+    selectedArtifacts: ScenarioArtifacts | undefined;
+    selectedConstraints: Constructor[] | undefined;
+    artifacts: ScenarioArtifacts;
+    eventTypes: Constructor[];
+};
+
+function resolveScenarioConstraints(options: EventScenarioOptions, selection: ScenarioSelection): InProcessConstraints | undefined {
+    const { selectedArtifacts, selectedConstraints, artifacts, eventTypes } = selection;
     rejectEmptyConstraintCatalog(options, selectedConstraints);
-    if (options.constraints === 'disabled') return undefined;
     const discoveredArtifacts = selectedArtifacts && selectedConstraints === undefined
         ? new DefaultClientArtifactsProvider(TypeDiscoverer.default) : undefined;
     const discovered = selectedConstraints ?? discoveredArtifacts?.constraints ?? artifacts.constraints;
-    return compileScenarioConstraints(eventTypes, discoveredArtifacts, discovered);
+    return options.constraints === 'disabled' ? undefined
+        : compileScenarioConstraints(eventTypes, discoveredArtifacts, discovered);
 }
 
 function rejectEmptyConstraintCatalog(options: EventScenarioOptions, selectedConstraints: readonly Constructor[] | undefined): void {
@@ -298,9 +303,11 @@ export class EventScenario {
     readonly when: EventScenarioWhenBuilder;
 
     constructor(options: EventScenarioOptions = {}) {
-        const artifacts = options.artifacts ?? new DefaultClientArtifactsProvider(TypeDiscoverer.default);
+        const selectedArtifacts = options.artifacts;
+        const selectedConstraints = selectedArtifacts?.constraints;
+        const artifacts = selectedArtifacts ?? new DefaultClientArtifactsProvider(TypeDiscoverer.default);
         const eventTypes = [...artifacts.eventTypes];
-        const constraints = resolveScenarioConstraints(options, artifacts, eventTypes);
+        const constraints = resolveScenarioConstraints(options, { selectedArtifacts, selectedConstraints, artifacts, eventTypes });
         rejectEventTypeMigrations(artifacts);
         const sequence = new InProcessEventSequence(options, eventTypes, constraints);
         this.eventSequence = sequence;
