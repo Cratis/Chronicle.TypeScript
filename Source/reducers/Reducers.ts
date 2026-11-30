@@ -427,7 +427,8 @@ export class Reducers implements IReducers {
                 const notification = this.beginReduction(session, operation, partitions);
                 await this.notifyReplayTransition(session, operation, notification);
                 // Standalone replay notifications have no pending kernel delivery to acknowledge.
-                if (operation.ReplayState !== ReplayState.REPLAY_STATE_None && partitions.every(partition => !partition.events.length)) continue;
+                if (operation.ReplayState !== ReplayState.REPLAY_STATE_None && !operation.DeliveryId
+                    && partitions.every(partition => !partition.events.length)) continue;
                 const context = createBatchContext({ observerId: id, eventStore: this._eventStoreName, namespace: this._namespace,
                     eventSequenceId: session.eventSequenceId, signal: controller.signal }, operation, partitions);
                 const outcomes = await runConcurrently(partitions, getMaxConcurrency(reducerType),
