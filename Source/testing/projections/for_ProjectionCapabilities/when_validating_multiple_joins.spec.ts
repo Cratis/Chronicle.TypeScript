@@ -51,6 +51,16 @@ describe('when validating multiple root joins before replay', () => {
         expect(construct).toThrow(UnsupportedProjectionOperation);
     });
 
+    it.each(['Week', 'true', 'True', 'false', 'False'])('should reject %s as a join target', target => {
+        const construct = create(fluent, ({ joins, schema, from }) => {
+            schema.properties![target] = { type: 'string' };
+            from[0].Value.Properties[target] = from[0].Value.Properties[joins[0].Value.On];
+            joins[0].Value.On = target;
+        });
+        expect(construct).toThrow(UnsupportedProjectionOperation);
+        expect(construct).toThrow('joins require a direct non-identifier read-model property');
+    });
+
     const unsupported: Array<[string, string, (input: Input) => void]> = [
         ['two joins of one event type', 'multiple join subscriptions require a kernel-backed test', ({ joins }) => { joins.push(structuredClone(joins[0])); }],
         ['two joins mapping one property', 'joins mapping the same property as Join[MultipleJoinsCustomerNamed:1]',

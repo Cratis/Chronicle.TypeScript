@@ -11,6 +11,10 @@ import type { ProjectionJoinValidationContext } from './ProjectionJoinValidation
 import { ProjectionJoins } from './ProjectionJoins.js';
 import { ProjectionJoinChildrenCapabilities } from './ProjectionJoinChildrenCapabilities.js';
 
+// Pinned kernel: LiteralExpressionResolver.TryRead reserves the booleans;
+// PropertyPath resolves Week through DerivedPropertyFunctions even without parentheses.
+const reservedNames = ['true', 'True', 'false', 'False', 'Week'];
+
 /** The string-only root joins, one per join event type, proven by the joins-* packaged-kernel fixtures. */
 export class ProjectionJoinsCapabilities {
     /** Rejects unproven join shapes before any history is replayed. */
@@ -73,7 +77,7 @@ export class ProjectionJoinsCapabilities {
     }
 
     private static validTarget(on: string, schema: JsonSchema): boolean {
-        return !!on && on !== 'id' && /^[A-Za-z_]\w*$/.test(on) && !!schema.properties?.[on];
+        return !!on && on !== 'id' && /^[A-Za-z_]\w*$/.test(on) && !reservedNames.includes(on) && !!schema.properties?.[on];
     }
 
     private static checkRootSchema(definition: ProjectionDefinition, context: ProjectionJoinValidationContext): void {
@@ -162,10 +166,7 @@ export class ProjectionJoinsCapabilities {
     }
 
     private static checkStringMapping(eventSchema: JsonSchema, expression: string, path: string, context: ProjectionJoinValidationContext): void {
-        // Pinned kernel: LiteralExpressionResolver.TryRead reserves the booleans;
-        // PropertyPath resolves Week through DerivedPropertyFunctions even without parentheses.
-        const reserved = ['true', 'True', 'false', 'False', 'Week'];
-        const directProperty = /^[A-Za-z_]\w*$/.test(expression) && !reserved.includes(expression);
+        const directProperty = /^[A-Za-z_]\w*$/.test(expression) && !reservedNames.includes(expression);
         if (!directProperty || !this.plainString(eventSchema.properties?.[expression])) {
             context.reject(path, 'joins support direct plain string event-property mappings only; context, constants and other expressions require a kernel-backed test');
         }
