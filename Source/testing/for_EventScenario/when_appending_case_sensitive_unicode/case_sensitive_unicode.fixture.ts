@@ -17,7 +17,7 @@ const should = (value: unknown): Assertion => (value as { should: Assertion }).s
 type TextEvent = { key: string };
 type PairEvent = TextEvent & { other: string };
 type Types = { text: Constructor<TextEvent>; pair: Constructor<PairEvent>; sibling: Constructor<TextEvent> };
-type Shape = 'plain' | 'scoped' | 'ignoreCasing' | 'composite' | 'removable' | 'overlapping' | 'shared' | 'multiple';
+type Shape = 'plain' | 'scoped' | 'composite' | 'removable' | 'overlapping' | 'shared' | 'multiple';
 type Operation = { mode: string; events: Array<{ source: string; content: string }> };
 type History = { source: string; sequence: string; content: Record<string, unknown>; hash: string | undefined };
 type WireViolation = { ConstraintName: string; Message: string; Details: Record<string, string> };
@@ -39,7 +39,6 @@ function define(builder: IConstraintBuilder, types: Types, shape: Shape, seconda
         else if (shape === 'overlapping') key.on(types.pair, event => event.key);
         else key.on(types.text, event => event.key);
         if (shape === 'shared') key.on(types.sibling, event => event.key);
-        if (shape === 'ignoreCasing') key.ignoreCasing();
         if (shape === 'removable') key.removedWith(types.sibling);
     });
 }
@@ -180,7 +179,7 @@ export function caseSensitiveUnicode(types: Types): void {
         }
     });
     describe('when measured scalars are used outside the isolated case-sensitive single-property shape', () => {
-        for (const shape of ['ignoreCasing', 'scoped', 'composite', 'removable', 'overlapping', 'shared', 'multiple'] as const) {
+        for (const shape of ['scoped', 'composite', 'removable', 'overlapping', 'shared', 'multiple'] as const) {
             for (const value of candidates) rejectText(types, value, shape);
         }
     });

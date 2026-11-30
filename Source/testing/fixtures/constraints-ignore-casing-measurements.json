@@ -12,7 +12,7 @@
   "oracle": "eventScenario",
   "constraintDescriptorSha256": "9aa6a0fb78fe79f136dda3da99d3dedf7f0d30a74024b38709b0c7037a08a813",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
-  "definitionSource": "One unscoped single-property ignoreCasing unique definition over a plain string field. The kernel hashes the UTF-8 SHA-256 of string.ToLowerInvariant() over the dash-joined property strings; every case is a fresh scenario. The admitted non-ASCII scalars are exactly U+00C9, U+00DF, U+00E9, U+00F8 and U+0301; there is no normalization and no full Unicode case folding. Measured with the packaged Chronicle 19.30.0 engine on .NET 11.0.0 on macOS arm64 with ICU globalization (InvariantGlobalization not set); Linux CI parity is checked by yarn oracle:check.",
+  "definitionSource": "One unscoped single-property ignoreCasing unique definition over a plain string field. The kernel hashes the UTF-8 SHA-256 of string.ToLowerInvariant() over the dash-joined property strings; every case is a fresh scenario. The non-ASCII measurements cover U+00C9, U+00DF, U+00E9, U+00F8, U+0130, U+0131, U+0301, U+039B, U+03A3, U+03A9, U+03BB, U+03C2, U+03C3, U+0416, U+0436, U+2126, U+212A and U+4E2D; there is no normalization and no full Unicode case folding. Measured with the packaged Chronicle 19.30.0 engine on .NET 11.0.0 on macOS arm64 with ICU globalization (InvariantGlobalization not set); Linux CI parity is checked by yarn oracle:check.",
   "fieldSchemas": {
     "OracleFieldText": {
       "type": "string"
@@ -574,6 +574,220 @@
             {
               "source": "b7",
               "content": "{\"key\":\"y\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "lambda-cyrillic-zhe-and-han",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 3,
+      "operations": [
+        {
+          "mode": "batch",
+          "events": [
+            {
+              "source": "s1",
+              "content": "{\"key\":\"\\u039b\"}"
+            },
+            {
+              "source": "s2",
+              "content": "{\"key\":\"\\u0416\"}"
+            },
+            {
+              "source": "s3",
+              "content": "{\"key\":\"\\u4e2d\"}"
+            }
+          ]
+        },
+        {
+          "mode": "batch",
+          "events": [
+            {
+              "source": "s4",
+              "content": "{\"key\":\"A\\u039b\\u0416\\u4e2d\"}"
+            },
+            {
+              "source": "s5",
+              "content": "{\"key\":\"\\u03bb\"}"
+            },
+            {
+              "source": "s6",
+              "content": "{\"key\":\"\\u0436\"}"
+            },
+            {
+              "source": "s7",
+              "content": "{\"key\":\"\\u4e2d\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "s8",
+              "content": "{\"key\":\"a\\u03bb\\u0436\\u4e2d\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sigma-with-and-without-word-context",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 6,
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "s1",
+              "content": "{\"key\":\"\\u03a3\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "s2",
+              "content": "{\"key\":\"\\u03c3\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "s3",
+              "content": "{\"key\":\"\\u03c2\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "s4",
+              "content": "{\"key\":\"A\\u03a3\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "s5",
+              "content": "{\"key\":\"a\\u03c3\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "s6",
+              "content": "{\"key\":\"a\\u03c2\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "dotted-and-dotless-i",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 4,
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "s1",
+              "content": "{\"key\":\"\\u0130\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "s2",
+              "content": "{\"key\":\"i\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "s3",
+              "content": "{\"key\":\"I\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "s4",
+              "content": "{\"key\":\"\\u0131\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "kelvin-and-ohm-signs",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 5,
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "s1",
+              "content": "{\"key\":\"\\u212a\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "s2",
+              "content": "{\"key\":\"k\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "s3",
+              "content": "{\"key\":\"\\u2126\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "s4",
+              "content": "{\"key\":\"\\u03a9\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "s5",
+              "content": "{\"key\":\"A\\u2126\\u212a\"}"
             }
           ]
         }
@@ -2351,6 +2565,831 @@
           "utf8Sha256": "d48b452a88ac264c8b303ab6ecd9e7d12e38fa4b8cd21aa104b5b3acf83accf3",
           "scalars": [
             248
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0",
+            "1",
+            "2"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "Λ"
+              },
+              "hash": "D4cBG7fqV91FikPT3wSWKCtfNXPsofdTbQowMyiXRfY="
+            },
+            {
+              "source": "s2",
+              "sequence": "1",
+              "content": {
+                "key": "Ж"
+              },
+              "hash": "8237tSBI2yF5p7JExo1hnYfHRyXS/f6EH+ILNR4LKYM="
+            },
+            {
+              "source": "s3",
+              "sequence": "2",
+              "content": {
+                "key": "中"
+              },
+              "hash": "bK6Jt8+DRDC5C6tdLv5OdS+IdIDR4/hfggEQKNeFkiw="
+            }
+          ],
+          "next": "3"
+        },
+        {
+          "success": false,
+          "sequences": [],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "λ"
+              }
+            },
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "1",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 1",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "ж"
+              }
+            },
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "2",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 2",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "中"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "Λ"
+              },
+              "hash": "D4cBG7fqV91FikPT3wSWKCtfNXPsofdTbQowMyiXRfY="
+            },
+            {
+              "source": "s2",
+              "sequence": "1",
+              "content": {
+                "key": "Ж"
+              },
+              "hash": "8237tSBI2yF5p7JExo1hnYfHRyXS/f6EH+ILNR4LKYM="
+            },
+            {
+              "source": "s3",
+              "sequence": "2",
+              "content": {
+                "key": "中"
+              },
+              "hash": "bK6Jt8+DRDC5C6tdLv5OdS+IdIDR4/hfggEQKNeFkiw="
+            }
+          ],
+          "next": "3"
+        },
+        {
+          "success": true,
+          "sequences": [
+            "3"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "Λ"
+              },
+              "hash": "D4cBG7fqV91FikPT3wSWKCtfNXPsofdTbQowMyiXRfY="
+            },
+            {
+              "source": "s2",
+              "sequence": "1",
+              "content": {
+                "key": "Ж"
+              },
+              "hash": "8237tSBI2yF5p7JExo1hnYfHRyXS/f6EH+ILNR4LKYM="
+            },
+            {
+              "source": "s3",
+              "sequence": "2",
+              "content": {
+                "key": "中"
+              },
+              "hash": "bK6Jt8+DRDC5C6tdLv5OdS+IdIDR4/hfggEQKNeFkiw="
+            },
+            {
+              "source": "s8",
+              "sequence": "3",
+              "content": {
+                "key": "aλж中"
+              },
+              "hash": "eXgFLwq1tNmBvHB6YVeu5Q9HjULmqduATw2Z+bV2Was="
+            }
+          ],
+          "next": "4"
+        }
+      ],
+      "casingObservations": [
+        {
+          "input": "AΛЖ中",
+          "lowered": "aλж中",
+          "utf8Sha256": "9ec84fb913b672beeb7fffc31a6ba886f13843c8539a057a6e980c0750a948aa",
+          "scalars": [
+            97,
+            955,
+            1078,
+            20013
+          ]
+        },
+        {
+          "input": "aλж中",
+          "lowered": "aλж中",
+          "utf8Sha256": "9ec84fb913b672beeb7fffc31a6ba886f13843c8539a057a6e980c0750a948aa",
+          "scalars": [
+            97,
+            955,
+            1078,
+            20013
+          ]
+        },
+        {
+          "input": "Λ",
+          "lowered": "λ",
+          "utf8Sha256": "6bb5604cb68c1e249874295f9dad38394b818646a41a813af58598b72f0c221b",
+          "scalars": [
+            955
+          ]
+        },
+        {
+          "input": "λ",
+          "lowered": "λ",
+          "utf8Sha256": "6bb5604cb68c1e249874295f9dad38394b818646a41a813af58598b72f0c221b",
+          "scalars": [
+            955
+          ]
+        },
+        {
+          "input": "Ж",
+          "lowered": "ж",
+          "utf8Sha256": "dd591284d827e17f0f15706e4e430548c62b4f93d2847e0fcc7972b4aed83551",
+          "scalars": [
+            1078
+          ]
+        },
+        {
+          "input": "ж",
+          "lowered": "ж",
+          "utf8Sha256": "dd591284d827e17f0f15706e4e430548c62b4f93d2847e0fcc7972b4aed83551",
+          "scalars": [
+            1078
+          ]
+        },
+        {
+          "input": "中",
+          "lowered": "中",
+          "utf8Sha256": "a567bdaa11367f260f0708391f4d10766b5962f565d9e432f17981a3584fe1e2",
+          "scalars": [
+            20013
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "Σ"
+              },
+              "hash": "VTQ5wDc0oDCGfhDVeFZc4KXwXOj7zJL+pgORhoPIS9Q="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "σ"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "Σ"
+              },
+              "hash": "VTQ5wDc0oDCGfhDVeFZc4KXwXOj7zJL+pgORhoPIS9Q="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": true,
+          "sequences": [
+            "1"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "Σ"
+              },
+              "hash": "VTQ5wDc0oDCGfhDVeFZc4KXwXOj7zJL+pgORhoPIS9Q="
+            },
+            {
+              "source": "s3",
+              "sequence": "1",
+              "content": {
+                "key": "ς"
+              },
+              "hash": "jWou/ZeUxnES36Bsxot0QZt8gUJGLOkqTd9XGuTN5F4="
+            }
+          ],
+          "next": "2"
+        },
+        {
+          "success": true,
+          "sequences": [
+            "2"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "Σ"
+              },
+              "hash": "VTQ5wDc0oDCGfhDVeFZc4KXwXOj7zJL+pgORhoPIS9Q="
+            },
+            {
+              "source": "s3",
+              "sequence": "1",
+              "content": {
+                "key": "ς"
+              },
+              "hash": "jWou/ZeUxnES36Bsxot0QZt8gUJGLOkqTd9XGuTN5F4="
+            },
+            {
+              "source": "s4",
+              "sequence": "2",
+              "content": {
+                "key": "AΣ"
+              },
+              "hash": "T6Yub/kuBOu0XlUlNUAofXFkvztKEczHqRCmElnHVmY="
+            }
+          ],
+          "next": "3"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "2",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 2",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "aσ"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "Σ"
+              },
+              "hash": "VTQ5wDc0oDCGfhDVeFZc4KXwXOj7zJL+pgORhoPIS9Q="
+            },
+            {
+              "source": "s3",
+              "sequence": "1",
+              "content": {
+                "key": "ς"
+              },
+              "hash": "jWou/ZeUxnES36Bsxot0QZt8gUJGLOkqTd9XGuTN5F4="
+            },
+            {
+              "source": "s4",
+              "sequence": "2",
+              "content": {
+                "key": "AΣ"
+              },
+              "hash": "T6Yub/kuBOu0XlUlNUAofXFkvztKEczHqRCmElnHVmY="
+            }
+          ],
+          "next": "3"
+        },
+        {
+          "success": true,
+          "sequences": [
+            "3"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "Σ"
+              },
+              "hash": "VTQ5wDc0oDCGfhDVeFZc4KXwXOj7zJL+pgORhoPIS9Q="
+            },
+            {
+              "source": "s3",
+              "sequence": "1",
+              "content": {
+                "key": "ς"
+              },
+              "hash": "jWou/ZeUxnES36Bsxot0QZt8gUJGLOkqTd9XGuTN5F4="
+            },
+            {
+              "source": "s4",
+              "sequence": "2",
+              "content": {
+                "key": "AΣ"
+              },
+              "hash": "T6Yub/kuBOu0XlUlNUAofXFkvztKEczHqRCmElnHVmY="
+            },
+            {
+              "source": "s6",
+              "sequence": "3",
+              "content": {
+                "key": "aς"
+              },
+              "hash": "lTWA7LXbMVddjfwDOVGp1q4fTC/q0bBh9wBko4ugw3I="
+            }
+          ],
+          "next": "4"
+        }
+      ],
+      "casingObservations": [
+        {
+          "input": "AΣ",
+          "lowered": "aσ",
+          "utf8Sha256": "f052cc9681d777a037fbf2f193a7bc9b33b0d70c0c2149934f5780ee129fce49",
+          "scalars": [
+            97,
+            963
+          ]
+        },
+        {
+          "input": "aς",
+          "lowered": "aς",
+          "utf8Sha256": "fe8cb39e3de8188636f1c9f78f85d13a535168f2a8ce39ec6002a3bb1bfee3a7",
+          "scalars": [
+            97,
+            962
+          ]
+        },
+        {
+          "input": "aσ",
+          "lowered": "aσ",
+          "utf8Sha256": "f052cc9681d777a037fbf2f193a7bc9b33b0d70c0c2149934f5780ee129fce49",
+          "scalars": [
+            97,
+            963
+          ]
+        },
+        {
+          "input": "Σ",
+          "lowered": "σ",
+          "utf8Sha256": "ff59ed1e562b056aea9bfdf757bada8c1eb638b10b75bfc7835beca4c2db0360",
+          "scalars": [
+            963
+          ]
+        },
+        {
+          "input": "ς",
+          "lowered": "ς",
+          "utf8Sha256": "c720c9b7ea6f974386b2a35e224b86538696819cbb1062c44a16521a5f3056b1",
+          "scalars": [
+            962
+          ]
+        },
+        {
+          "input": "σ",
+          "lowered": "σ",
+          "utf8Sha256": "ff59ed1e562b056aea9bfdf757bada8c1eb638b10b75bfc7835beca4c2db0360",
+          "scalars": [
+            963
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "İ"
+              },
+              "hash": "m3YuETCFyQYCeA+sknynAzo6U+XDEkauhTNMeN8OUuY="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": true,
+          "sequences": [
+            "1"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "İ"
+              },
+              "hash": "m3YuETCFyQYCeA+sknynAzo6U+XDEkauhTNMeN8OUuY="
+            },
+            {
+              "source": "s2",
+              "sequence": "1",
+              "content": {
+                "key": "i"
+              },
+              "hash": "SToc4xiqK68xGLrVZA2SjVCcfd0oErCXnlQ5EjWoAI0="
+            }
+          ],
+          "next": "2"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "1",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 1",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "I"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "İ"
+              },
+              "hash": "m3YuETCFyQYCeA+sknynAzo6U+XDEkauhTNMeN8OUuY="
+            },
+            {
+              "source": "s2",
+              "sequence": "1",
+              "content": {
+                "key": "i"
+              },
+              "hash": "SToc4xiqK68xGLrVZA2SjVCcfd0oErCXnlQ5EjWoAI0="
+            }
+          ],
+          "next": "2"
+        },
+        {
+          "success": true,
+          "sequences": [
+            "2"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "İ"
+              },
+              "hash": "m3YuETCFyQYCeA+sknynAzo6U+XDEkauhTNMeN8OUuY="
+            },
+            {
+              "source": "s2",
+              "sequence": "1",
+              "content": {
+                "key": "i"
+              },
+              "hash": "SToc4xiqK68xGLrVZA2SjVCcfd0oErCXnlQ5EjWoAI0="
+            },
+            {
+              "source": "s4",
+              "sequence": "2",
+              "content": {
+                "key": "ı"
+              },
+              "hash": "p2AGRmQd+hCsWmDFktlVag6wsnT52O0HhjsPH+0zxPs="
+            }
+          ],
+          "next": "3"
+        }
+      ],
+      "casingObservations": [
+        {
+          "input": "I",
+          "lowered": "i",
+          "utf8Sha256": "de7d1b721a1e0632b7cf04edf5032c8ecffa9f9a08492152b926f1a5a7e765d7",
+          "scalars": [
+            105
+          ]
+        },
+        {
+          "input": "i",
+          "lowered": "i",
+          "utf8Sha256": "de7d1b721a1e0632b7cf04edf5032c8ecffa9f9a08492152b926f1a5a7e765d7",
+          "scalars": [
+            105
+          ]
+        },
+        {
+          "input": "İ",
+          "lowered": "İ",
+          "utf8Sha256": "a65018cffe8e0ed3f3112a79326e4c9718dc498a1f18a3a72f2f77c792c48b70",
+          "scalars": [
+            304
+          ]
+        },
+        {
+          "input": "ı",
+          "lowered": "ı",
+          "utf8Sha256": "544bc1a8b6aad8d7553a578c8602fb5ea913a8a118c13900fa2a36c80880899a",
+          "scalars": [
+            305
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "K"
+              },
+              "hash": "nd44jLtdKvUZjF3ZgMGMS9xv3MKhkKej4XaGr7oYqs0="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "k"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "K"
+              },
+              "hash": "nd44jLtdKvUZjF3ZgMGMS9xv3MKhkKej4XaGr7oYqs0="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": true,
+          "sequences": [
+            "1"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "K"
+              },
+              "hash": "nd44jLtdKvUZjF3ZgMGMS9xv3MKhkKej4XaGr7oYqs0="
+            },
+            {
+              "source": "s3",
+              "sequence": "1",
+              "content": {
+                "key": "Ω"
+              },
+              "hash": "M+L6Z077Z36Ohb6L/FNIEmJfPiV5l4Qn/u58nSYoPx4="
+            }
+          ],
+          "next": "2"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "1",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 1",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "Ω"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "K"
+              },
+              "hash": "nd44jLtdKvUZjF3ZgMGMS9xv3MKhkKej4XaGr7oYqs0="
+            },
+            {
+              "source": "s3",
+              "sequence": "1",
+              "content": {
+                "key": "Ω"
+              },
+              "hash": "M+L6Z077Z36Ohb6L/FNIEmJfPiV5l4Qn/u58nSYoPx4="
+            }
+          ],
+          "next": "2"
+        },
+        {
+          "success": true,
+          "sequences": [
+            "2"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "s1",
+              "sequence": "0",
+              "content": {
+                "key": "K"
+              },
+              "hash": "nd44jLtdKvUZjF3ZgMGMS9xv3MKhkKej4XaGr7oYqs0="
+            },
+            {
+              "source": "s3",
+              "sequence": "1",
+              "content": {
+                "key": "Ω"
+              },
+              "hash": "M+L6Z077Z36Ohb6L/FNIEmJfPiV5l4Qn/u58nSYoPx4="
+            },
+            {
+              "source": "s5",
+              "sequence": "2",
+              "content": {
+                "key": "AΩK"
+              },
+              "hash": "rVq1aik9n+H8dVGmLXN/iSMIz/cKFmKL3tPyOrCH1y0="
+            }
+          ],
+          "next": "3"
+        }
+      ],
+      "casingObservations": [
+        {
+          "input": "AΩK",
+          "lowered": "aωk",
+          "utf8Sha256": "47519eb6ad8e713315773d81129420b3a2984075ee946285d80af473d3c4007e",
+          "scalars": [
+            97,
+            969,
+            107
+          ]
+        },
+        {
+          "input": "k",
+          "lowered": "k",
+          "utf8Sha256": "8254c329a92850f6d539dd376f4816ee2764517da5e0235514af433164480d7a",
+          "scalars": [
+            107
+          ]
+        },
+        {
+          "input": "Ω",
+          "lowered": "ω",
+          "utf8Sha256": "faed5da5f84f2ee9ea8e56403800503b3910a735270a7b2e8b39a182d5ffa615",
+          "scalars": [
+            969
+          ]
+        },
+        {
+          "input": "Ω",
+          "lowered": "ω",
+          "utf8Sha256": "faed5da5f84f2ee9ea8e56403800503b3910a735270a7b2e8b39a182d5ffa615",
+          "scalars": [
+            969
+          ]
+        },
+        {
+          "input": "K",
+          "lowered": "k",
+          "utf8Sha256": "8254c329a92850f6d539dd376f4816ee2764517da5e0235514af433164480d7a",
+          "scalars": [
+            107
           ]
         }
       ]
