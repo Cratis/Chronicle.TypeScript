@@ -339,7 +339,7 @@ export class ProjectionDefinitionCompiler {
             return contractType;
         });
         const from = Array.from(fromByEventType.values());
-        const globalHandlers = this.collectGlobalHandlers(variantMetadata.identity, overrides);
+        const globalHandlers = this.collectGlobalHandlers(variantMetadata, overrides);
         const memberNames = new Set(getReadModelMetadata(type)?.members.keys() ?? TypeIntrospector.getMembers(type).keys());
         const merged = mergeGlobalHandlers(type.name, memberNames, from, globalHandlers);
         const reclassified = reclassify(type.name, merged, join, enteringEventTypes, variantMetadata.key);
@@ -352,10 +352,10 @@ export class ProjectionDefinitionCompiler {
         };
     }
 
-    private collectGlobalHandlers(identity: Function, overrides: Map<string, string>): Map<string, FromRecord[]> {
+    private collectGlobalHandlers(variantMetadata: { identity: Function }, overrides: Map<string, string>): Map<string, FromRecord[]> {
         const globalHandlers = new Map<string, FromRecord[]>();
         for (const handlerType of this._clientArtifacts.globalForHandlers) {
-            if (getGlobalForMetadata(handlerType)?.identity !== identity) continue;
+            if (getGlobalForMetadata(handlerType)?.identity !== variantMetadata.identity) continue;
             const records = this.buildFromRecordsForType(handlerType);
             globalHandlers.set(handlerType.name, records);
             recordGlobalHandlerOverrides(records, `@globalFor(${handlerType.name})`, overrides);
