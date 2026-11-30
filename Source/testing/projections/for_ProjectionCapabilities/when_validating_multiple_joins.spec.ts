@@ -31,8 +31,28 @@ describe('when validating multiple root joins before replay', () => {
         expect(create(autoMapped)).not.toThrow();
     });
 
+    it.each([1, 3])('should reject split From subscriptions with %i joins', count => {
+        const construct = create(fluent, ({ definition, joins, from }) => {
+            joins.splice(count);
+            definition.AutoMap = AutoMap.Disabled;
+            const second = structuredClone(from[0]);
+            delete from[0].Value.Properties.productId;
+            delete second.Value.Properties.customerId;
+            from.push(second);
+        });
+        expect(construct).toThrow('duplicate From subscriptions');
+    });
+
+    it.each(['Week', 'true', 'True', 'false', 'False'])('should reject %s as a join source field', expression => {
+        const construct = create(fluent, ({ joins, eventSchemas }) => {
+            eventSchemas.get(joins[0].Key.Id)!.properties![expression] = { type: 'string' };
+            joins[0].Value.Properties.customerName = expression;
+        });
+        expect(construct).toThrow(UnsupportedProjectionOperation);
+    });
+
     const unsupported: Array<[string, string, (input: Input) => void]> = [
-        ['two joins of one event type', 'multiple join subscriptions to one event type', ({ joins }) => { joins.push(structuredClone(joins[0])); }],
+        ['two joins of one event type', 'multiple join subscriptions require a kernel-backed test', ({ joins }) => { joins.push(structuredClone(joins[0])); }],
         ['two joins mapping one property', 'joins mapping the same property as Join[MultipleJoinsCustomerNamed:1]',
             ({ joins }) => { joins[1].Value.Properties = { customerName: 'city' }; }],
         ['a join mapping the target of another join', 'a join cannot map the join target of another join',

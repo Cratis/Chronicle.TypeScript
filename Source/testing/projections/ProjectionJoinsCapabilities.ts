@@ -52,7 +52,7 @@ export class ProjectionJoinsCapabilities {
 
     private static checkInteractions(definition: ProjectionDefinition, joins: ProjectionJoinRecord[], path: string, context: ProjectionJoinValidationContext): void {
         const { reject } = context;
-        if (new Set(joins.map(join => join.Key.Id)).size !== joins.length) reject(path, 'multiple join subscriptions to one event type require a kernel-backed test');
+        if (new Set(joins.map(join => join.Key.Id)).size !== joins.length) reject(path, 'multiple join subscriptions require a kernel-backed test');
         if (Object.keys(definition.Children ?? {}).length && !this.supportsChildren(definition, joins, context)) {
             reject(path, 'root joins combined with children require a kernel-backed test');
         }
@@ -122,7 +122,13 @@ export class ProjectionJoinsCapabilities {
     }
 
     private static checkFromMappings(definition: ProjectionDefinition, joins: ProjectionJoinRecord[], joined: ReadonlyMap<string, string>, context: ProjectionJoinValidationContext): void {
-        const mapped = new Set((definition.From as FromRecord[] ?? []).flatMap(entry => this.checkFrom(definition, entry, joined, context)));
+        const subscriptions = (definition.From ?? []) as FromRecord[];
+        const seen = new Set<string>();
+        for (const { Key } of subscriptions) {
+            if (seen.has(Key.Id)) context.reject(eventContractPath('From', Key), 'duplicate From subscriptions for one event type are not supported');
+            seen.add(Key.Id);
+        }
+        const mapped = new Set(subscriptions.flatMap(entry => this.checkFrom(definition, entry, joined, context)));
         for (const join of joins.filter(candidate => !mapped.has(candidate.Value.On))) {
             context.reject(`${eventContractPath('Join', join.Key)}.On`, 'joins require a From mapping for the join target; join-only projections require a kernel-backed test');
         }
@@ -156,7 +162,11 @@ export class ProjectionJoinsCapabilities {
     }
 
     private static checkStringMapping(eventSchema: JsonSchema, expression: string, path: string, context: ProjectionJoinValidationContext): void {
-        if (!/^[A-Za-z_]\w*$/.test(expression) || !this.plainString(eventSchema.properties?.[expression])) {
+        // Pinned kernel: LiteralExpressionResolver.TryRead reserves the booleans;
+        // PropertyPath resolves Week through DerivedPropertyFunctions even without parentheses.
+        const reserved = ['true', 'True', 'false', 'False', 'Week'];
+        const directProperty = /^[A-Za-z_]\w*$/.test(expression) && !reserved.includes(expression);
+        if (!directProperty || !this.plainString(eventSchema.properties?.[expression])) {
             context.reject(path, 'joins support direct plain string event-property mappings only; context, constants and other expressions require a kernel-backed test');
         }
     }
