@@ -12,7 +12,8 @@
     "descriptorSha256": "4427225cae8a9c52a8384bae7df167372485e5a723754dbee1c36b767dc41eb2"
   },
   "constraintDescriptorSha256": "9aa6a0fb78fe79f136dda3da99d3dedf7f0d30a74024b38709b0c7037a08a813",
-  "definitionSource": "Explicit unscoped single-property definitions installed and asserted by FieldConstraintOracle against Cratis.Chronicle.Testing 19.26.2; literal JSON sent directly to the packaged append service without .NET client normalization.",
+  "definitionSource": "Explicit unscoped single-property definitions installed and asserted by FieldConstraintOracle against the pinned Cratis.Chronicle.Testing package; literal JSON sent directly to the packaged append service without .NET client normalization.",
+  "structuredKeyMeasurements": true,
   "fieldSchemas": {
     "OracleFieldGuid": {
       "type": "string",
@@ -28,6 +29,28 @@
     "OracleFieldDateTime": {
       "type": "string",
       "format": "date-time"
+    },
+    "OracleFieldObject": {
+      "type": "object",
+      "properties": {
+        "first": {
+          "type": "string"
+        },
+        "second": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "first",
+        "second"
+      ],
+      "title": "OracleFieldObjectKey"
+    },
+    "OracleFieldArray": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "fieldConstraintCases": [
@@ -495,6 +518,108 @@
             {
               "source": "F",
               "content": "{\"key\":42}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldObject",
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":{\"first\":\"alpha\",\"second\":\"beta\"}}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "B",
+              "content": "{\"key\":{\"first\":\"gamma\",\"second\":\"beta\"}}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "C",
+              "content": "{\"key\":{\"second\":\"beta\",\"first\":\"alpha\"}}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":{\"first\":\"gamma\",\"second\":\"beta\"}}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":{\"second\":\"beta\",\"first\":\"alpha\"}}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldArray",
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":[\"alpha\",\"beta\"]}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "B",
+              "content": "{\"key\":[\"gamma\"]}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "C",
+              "content": "{\"key\":[]}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":[\"gamma\"]}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":[]}"
             }
           ]
         }
@@ -2383,6 +2508,355 @@
             }
           ],
           "next": "6"
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "object",
+        "properties": {
+          "first": {
+            "type": "string"
+          },
+          "second": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "first",
+          "second"
+        ],
+        "title": "OracleFieldObjectKey"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": {
+                  "first": "alpha",
+                  "second": "beta"
+                }
+              },
+              "hash": "PAuZe6Vyjr4hgVD63aXbzrW1rHUd6mDTrAnKPmKcS1o="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldObject",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldObject' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "System.Dynamic.ExpandoObject"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": {
+                  "first": "alpha",
+                  "second": "beta"
+                }
+              },
+              "hash": "PAuZe6Vyjr4hgVD63aXbzrW1rHUd6mDTrAnKPmKcS1o="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldObject",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldObject' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "System.Dynamic.ExpandoObject"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": {
+                  "first": "alpha",
+                  "second": "beta"
+                }
+              },
+              "hash": "PAuZe6Vyjr4hgVD63aXbzrW1rHUd6mDTrAnKPmKcS1o="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": true,
+          "sequences": [
+            "1"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": {
+                  "first": "alpha",
+                  "second": "beta"
+                }
+              },
+              "hash": "PAuZe6Vyjr4hgVD63aXbzrW1rHUd6mDTrAnKPmKcS1o="
+            },
+            {
+              "source": "A",
+              "sequence": "1",
+              "content": {
+                "key": {
+                  "first": "gamma",
+                  "second": "beta"
+                }
+              },
+              "hash": "G0p1YePQGm6sDcGlwqCeYoOu5PuxJFXbFGMYNdAq1VA="
+            }
+          ],
+          "next": "2"
+        },
+        {
+          "success": true,
+          "sequences": [
+            "2"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": {
+                  "first": "alpha",
+                  "second": "beta"
+                }
+              },
+              "hash": "PAuZe6Vyjr4hgVD63aXbzrW1rHUd6mDTrAnKPmKcS1o="
+            },
+            {
+              "source": "A",
+              "sequence": "1",
+              "content": {
+                "key": {
+                  "first": "gamma",
+                  "second": "beta"
+                }
+              },
+              "hash": "G0p1YePQGm6sDcGlwqCeYoOu5PuxJFXbFGMYNdAq1VA="
+            },
+            {
+              "source": "A",
+              "sequence": "2",
+              "content": {
+                "key": {
+                  "first": "alpha",
+                  "second": "beta"
+                }
+              },
+              "hash": "PAuZe6Vyjr4hgVD63aXbzrW1rHUd6mDTrAnKPmKcS1o="
+            }
+          ],
+          "next": "3"
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": [
+                  "alpha",
+                  "beta"
+                ]
+              },
+              "hash": "AIyXX3ptQVDb9lid9b5+nDkvx49ZBh8lbEy5Onz18+E="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldArray",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldArray' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "System.Object[]"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": [
+                  "alpha",
+                  "beta"
+                ]
+              },
+              "hash": "AIyXX3ptQVDb9lid9b5+nDkvx49ZBh8lbEy5Onz18+E="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldArray",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldArray' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "System.Object[]"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": [
+                  "alpha",
+                  "beta"
+                ]
+              },
+              "hash": "AIyXX3ptQVDb9lid9b5+nDkvx49ZBh8lbEy5Onz18+E="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": true,
+          "sequences": [
+            "1"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": [
+                  "alpha",
+                  "beta"
+                ]
+              },
+              "hash": "AIyXX3ptQVDb9lid9b5+nDkvx49ZBh8lbEy5Onz18+E="
+            },
+            {
+              "source": "A",
+              "sequence": "1",
+              "content": {
+                "key": [
+                  "gamma"
+                ]
+              },
+              "hash": "B2BvI6X3aQuxm152SbdVHngwnUrxRYt/77sM0rut3KI="
+            }
+          ],
+          "next": "2"
+        },
+        {
+          "success": true,
+          "sequences": [
+            "2"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": [
+                  "alpha",
+                  "beta"
+                ]
+              },
+              "hash": "AIyXX3ptQVDb9lid9b5+nDkvx49ZBh8lbEy5Onz18+E="
+            },
+            {
+              "source": "A",
+              "sequence": "1",
+              "content": {
+                "key": [
+                  "gamma"
+                ]
+              },
+              "hash": "B2BvI6X3aQuxm152SbdVHngwnUrxRYt/77sM0rut3KI="
+            },
+            {
+              "source": "A",
+              "sequence": "2",
+              "content": {
+                "key": []
+              },
+              "hash": "mA/rexiKKcP6/Z0zKGh2YnGtCH+RU9ViRfdPiY8Qxw8="
+            }
+          ],
+          "next": "3"
         }
       ]
     }

@@ -33,6 +33,20 @@ for (const schema of [
     });
 }
 
+describe('when registering an array constraint key', () => {
+    it('should reject the constraint', () => {
+        @eventType('UnsupportedArrayKey')
+        class Recorded {
+            @field(Array, { genericArguments: [String] })
+            @unique('UnsupportedArrayKey')
+            key = ['alpha', 'beta'];
+        }
+
+        (() => new EventScenario({ artifacts: { eventTypes: [Recorded] } }))
+            .should.throw(UnsupportedEventSequenceOperation, 'artifacts.constraints');
+    });
+});
+
 for (const mode of ['ignoreCasing']) {
     describe(`when registering a ${mode} Guid key without fixture evidence`, () => {
         it('should reject instead of inheriting plain-string constraint support', () => {
