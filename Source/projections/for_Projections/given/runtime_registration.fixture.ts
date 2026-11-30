@@ -6,6 +6,7 @@ import { vi } from 'vitest';
 import type { IClientArtifactsProvider } from '../../../artifacts/IClientArtifactsProvider.js';
 import type { ChronicleConnection } from '../../../connection/ChronicleConnection.js';
 import { eventType } from '../../../events/eventTypeDecorator.js';
+import type { IChronicleLogger } from '../../../logging/IChronicleLogger.js';
 import { Projections } from '../../Projections.js';
 import type { IProjectionBuilderFor } from '../../declarative/IProjectionBuilderFor.js';
 import { fromEvent } from '../../modelBound/fromEvent.js';
@@ -31,7 +32,7 @@ export function defineRuntime(builder: IProjectionBuilderFor<RuntimeModel>): voi
     builder.from(Added, from => from.set(model => model.name).to(event => event.name));
 }
 
-export function runtime_registration() {
+export function runtime_registration(logger?: IChronicleLogger) {
     const artifacts: IClientArtifactsProvider & { projections: Constructor[]; readModels: Constructor[] } = {
         eventTypes: [Added], eventSourceTypes: [], projections: [], readModels: [], constraints: [], reactors: [], reducers: []
     };
@@ -42,6 +43,7 @@ export function runtime_registration() {
     });
     const connection = {
         connectionId: 'connection',
+        logger,
         projections: { register: registerProjection },
         readModels: { registerMany: registerReadModel },
         observers: { getObserverInformation: getState }

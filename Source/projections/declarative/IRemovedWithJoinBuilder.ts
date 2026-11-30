@@ -13,6 +13,7 @@ export interface IRemovedWithJoinBuilder<TReadModel, TEvent> {
      * Sets the read model property that forms the relationship for the join removal.
      * @param readModelPropertyAccessor - Accessor for the read model property to join on.
      * @returns This builder for fluent chaining.
+     * @deprecated This value is never sent to Chronicle. This method will be removed in a future major release.
      */
     on(readModelPropertyAccessor: PropertyAccessor<TReadModel>): IRemovedWithJoinBuilder<TReadModel, TEvent>;
 

@@ -201,6 +201,16 @@ export class Projections implements IProjections {
 
         for (const projection of projections) {
             const identifier = String(projection.Identifier ?? '<unknown>');
+            if (projection.RemovedWithJoin.length > 0) {
+                this._logger.warn(
+                    'Root removal via join is not supported by Chronicle and will not remove any read model. ' +
+                    'Use removedWith for root removal, or removedWithJoin inside a children collection.',
+                    {
+                        projectionId: identifier,
+                        eventTypeIds: projection.RemovedWithJoin.flatMap(({ Key }) => Key ? [Key.Id] : [])
+                    }
+                );
+            }
             await this.registerWithRetry(projection, identifier, record);
         }
     }

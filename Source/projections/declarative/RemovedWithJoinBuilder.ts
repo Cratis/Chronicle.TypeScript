@@ -23,7 +23,10 @@ export class RemovedWithJoinBuilder<TReadModel, TEvent> implements IRemovedWithJ
         key: '$eventSourceId'
     };
 
-    /** @inheritdoc */
+    /**
+     * @inheritdoc
+     * @deprecated This value is never sent to Chronicle. This method will be removed in a future major release.
+     */
     on(readModelPropertyAccessor: PropertyAccessor<TReadModel>): this {
         const handler = new PropertyPathResolverProxyHandler();
         const proxy = new Proxy({}, handler);
