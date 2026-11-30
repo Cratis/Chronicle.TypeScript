@@ -112,7 +112,7 @@ export class ProjectionJoinsCapabilities {
             const mappingPath = `${path}.${Object.hasOwn(join.Value.Properties ?? {}, property) ? 'Properties' : 'AutoMap'}.${property}`;
             if (property === join.Value.On) context.reject(mappingPath, 'a join cannot map its own join target in scenarios; this requires a kernel-backed test');
             this.checkStringMapping(schema, expression, mappingPath, context);
-            context.checkMapping(context.schema, schema, property, expression, mappingPath);
+            context.checkMapping(context.schema, { eventSchema: schema, destination: property, expression, path: mappingPath });
         }
     }
 

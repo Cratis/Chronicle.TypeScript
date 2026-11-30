@@ -47,35 +47,52 @@ function validateExtendedDefinition(name: string, unique: UniqueConstraintCaptur
     if (!unique) return;
     const schemas = unique.eventDefinitions.flatMap(entry => propertySchemas(entry, constructors));
     if (!schemas.some(isGuidOrNumericKey)) return;
-    if (schemas.some(schema => schema?.type === 'boolean')) {
-        throw new UnsupportedEventSequenceOperation('artifacts.constraints', name,
-            'Boolean keys mixed with Guid or numeric keys in one definition are not fixture-backed.');
-    }
-    const removers = [unique.removedWithEventTypeId, ...(unique.removedWithEventTypeIds ?? [])].filter(id => id !== undefined);
-    if (unique.eventDefinitions.some(entry => removers.includes(entry.eventTypeId))) {
-        throw new UnsupportedEventSequenceOperation('artifacts.constraints', name,
-            'Guid and numeric keys with covered-and-removal events are not fixture-backed.');
-    }
-    if (hasUnsupportedFieldlessRemoval(unique, constructors, removers)) {
-        throw new UnsupportedEventSequenceOperation('artifacts.constraints', name,
-            'Guid and numeric keys with fieldless removal events are not fixture-backed.');
-    }
+    const reason = extendedDefinitionFailure(unique, schemas, constructors);
+    if (reason) throw new UnsupportedEventSequenceOperation('artifacts.constraints', name, reason);
 }
 
+function extendedDefinitionFailure(unique: UniqueConstraintCapture, schemas: ReadonlyArray<{ type?: string; format?: string } | undefined>,
+    constructors: ReadonlyMap<string, Function>): string | undefined {
+    if (schemas.some(schema => schema?.type === 'boolean')) {
+        return 'Boolean keys mixed with Guid or numeric keys in one definition are not fixture-backed.';
+    }
+    const removers = removalEventTypeIds(unique);
+    if (unique.eventDefinitions.some(entry => removers.includes(entry.eventTypeId))) {
+        return 'Guid and numeric keys with covered-and-removal events are not fixture-backed.';
+    }
+    if (hasUnsupportedFieldlessRemoval(unique, constructors, removers)) {
+        return 'Guid and numeric keys with fieldless removal events are not fixture-backed.';
+    }
+    return undefined;
+}
+
+function removalEventTypeIds(unique: UniqueConstraintCapture): string[] {
+    return [unique.removedWithEventTypeId, ...(unique.removedWithEventTypeIds ?? [])].filter((id): id is string => id !== undefined);
+}
+
+type KeySchemaOptions = { scoped: boolean; isolated: boolean; definitions: number; ignoreCasing: boolean };
+
 function validateKeySchemas(name: string, schemas: ReadonlyArray<{ type?: string; format?: string } | undefined>,
-    options: { scoped: boolean; isolated: boolean; definitions: number; ignoreCasing: boolean }): void {
+    options: KeySchemaOptions): void {
     const fail = (reason: string) => { throw new UnsupportedEventSequenceOperation('artifacts.constraints', name, reason); };
     if (options.scoped && !hasSupportedScopeSchemas(schemas)) {
         fail('Scoped property keys must be schema-backed strings, booleans, Guids or unformatted numbers.');
     }
     validateIndividualKeySchemas(name, schemas, options);
+    const reason = combinedKeySchemaFailure(schemas, options);
+    if (reason) fail(reason);
+}
+
+function combinedKeySchemaFailure(schemas: ReadonlyArray<{ type?: string; format?: string } | undefined>,
+    options: KeySchemaOptions): string | undefined {
     if (schemas.some(isGuidOrNumericKey) && !supportsGuidNumericDefinition(schemas, options)) {
-        fail('Guid and numeric keys require one definition; combined keys require unformatted numbers or Guids.');
+        return 'Guid and numeric keys require one definition; combined keys require unformatted numbers or Guids.';
     }
-    if (options.ignoreCasing && !hasPlainStringSchemas(schemas)) fail('Case-insensitive keys must be schema-backed strings.');
+    if (options.ignoreCasing && !hasPlainStringSchemas(schemas)) return 'Case-insensitive keys must be schema-backed strings.';
     if (schemas.length > 1 && !hasCombinedKeySchemas(schemas)) {
-        fail('Every property of a composite key must be a schema-backed string, Guid or unformatted number.');
+        return 'Every property of a composite key must be a schema-backed string, Guid or unformatted number.';
     }
+    return undefined;
 }
 
 function propertySchemas(entry: UniqueConstraintCapture['eventDefinitions'][number], constructors: ReadonlyMap<string, Function>) {
@@ -83,7 +100,7 @@ function propertySchemas(entry: UniqueConstraintCapture['eventDefinitions'][numb
 }
 
 function validateIndividualKeySchemas(name: string, schemas: ReadonlyArray<{ type?: string; format?: string } | undefined>,
-    options: { scoped: boolean; isolated: boolean; definitions: number; ignoreCasing: boolean }): void {
+    options: KeySchemaOptions): void {
     for (const schema of schemas) {
         if (!supportsMeasuredKeySchema(schema, options, schemas.length)) {
             throw new UnsupportedEventSequenceOperation('artifacts.constraints', name,
@@ -246,6 +263,39 @@ function validateRemovalReferences(eventTypes: Constructor[], definitions: Reado
     }
 }
 
+type ScenarioArtifacts = NonNullable<EventScenarioOptions['artifacts']>;
+
+type ScenarioSelection = {
+    selectedArtifacts: ScenarioArtifacts | undefined;
+    selectedConstraints: Constructor[] | undefined;
+    artifacts: ScenarioArtifacts;
+    eventTypes: Constructor[];
+};
+
+function resolveScenarioConstraints(options: EventScenarioOptions, selection: ScenarioSelection): InProcessConstraints | undefined {
+    const { selectedArtifacts, selectedConstraints, artifacts, eventTypes } = selection;
+    rejectEmptyConstraintCatalog(options, selectedConstraints);
+    const discoveredArtifacts = selectedArtifacts && selectedConstraints === undefined
+        ? new DefaultClientArtifactsProvider(TypeDiscoverer.default) : undefined;
+    const discovered = selectedConstraints ?? discoveredArtifacts?.constraints ?? artifacts.constraints;
+    return options.constraints === 'disabled' ? undefined
+        : compileScenarioConstraints(eventTypes, discoveredArtifacts, discovered);
+}
+
+function rejectEmptyConstraintCatalog(options: EventScenarioOptions, selectedConstraints: readonly Constructor[] | undefined): void {
+    if (selectedConstraints?.length === 0 && options.constraints !== 'disabled') {
+        throw new UnsupportedEventSequenceOperation('artifacts.constraints', 'empty constraint catalog',
+            'An empty selected catalog cannot silently disable constraint discovery; set constraints: disabled explicitly.');
+    }
+}
+
+function rejectEventTypeMigrations(artifacts: ScenarioArtifacts): void {
+    if (artifacts.eventTypeMigrations?.length) {
+        throw new UnsupportedEventSequenceOperation('artifacts.eventTypeMigrations', artifacts.eventTypeMigrations.map(type => type.name).join(', '),
+            'Migrations are not fixture-backed.');
+    }
+}
+
 /** A kernel-free, fixture-bounded append scenario. No observer runs automatically. */
 export class EventScenario {
     readonly eventSequence: IEventSequence;
@@ -257,19 +307,8 @@ export class EventScenario {
         const selectedConstraints = selectedArtifacts?.constraints;
         const artifacts = selectedArtifacts ?? new DefaultClientArtifactsProvider(TypeDiscoverer.default);
         const eventTypes = [...artifacts.eventTypes];
-        if (selectedConstraints?.length === 0 && options.constraints !== 'disabled') {
-            throw new UnsupportedEventSequenceOperation('artifacts.constraints', 'empty constraint catalog',
-                'An empty selected catalog cannot silently disable constraint discovery; set constraints: disabled explicitly.');
-        }
-        const discoveredArtifacts = selectedArtifacts && selectedConstraints === undefined
-            ? new DefaultClientArtifactsProvider(TypeDiscoverer.default) : undefined;
-        const discovered = selectedConstraints ?? discoveredArtifacts?.constraints ?? artifacts.constraints;
-        const constraints = options.constraints === 'disabled' ? undefined
-            : compileScenarioConstraints(eventTypes, discoveredArtifacts, discovered);
-        if (artifacts.eventTypeMigrations?.length) {
-            throw new UnsupportedEventSequenceOperation('artifacts.eventTypeMigrations', artifacts.eventTypeMigrations.map(type => type.name).join(', '),
-                'Migrations are not fixture-backed.');
-        }
+        const constraints = resolveScenarioConstraints(options, { selectedArtifacts, selectedConstraints, artifacts, eventTypes });
+        rejectEventTypeMigrations(artifacts);
         const sequence = new InProcessEventSequence(options, eventTypes, constraints);
         this.eventSequence = sequence;
         registerScenarioSeed(this, (source, events, options) => sequence.seed(source, events, options));

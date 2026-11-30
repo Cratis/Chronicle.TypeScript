@@ -36,9 +36,13 @@ export class ProjectionJoinChildrenCapabilities {
             if (childEvents.has(type) && !initialized.has(event.sourceId)) {
                 reject('Children', 'joins with children require a root From event before each child event; other histories require a kernel-backed test');
             }
-            if (rootEvents.has(type)) initialized.add(event.sourceId);
-            if (removed.has(type)) initialized.delete(event.sourceId);
+            this.trackInitialization(initialized, event, rootEvents.has(type), removed.has(type));
         }
+    }
+
+    private static trackInitialization(initialized: Set<string>, event: ScenarioEvent, isRootEvent: boolean, isRemoval: boolean): void {
+        if (isRootEvent) initialized.add(event.sourceId);
+        if (isRemoval) initialized.delete(event.sourceId);
     }
 
     private static hasJoinChildren(definition: ProjectionDefinition): boolean {
@@ -74,9 +78,12 @@ export class ProjectionJoinChildrenCapabilities {
 
     private static directChildKey(child: Child): boolean {
         if (child.FromEventProperty || Object.keys(child.Children ?? {}).length) return false;
-        return [...child.From, ...child.RemovedWith].every(entry =>
-            entry.Value?.Key === child.IdentifiedBy && ['', '$eventSourceId'].includes(entry.Value.ParentKey ?? ''))
+        return [...child.From, ...child.RemovedWith].every(entry => this.isDirectChildEntry(entry, child.IdentifiedBy))
             && child.From.every(entry => !Object.keys(entry.Value?.Properties ?? {}).length);
+    }
+
+    private static isDirectChildEntry(entry: FromRecord | RemovedWithRecord, identifier: string): boolean {
+        return entry.Value?.Key === identifier && ['', '$eventSourceId'].includes(entry.Value.ParentKey ?? '');
     }
 
     private static stringItems(items: JsonSchema | undefined, identifier: string): boolean {
