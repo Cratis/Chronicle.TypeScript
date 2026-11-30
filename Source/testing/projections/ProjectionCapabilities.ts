@@ -38,8 +38,7 @@ export class ProjectionCapabilities {
         ProjectionJoinsCapabilities.validate(definition, {
             schema, requireEventSchema: resolver.require, reject,
             checkProtection: (eventSchema, path) => ProjectionSchemaCapabilities.checkProtection(eventSchema, path, reject),
-            checkMapping: (modelSchema, eventSchema, destination, expression, path) =>
-                new ProjectionMappingCapabilities(modelSchema, reject).check({ eventSchema, destination, expression, path })
+            checkMapping: (modelSchema, mapping) => new ProjectionMappingCapabilities(modelSchema, reject).check(mapping)
         });
         const roots = new ProjectionRootCapabilities(schema, wire, reject);
         roots.validate(resolver);
@@ -47,8 +46,7 @@ export class ProjectionCapabilities {
             schema, rootAutoMap: wire.AutoMap as AutoMap, hasInitialModelState: Object.keys(initial).length > 0,
             from: roots.from, removedWith: roots.removedWith, requireEventSchema: resolver.require, reject,
             declarationFor: path => provenance.find(entry => entry.contractPath === path)?.declaration,
-            checkMapping: (modelSchema, eventSchema, destination, expression, path) =>
-                new ProjectionMappingCapabilities(modelSchema, reject).check({ eventSchema, destination, expression, path })
+            checkMapping: (modelSchema, mapping) => new ProjectionMappingCapabilities(modelSchema, reject).check(mapping)
         });
     }
 }

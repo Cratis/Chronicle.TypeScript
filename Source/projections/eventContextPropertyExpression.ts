@@ -47,17 +47,25 @@ function validNestedPath(root: string, segments: string[]): boolean {
     return members.length === 1 && (identityProperties.has(members[0]) || members[0] === 'onBehalfOf');
 }
 
+function isSupportedDerivedFunction(functionName: string, lastIndex: number, contextProperty: string): boolean {
+    return Object.hasOwn(derivedFunctions, functionName) && lastIndex === 1 && dateProperties.has(contextProperty);
+}
+
+function isSupportedMemberPath(segments: string[], contextProperty: string): boolean {
+    const usesDerivedFunctionName = segments.some(segment => Object.hasOwn(derivedFunctions, segment.toLowerCase()));
+    return !usesDerivedFunctionName && validNestedPath(contextProperty, segments.slice(1));
+}
+
 function normalizeMemberPath(segments: string[], contextProperty: string, propertyPath: string): void {
     const lastIndex = segments.length - 1;
     const isFunction = segments[lastIndex].endsWith('()');
     if (isFunction) {
         const functionName = segments[lastIndex].slice(0, -2).toLowerCase();
-        if (!Object.hasOwn(derivedFunctions, functionName) || lastIndex !== 1 || !dateProperties.has(contextProperty)) {
+        if (!isSupportedDerivedFunction(functionName, lastIndex, contextProperty)) {
             throw new InvalidEventContextPropertyError(propertyPath);
         }
         segments[lastIndex] = derivedFunctions[functionName];
-    } else if (segments.some(segment => Object.hasOwn(derivedFunctions, segment.toLowerCase())) ||
-        !validNestedPath(contextProperty, segments.slice(1))) {
+    } else if (!isSupportedMemberPath(segments, contextProperty)) {
         throw new InvalidEventContextPropertyError(propertyPath);
     }
 }
