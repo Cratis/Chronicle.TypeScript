@@ -1,0 +1,1345 @@
+{
+  "formatVersion": 1,
+  "kind": "kernelSemantics",
+  "license": "Copyright (c) Cratis. MIT; see LICENSE.",
+  "chronicle": {
+    "version": "19.30.0",
+    "commit": "dfa5ea4"
+  },
+  "tsContracts": {
+    "version": "19.31.10",
+    "descriptorSha256": "3c7f9abb4dd49c146371442a2ca500d721bcebd6a69a9e9f84c3400cb74d9555"
+  },
+  "definitionSource": "Public joins-multiple-fluent declaration in when_joining_multiple_events; three root joins over two foreign keys with history on both sides of root creation, re-keying, removal and recreation.",
+  "compilerLastUpdated": {
+    "Value": "2060-06-25T17:21:01.000Z"
+  },
+  "normalization": "Oracle input only: omit definition LastUpdated registration metadata, retained above and asserted against unchanged client output; v19.30.0 ProjectionDefinitionComparer.cs:38,48-53 treats it as nonstructural metadata and projection evaluation does not read it (ProjectionFactory.cs, ProjectionPipeline.cs:121-131). Supply root NoAutoMapProperties [] only when the compiler omits it. Omit Tombstone only when exactly false on event-schema headers (kernel Concepts/Events/EventType.cs:12 defaults false); retain it on wire event keys and in client assertions. Every other field and all schema bodies compare exactly.",
+  "wireDefinition": {
+    "EventSequenceId": "event-log",
+    "Identifier": "joins-multiple-fluent",
+    "ReadModel": "Model",
+    "IsActive": true,
+    "IsRewindable": true,
+    "InitialModelState": "{}",
+    "From": [
+      {
+        "Key": {
+          "Id": "MultipleJoinsPlaced",
+          "Generation": 1,
+          "Tombstone": false
+        },
+        "Value": {
+          "Properties": {
+            "customerId": "customerId",
+            "productId": "productId"
+          },
+          "Key": "$eventSourceId",
+          "ParentKey": ""
+        }
+      },
+      {
+        "Key": {
+          "Id": "MultipleJoinsProductChanged",
+          "Generation": 1,
+          "Tombstone": false
+        },
+        "Value": {
+          "Properties": {
+            "productId": "productId"
+          },
+          "Key": "$eventSourceId",
+          "ParentKey": ""
+        }
+      }
+    ],
+    "Join": [
+      {
+        "Key": {
+          "Id": "MultipleJoinsCustomerNamed",
+          "Generation": 1,
+          "Tombstone": false
+        },
+        "Value": {
+          "On": "customerId",
+          "Properties": {
+            "customerName": "name"
+          },
+          "Key": "$eventSourceId"
+        }
+      },
+      {
+        "Key": {
+          "Id": "MultipleJoinsCustomerRelocated",
+          "Generation": 1,
+          "Tombstone": false
+        },
+        "Value": {
+          "On": "customerId",
+          "Properties": {
+            "customerCity": "city"
+          },
+          "Key": "$eventSourceId"
+        }
+      },
+      {
+        "Key": {
+          "Id": "MultipleJoinsProductNamed",
+          "Generation": 1,
+          "Tombstone": false
+        },
+        "Value": {
+          "On": "productId",
+          "Properties": {
+            "productName": "name"
+          },
+          "Key": "$eventSourceId"
+        }
+      }
+    ],
+    "Children": {},
+    "FromEvery": [],
+    "All": {
+      "Properties": {},
+      "IncludeChildren": false,
+      "AutoMap": 0
+    },
+    "RemovedWith": [
+      {
+        "Key": {
+          "Id": "MultipleJoinsRemoved",
+          "Generation": 1,
+          "Tombstone": false
+        },
+        "Value": {
+          "Key": "$eventSourceId",
+          "ParentKey": ""
+        }
+      }
+    ],
+    "RemovedWithJoin": [],
+    "Tags": [],
+    "AutoMap": 2,
+    "Nested": {},
+    "NoAutoMapProperties": []
+  },
+  "readModel": {
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Model",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "customerId": {
+          "type": "string"
+        },
+        "productId": {
+          "type": "string"
+        },
+        "customerName": {
+          "type": "string"
+        },
+        "customerCity": {
+          "type": "string"
+        },
+        "productName": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "customerId",
+        "productId",
+        "customerName",
+        "customerCity",
+        "productName"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "eventSchemas": [
+    {
+      "eventType": {
+        "Id": "MultipleJoinsPlaced",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Placed",
+        "type": "object",
+        "properties": {
+          "customerId": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "customerId",
+          "productId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "eventType": {
+        "Id": "MultipleJoinsProductChanged",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "ProductChanged",
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "productId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "eventType": {
+        "Id": "MultipleJoinsCustomerNamed",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "CustomerNamed",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "eventType": {
+        "Id": "MultipleJoinsCustomerRelocated",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "CustomerRelocated",
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "city"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "eventType": {
+        "Id": "MultipleJoinsProductNamed",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "ProductNamed",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "eventType": {
+        "Id": "MultipleJoinsRemoved",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Removed",
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "events": [
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsCustomerNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "customer",
+        "sequenceNumber": "0",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "name": "prior customer"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsProductNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "product",
+        "sequenceNumber": "1",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "name": "prior product"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsPlaced",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "2",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "customerId": "customer",
+        "productId": "product"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsCustomerRelocated",
+          "Generation": 1
+        },
+        "eventSourceId": "customer",
+        "sequenceNumber": "3",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "city": "first city"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsPlaced",
+          "Generation": 1
+        },
+        "eventSourceId": "B",
+        "sequenceNumber": "4",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "customerId": "customer",
+        "productId": "other"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsProductNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "other",
+        "sequenceNumber": "5",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "name": "other product"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsCustomerNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "customer",
+        "sequenceNumber": "6",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "name": "updated customer"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsProductChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "7",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "productId": "other"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsProductNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "product",
+        "sequenceNumber": "8",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "name": "no longer joined"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsCustomerNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "shared",
+        "sequenceNumber": "9",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "name": "shared customer"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsProductNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "shared",
+        "sequenceNumber": "10",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "name": "shared product"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsCustomerRelocated",
+          "Generation": 1
+        },
+        "eventSourceId": "shared",
+        "sequenceNumber": "11",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "city": "shared city"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsPlaced",
+          "Generation": 1
+        },
+        "eventSourceId": "C",
+        "sequenceNumber": "12",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "customerId": "shared",
+        "productId": "shared"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsProductNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "shared",
+        "sequenceNumber": "13",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "name": "shared product updated"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsRemoved",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "14",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {}
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsCustomerRelocated",
+          "Generation": 1
+        },
+        "eventSourceId": "customer",
+        "sequenceNumber": "15",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "city": "after removal"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsPlaced",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "16",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "customerId": "customer",
+        "productId": "product"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsCustomerNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "other",
+        "sequenceNumber": "17",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "name": "a product source is not a customer"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsProductChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "B",
+        "sequenceNumber": "18",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "productId": "missing"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "sequenceNumber": "0",
+      "engineState": {},
+      "publicRead": {}
+    },
+    {
+      "sequenceNumber": "1",
+      "engineState": {},
+      "publicRead": {}
+    },
+    {
+      "sequenceNumber": "2",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer",
+          "productName": "prior product",
+          "__subject": "A"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer",
+          "productName": "prior product"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "3",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer",
+          "productName": "prior product",
+          "__subject": "A",
+          "customerCity": "first city"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer",
+          "customerCity": "first city",
+          "productName": "prior product"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "4",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer",
+          "productName": "prior product",
+          "__subject": "A",
+          "customerCity": "first city"
+        },
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "prior customer",
+          "customerCity": "first city",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer",
+          "customerCity": "first city",
+          "productName": "prior product"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "prior customer",
+          "customerCity": "first city"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "5",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer",
+          "productName": "prior product",
+          "__subject": "A",
+          "customerCity": "first city"
+        },
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "prior customer",
+          "customerCity": "first city",
+          "__subject": "B",
+          "productName": "other product"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer",
+          "customerCity": "first city",
+          "productName": "prior product"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "prior customer",
+          "customerCity": "first city",
+          "productName": "other product"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "6",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "updated customer",
+          "productName": "prior product",
+          "__subject": "A",
+          "customerCity": "first city"
+        },
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "__subject": "B",
+          "productName": "other product"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "productName": "prior product"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "productName": "other product"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "7",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "productName": "other product",
+          "__subject": "A",
+          "customerCity": "first city"
+        },
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "__subject": "B",
+          "productName": "other product"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "productName": "other product"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "productName": "other product"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "8",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "productName": "other product",
+          "__subject": "A",
+          "customerCity": "first city"
+        },
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "__subject": "B",
+          "productName": "other product"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "productName": "other product"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "productName": "other product"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "9",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "productName": "other product",
+          "__subject": "A",
+          "customerCity": "first city"
+        },
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "__subject": "B",
+          "productName": "other product"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "productName": "other product"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "productName": "other product"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "10",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "productName": "other product",
+          "__subject": "A",
+          "customerCity": "first city"
+        },
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "__subject": "B",
+          "productName": "other product"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "productName": "other product"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "productName": "other product"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "11",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "productName": "other product",
+          "__subject": "A",
+          "customerCity": "first city"
+        },
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "__subject": "B",
+          "productName": "other product"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "productName": "other product"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "productName": "other product"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "12",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "productName": "other product",
+          "__subject": "A",
+          "customerCity": "first city"
+        },
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "__subject": "B",
+          "productName": "other product"
+        },
+        "C": {
+          "__initialized": true,
+          "id": "C",
+          "customerId": "shared",
+          "productId": "shared",
+          "customerName": "shared customer",
+          "customerCity": "shared city",
+          "productName": "shared product",
+          "__subject": "C"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "productName": "other product"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "productName": "other product"
+        },
+        "C": {
+          "id": "C",
+          "customerId": "shared",
+          "productId": "shared",
+          "customerName": "shared customer",
+          "customerCity": "shared city",
+          "productName": "shared product"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "13",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "productName": "other product",
+          "__subject": "A",
+          "customerCity": "first city"
+        },
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "__subject": "B",
+          "productName": "other product"
+        },
+        "C": {
+          "__initialized": true,
+          "id": "C",
+          "customerId": "shared",
+          "productId": "shared",
+          "customerName": "shared customer",
+          "customerCity": "shared city",
+          "productName": "shared product updated",
+          "__subject": "C"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "productName": "other product"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "productName": "other product"
+        },
+        "C": {
+          "id": "C",
+          "customerId": "shared",
+          "productId": "shared",
+          "customerName": "shared customer",
+          "customerCity": "shared city",
+          "productName": "shared product updated"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "14",
+      "engineState": {
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "__subject": "B",
+          "productName": "other product"
+        },
+        "C": {
+          "__initialized": true,
+          "id": "C",
+          "customerId": "shared",
+          "productId": "shared",
+          "customerName": "shared customer",
+          "customerCity": "shared city",
+          "productName": "shared product updated",
+          "__subject": "C"
+        }
+      },
+      "publicRead": {
+        "B": {
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "productName": "other product"
+        },
+        "C": {
+          "id": "C",
+          "customerId": "shared",
+          "productId": "shared",
+          "customerName": "shared customer",
+          "customerCity": "shared city",
+          "productName": "shared product updated"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "15",
+      "engineState": {
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "after removal",
+          "__subject": "B",
+          "productName": "other product"
+        },
+        "C": {
+          "__initialized": true,
+          "id": "C",
+          "customerId": "shared",
+          "productId": "shared",
+          "customerName": "shared customer",
+          "customerCity": "shared city",
+          "productName": "shared product updated",
+          "__subject": "C"
+        }
+      },
+      "publicRead": {
+        "B": {
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "after removal",
+          "productName": "other product"
+        },
+        "C": {
+          "id": "C",
+          "customerId": "shared",
+          "productId": "shared",
+          "customerName": "shared customer",
+          "customerCity": "shared city",
+          "productName": "shared product updated"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "16",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "updated customer",
+          "customerCity": "after removal",
+          "productName": "no longer joined",
+          "__subject": "A"
+        },
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "after removal",
+          "__subject": "B",
+          "productName": "other product"
+        },
+        "C": {
+          "__initialized": true,
+          "id": "C",
+          "customerId": "shared",
+          "productId": "shared",
+          "customerName": "shared customer",
+          "customerCity": "shared city",
+          "productName": "shared product updated",
+          "__subject": "C"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "updated customer",
+          "customerCity": "after removal",
+          "productName": "no longer joined"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "after removal",
+          "productName": "other product"
+        },
+        "C": {
+          "id": "C",
+          "customerId": "shared",
+          "productId": "shared",
+          "customerName": "shared customer",
+          "customerCity": "shared city",
+          "productName": "shared product updated"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "17",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "updated customer",
+          "customerCity": "after removal",
+          "productName": "no longer joined",
+          "__subject": "A"
+        },
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "after removal",
+          "__subject": "B",
+          "productName": "other product"
+        },
+        "C": {
+          "__initialized": true,
+          "id": "C",
+          "customerId": "shared",
+          "productId": "shared",
+          "customerName": "shared customer",
+          "customerCity": "shared city",
+          "productName": "shared product updated",
+          "__subject": "C"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "updated customer",
+          "customerCity": "after removal",
+          "productName": "no longer joined"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "customer",
+          "productId": "other",
+          "customerName": "updated customer",
+          "customerCity": "after removal",
+          "productName": "other product"
+        },
+        "C": {
+          "id": "C",
+          "customerId": "shared",
+          "productId": "shared",
+          "customerName": "shared customer",
+          "customerCity": "shared city",
+          "productName": "shared product updated"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "18",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "updated customer",
+          "customerCity": "after removal",
+          "productName": "no longer joined",
+          "__subject": "A"
+        },
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "customer",
+          "productId": "missing",
+          "customerName": "updated customer",
+          "customerCity": "after removal",
+          "__subject": "B",
+          "productName": "other product"
+        },
+        "C": {
+          "__initialized": true,
+          "id": "C",
+          "customerId": "shared",
+          "productId": "shared",
+          "customerName": "shared customer",
+          "customerCity": "shared city",
+          "productName": "shared product updated",
+          "__subject": "C"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "updated customer",
+          "customerCity": "after removal",
+          "productName": "no longer joined"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "customer",
+          "productId": "missing",
+          "customerName": "updated customer",
+          "customerCity": "after removal",
+          "productName": "other product"
+        },
+        "C": {
+          "id": "C",
+          "customerId": "shared",
+          "productId": "shared",
+          "customerName": "shared customer",
+          "customerCity": "shared city",
+          "productName": "shared product updated"
+        }
+      }
+    }
+  ]
+}

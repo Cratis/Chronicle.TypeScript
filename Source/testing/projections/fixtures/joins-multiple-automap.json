@@ -1,0 +1,522 @@
+{
+  "formatVersion": 1,
+  "kind": "kernelSemantics",
+  "license": "Copyright (c) Cratis. MIT; see LICENSE.",
+  "chronicle": {
+    "version": "19.30.0",
+    "commit": "dfa5ea4"
+  },
+  "tsContracts": {
+    "version": "19.31.10",
+    "descriptorSha256": "3c7f9abb4dd49c146371442a2ca500d721bcebd6a69a9e9f84c3400cb74d9555"
+  },
+  "definitionSource": "Public joins-multiple-automap declaration in when_joining_multiple_events; two root joins whose mappings come only from AutoMap, including one source joined through both foreign keys.",
+  "compilerLastUpdated": {
+    "Value": "2093-08-08T11:41:59.000Z"
+  },
+  "normalization": "Oracle input only: omit definition LastUpdated registration metadata, retained above and asserted against unchanged client output; v19.30.0 ProjectionDefinitionComparer.cs:38,48-53 treats it as nonstructural metadata and projection evaluation does not read it (ProjectionFactory.cs, ProjectionPipeline.cs:121-131). Supply root NoAutoMapProperties [] only when the compiler omits it. Omit Tombstone only when exactly false on event-schema headers (kernel Concepts/Events/EventType.cs:12 defaults false); retain it on wire event keys and in client assertions. Every other field and all schema bodies compare exactly.",
+  "wireDefinition": {
+    "EventSequenceId": "event-log",
+    "Identifier": "joins-multiple-automap",
+    "ReadModel": "AutoMapModel",
+    "IsActive": true,
+    "IsRewindable": true,
+    "InitialModelState": "{}",
+    "From": [
+      {
+        "Key": {
+          "Id": "MultipleJoinsAutoMapPlaced",
+          "Generation": 1,
+          "Tombstone": false
+        },
+        "Value": {
+          "Properties": {},
+          "Key": "$eventSourceId",
+          "ParentKey": ""
+        }
+      }
+    ],
+    "Join": [
+      {
+        "Key": {
+          "Id": "MultipleJoinsAutoMapCustomerNamed",
+          "Generation": 1,
+          "Tombstone": false
+        },
+        "Value": {
+          "On": "customerId",
+          "Properties": {},
+          "Key": "$eventSourceId"
+        }
+      },
+      {
+        "Key": {
+          "Id": "MultipleJoinsAutoMapProductNamed",
+          "Generation": 1,
+          "Tombstone": false
+        },
+        "Value": {
+          "On": "productId",
+          "Properties": {},
+          "Key": "$eventSourceId"
+        }
+      }
+    ],
+    "Children": {},
+    "FromEvery": [],
+    "All": {
+      "Properties": {},
+      "IncludeChildren": false,
+      "AutoMap": 0
+    },
+    "RemovedWith": [],
+    "RemovedWithJoin": [],
+    "Tags": [],
+    "AutoMap": 2,
+    "Nested": {},
+    "NoAutoMapProperties": []
+  },
+  "readModel": {
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "AutoMapModel",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "customerId": {
+          "type": "string"
+        },
+        "productId": {
+          "type": "string"
+        },
+        "customerName": {
+          "type": "string"
+        },
+        "productName": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "customerId",
+        "productId",
+        "customerName",
+        "productName"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "eventSchemas": [
+    {
+      "eventType": {
+        "Id": "MultipleJoinsAutoMapPlaced",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "AutoMapPlaced",
+        "type": "object",
+        "properties": {
+          "customerId": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "customerId",
+          "productId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "eventType": {
+        "Id": "MultipleJoinsAutoMapCustomerNamed",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "AutoMapCustomerNamed",
+        "type": "object",
+        "properties": {
+          "customerName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "customerName"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "eventType": {
+        "Id": "MultipleJoinsAutoMapProductNamed",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "AutoMapProductNamed",
+        "type": "object",
+        "properties": {
+          "productName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "productName"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "events": [
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsAutoMapCustomerNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "customer",
+        "sequenceNumber": "0",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "customerName": "prior customer"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsAutoMapPlaced",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "1",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "customerId": "customer",
+        "productId": "product"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsAutoMapProductNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "product",
+        "sequenceNumber": "2",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "productName": "later product"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsAutoMapProductNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "shared",
+        "sequenceNumber": "3",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "productName": "shared product"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsAutoMapPlaced",
+          "Generation": 1
+        },
+        "eventSourceId": "B",
+        "sequenceNumber": "4",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "customerId": "shared",
+        "productId": "shared"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsAutoMapCustomerNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "shared",
+        "sequenceNumber": "5",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "customerName": "shared customer"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsAutoMapCustomerNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "customer",
+        "sequenceNumber": "6",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "customerName": "updated customer"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "MultipleJoinsAutoMapPlaced",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "7",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "customerId": "shared",
+        "productId": "product"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "sequenceNumber": "0",
+      "engineState": {},
+      "publicRead": {}
+    },
+    {
+      "sequenceNumber": "1",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer",
+          "__subject": "A"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "2",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer",
+          "__subject": "A",
+          "productName": "later product"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer",
+          "productName": "later product"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "3",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer",
+          "__subject": "A",
+          "productName": "later product"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer",
+          "productName": "later product"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "4",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer",
+          "__subject": "A",
+          "productName": "later product"
+        },
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "shared",
+          "productId": "shared",
+          "productName": "shared product",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer",
+          "productName": "later product"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "shared",
+          "productId": "shared",
+          "productName": "shared product"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "5",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer",
+          "__subject": "A",
+          "productName": "later product"
+        },
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "shared",
+          "productId": "shared",
+          "productName": "shared product",
+          "__subject": "B",
+          "customerName": "shared customer"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "prior customer",
+          "productName": "later product"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "shared",
+          "productId": "shared",
+          "customerName": "shared customer",
+          "productName": "shared product"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "6",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "updated customer",
+          "__subject": "A",
+          "productName": "later product"
+        },
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "shared",
+          "productId": "shared",
+          "productName": "shared product",
+          "__subject": "B",
+          "customerName": "shared customer"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "productId": "product",
+          "customerName": "updated customer",
+          "productName": "later product"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "shared",
+          "productId": "shared",
+          "customerName": "shared customer",
+          "productName": "shared product"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "7",
+      "engineState": {
+        "A": {
+          "__initialized": true,
+          "id": "A",
+          "customerId": "shared",
+          "productId": "product",
+          "customerName": "shared customer",
+          "__subject": "A",
+          "productName": "later product"
+        },
+        "B": {
+          "__initialized": true,
+          "id": "B",
+          "customerId": "shared",
+          "productId": "shared",
+          "productName": "shared product",
+          "__subject": "B",
+          "customerName": "shared customer"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "shared",
+          "productId": "product",
+          "customerName": "shared customer",
+          "productName": "later product"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "shared",
+          "productId": "shared",
+          "customerName": "shared customer",
+          "productName": "shared product"
+        }
+      }
+    }
+  ]
+}
