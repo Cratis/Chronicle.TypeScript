@@ -45,6 +45,14 @@ public record OracleFieldDouble(double Key);
 [EventType("OracleFieldDateTime")]
 public record OracleFieldDateTime(DateTime Key);
 
+public record OracleFieldObjectKey(string First, string Second);
+
+[EventType("OracleFieldObject")]
+public record OracleFieldObject(OracleFieldObjectKey Key);
+
+[EventType("OracleFieldArray")]
+public record OracleFieldArray(string[] Key);
+
 [EventType("OracleFieldText")]
 public record OracleFieldText(string Key);
 
@@ -59,10 +67,17 @@ public record OracleFieldFloat(float Key);
 internal static class FieldConstraintOracle
 {
     const string ConstraintName = "OracleFieldKey";
+    const string StandardSchemas = """
+        "OracleFieldGuid":{"type":"string","format":"guid"},
+        "OracleFieldNumber":{"type":"number"},
+        "OracleFieldDouble":{"type":"number","format":"double"},
+        "OracleFieldDateTime":{"type":"string","format":"date-time"}
+        """;
 
     private enum FieldMeasurementMode
     {
         Standard,
+        StructuredKeys,
         FieldKeys,
         IgnoreCasing,
         CaseSensitiveText
@@ -304,6 +319,7 @@ internal static class FieldConstraintOracle
     {
         (string Flag, FieldMeasurementMode Mode)[] declarations =
         [
+            ("structuredKeyMeasurements", FieldMeasurementMode.StructuredKeys),
             ("fieldKeyMeasurements", FieldMeasurementMode.FieldKeys),
             ("ignoreCasingMeasurements", FieldMeasurementMode.IgnoreCasing),
             ("caseSensitiveTextMeasurements", FieldMeasurementMode.CaseSensitiveText)
@@ -334,12 +350,16 @@ internal static class FieldConstraintOracle
              "OracleFieldDecimal":{"type":"number","format":"decimal"},
              "OracleFieldFloat":{"type":"number","format":"float"}}
             """,
-        _ => """
-            {"OracleFieldGuid":{"type":"string","format":"guid"},
-             "OracleFieldNumber":{"type":"number"},
-             "OracleFieldDouble":{"type":"number","format":"double"},
-             "OracleFieldDateTime":{"type":"string","format":"date-time"}}
-            """
+        FieldMeasurementMode.StructuredKeys => $$$$"""
+            { {{{{StandardSchemas}}}},
+             "OracleFieldObject":{
+                 "type":"object",
+                 "properties":{"first":{"type":"string"},"second":{"type":"string"}},
+                 "required":["first","second"],
+                 "title":"OracleFieldObjectKey"},
+             "OracleFieldArray":{"type":"array","items":{"type":"string"}}}
+            """,
+        _ => $$"""{ {{StandardSchemas}} }"""
     })!;
 
     static string SchemaError(FieldMeasurementMode mode) => mode switch
@@ -347,6 +367,7 @@ internal static class FieldConstraintOracle
         FieldMeasurementMode.IgnoreCasing => "Casing fixture must declare only the plain string property schema.",
         FieldMeasurementMode.CaseSensitiveText => "Text fixture must declare only the plain string property schema.",
         FieldMeasurementMode.FieldKeys => "Field fixture must declare the measured property schemas.",
+        FieldMeasurementMode.StructuredKeys => "Structured key fixture must declare the standard, object and array property schemas.",
         _ => "Field fixture must declare the TypeScript number, packaged double, Guid and DateTime property schemas."
     };
 
@@ -354,13 +375,18 @@ internal static class FieldConstraintOracle
     {
         var names = fixture["fieldConstraintCases"]!.AsArray()
             .Select(test => $"{test!["eventType"]!.GetValue<string>()}/{test["kind"]!.GetValue<string>()}").ToArray();
+        string[] standardCases = [
+            "OracleFieldGuid/kernelSemantics", "OracleFieldNumber/kernelSemantics", "OracleFieldNumber/oracleGuard",
+            "OracleFieldDateTime/oracleGuard", "OracleFieldDouble/kernelSemantics"];
         var valid = mode switch
         {
             FieldMeasurementMode.IgnoreCasing or FieldMeasurementMode.CaseSensitiveText =>
                 names.Length > 0 && names.All(name => name == "OracleFieldText/oracleGuard"),
             FieldMeasurementMode.FieldKeys =>
                 names.SequenceEqual(["OracleFieldText/oracleGuard", "OracleFieldDecimal/oracleGuard", "OracleFieldFloat/oracleGuard"]),
-            _ => names.SequenceEqual(["OracleFieldGuid/kernelSemantics", "OracleFieldNumber/kernelSemantics", "OracleFieldNumber/oracleGuard", "OracleFieldDateTime/oracleGuard", "OracleFieldDouble/kernelSemantics"])
+            FieldMeasurementMode.StructuredKeys =>
+                names.SequenceEqual([.. standardCases, "OracleFieldObject/oracleGuard", "OracleFieldArray/oracleGuard"]),
+            _ => names.SequenceEqual(standardCases)
         };
         if (!valid) throw new InvalidOperationException(CaseError(mode));
     }
@@ -370,6 +396,7 @@ internal static class FieldConstraintOracle
         FieldMeasurementMode.IgnoreCasing => "Casing fixture requires only plain-text oracleGuard cases.",
         FieldMeasurementMode.CaseSensitiveText => "Text fixture requires only plain-text oracleGuard cases.",
         FieldMeasurementMode.FieldKeys => "Field oracle requires every declared key measurement case.",
+        FieldMeasurementMode.StructuredKeys => "Structured key fixture requires the standard cases and object and array guards.",
         _ => "Field oracle requires both supported key cases and numeric/date guards."
     };
 }
