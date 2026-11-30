@@ -21,7 +21,7 @@ export class ReactorRegistrations {
             if (id === undefined || this._removed.has(id)) continue;
             if (discovered.has(id)) this.duplicate(id);
             const existing = this._entries.get(id);
-            if (existing && !(existing.kind === ReactorRegistrationKind.Discovered && existing.type === type)) this.duplicate(id);
+            if (existing && !isSameDiscovery(existing, type)) this.duplicate(id);
             discovered.set(id, existing ?? { id, kind: ReactorRegistrationKind.Discovered, type });
         }
         for (const [id, entry] of discovered) this._entries.set(id, entry);
@@ -42,4 +42,8 @@ export class ReactorRegistrations {
     isCurrent(entry: ReactorRegistration): boolean { return this._entries.get(entry.id) === entry; }
 
     private duplicate(id: string): never { throw new Error(`Reactor id '${id}' is already registered.`); }
+}
+
+function isSameDiscovery(existing: ReactorRegistration, type: Constructor): boolean {
+    return existing.kind === ReactorRegistrationKind.Discovered && existing.type === type;
 }
