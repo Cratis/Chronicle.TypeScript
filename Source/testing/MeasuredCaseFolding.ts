@@ -1,22 +1,35 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-// constraints-ignore-casing-measurements.json: the kernel applies string.ToLowerInvariant to the joined key text.
-// Only these five non-ASCII scalars are measured; neighbours such as Ø, È or U+0302 are not admitted by resemblance.
-// The unicode flag matches whole scalars, so a lone or reversed surrogate never matches.
-const measuredCasingText = /^[A-Za-z0-9 .@_:\-|{}$\u00c9\u00df\u00e9\u00f8\u0301]*$/u;
+import type { ConstraintCapture } from '../events/constraints/ConstraintBuilder.js';
+
+// constraints-ignore-casing-measurements.json: only these non-ASCII inputs were measured against string.ToLowerInvariant.
+const measuredNonAsciiLower = new Map([
+    ['\u00c9', '\u00e9'], ['\u00df', '\u00df'], ['\u00e9', '\u00e9'], ['\u00f8', '\u00f8'],
+    ['\u0130', '\u0130'], ['\u0131', '\u0131'], ['\u0301', '\u0301'],
+    ['\u039b', '\u03bb'], ['\u03a3', '\u03c3'], ['\u03a9', '\u03c9'], ['\u03bb', '\u03bb'],
+    ['\u03c2', '\u03c2'], ['\u03c3', '\u03c3'], ['\u0416', '\u0436'], ['\u0436', '\u0436'],
+    ['\u2126', '\u03c9'], ['\u212a', 'k'], ['\u4e2d', '\u4e2d']
+]);
+const provenAsciiScalar = /^[A-Za-z0-9 .@_:\-|{}$]$/;
 
 /** Text whose .NET lower-invariant mapping was captured by the packaged oracle; no normalization or full folding. */
-export function isMeasuredCasingText(value: string): boolean { return measuredCasingText.test(value); }
-
-/** Applies the measured lower-invariant mapping: ASCII letters and U+00C9 only; ß, ø and U+0301 map to themselves. */
-export function measuredLowerInvariant(value: string): string {
-    return value.replace(/[A-Z\u00c9]/g, letter => letter === '\u00c9' ? '\u00e9' : String.fromCharCode(letter.charCodeAt(0) + 32));
+export function isMeasuredCasingText(value: string): boolean {
+    for (const scalar of value) {
+        if (!provenAsciiScalar.test(scalar) && !measuredNonAsciiLower.has(scalar)) return false;
+    }
+    return true;
 }
 
-type CasingDefinition = { ignoreCasing: boolean; eventDefinitions: ReadonlyArray<{ properties: readonly unknown[] }> };
+/** Applies the measured lower-invariant mapping, not JavaScript Unicode casing. */
+export function measuredLowerInvariant(value: string): string {
+    return value.replace(/[A-Z]/g, letter => String.fromCharCode(letter.charCodeAt(0) + 32))
+        .replace(/[^\x00-\x7f]/gu, scalar => measuredNonAsciiLower.get(scalar) ?? scalar);
+}
 
-/** The isolated, unscoped, single-property, removal-free ignoreCasing definition measured for non-ASCII text. */
-export function isMeasuredCasingShape(unique: CasingDefinition, scoped: boolean, removable: boolean): boolean {
-    return unique.ignoreCasing && !scoped && !removable && unique.eventDefinitions.length === 1 && unique.eventDefinitions[0].properties.length === 1;
+/** The unscoped, single-property, removal-free ignoreCasing shape, measured with one installed definition. */
+export function isMeasuredCasingShape(capture: ConstraintCapture): boolean {
+    const unique = capture.uniqueConstraint;
+    return !!unique?.ignoreCasing && !Object.values(capture.scope).some(Boolean) && unique.removedWithEventTypeId === undefined &&
+        !unique.removedWithEventTypeIds?.length && unique.eventDefinitions.length === 1 && unique.eventDefinitions[0].properties.length === 1;
 }

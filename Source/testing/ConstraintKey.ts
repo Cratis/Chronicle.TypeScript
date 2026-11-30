@@ -99,7 +99,7 @@ export function claimOf(name: string, capture: ConstraintCapture, event: Appende
     const properties = unique.eventDefinitions.find(entry => entry.eventTypeId === event.eventType.id.value)?.properties;
     if (properties === undefined) return undefined;
     const fractions = options.isolated && supportsFractions(capture);
-    const casing = options.isolated && isMeasuredCasingShape(unique, Object.values(capture.scope).some(Boolean), hasPropertyRemovals(capture));
+    const casing = options.isolated && isMeasuredCasingShape(capture);
     const context = { name, fractions, measured: fractions && unique.eventDefinitions.length === 1, casing };
     const parts = properties.map(property => ({ property,
         raw: kernelKeyString(event.content[property], context, options.schema?.properties?.[property]) }));

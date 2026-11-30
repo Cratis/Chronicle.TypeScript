@@ -13,6 +13,7 @@ import type { JsonSchema } from '../schemas/JsonSchema.js';
 import { matchesEventField } from './EventFieldSchema.js';
 import { kernelEscapedJson } from './KernelTextHash.js';
 import { isMeasuredText } from './MeasuredConstraintKeys.js';
+import { isMeasuredCasingText } from './MeasuredCaseFolding.js';
 import type { InProcessConstraints } from './InProcessConstraints.js';
 import type { InProcessEventSequenceEnvironment } from './InProcessEventSequenceEnvironment.js';
 
@@ -70,22 +71,17 @@ export class InProcessEventPayload {
     }
 
     private matchesSchema(event: object, content: Record<string, unknown>, [key, property]: [string, JsonSchema]): boolean {
-        return this.matchesProperty(content, key, property) && this.matchesConstraint(event, content, key) && this.matchesText(content[key], property);
-    }
-
-    private matchesProperty(content: Record<string, unknown>, key: string, property: JsonSchema): boolean {
-        return Object.hasOwn(content, key) && matchesEventField(content[key], property);
-    }
-
-    private matchesText(value: unknown, property: JsonSchema): boolean {
-        if (property.type !== 'string' || property.format !== undefined) return true;
-        return isMeasuredText(value as string);
-    }
-
-    private matchesConstraint(event: object, content: Record<string, unknown>, key: string): boolean {
+        const value = content[key];
+        if (!Object.hasOwn(content, key) || !matchesEventField(value, property)) return false;
         const metadata = this.environment.catalog.get(event.constructor)!;
-        if (!this.constraints?.isConstrainedProperty(metadata.eventType.id.value, key)) return true;
-        return this.matchesConstrainedValue(Reflect.get(event, key), content[key]);
+        const constrained = this.constraints?.isConstrainedProperty(metadata.eventType.id.value, key) ?? false;
+        return (!constrained || this.matchesConstrainedValue(Reflect.get(event, key), value)) && this.matchesText(value, property, constrained);
+    }
+
+    private matchesText(value: unknown, property: JsonSchema, constrained: boolean): boolean {
+        if (property.type !== 'string' || property.format !== undefined) return true;
+        return isMeasuredText(value as string) ||
+            (constrained && !!this.constraints?.supportsMeasuredCasingKeys && isMeasuredCasingText(value as string));
     }
 
     private matchesConstrainedValue(value: unknown, content: unknown): boolean {

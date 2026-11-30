@@ -26,8 +26,8 @@ const fixture = JSON.parse(readFileSync(new URL('../../fixtures/constraints-igno
     fieldConstraintCases: Array<{ name: string; localSteps: number; operations: Operation[] }>;
     expected: Array<{ steps: Outcome[]; casingObservations: Observation[] }>;
 };
-const unmeasuredNeighbours = ['\u00c8', '\u00e8', '\u00d8', '\u00de', '\u00e0', '\u0300', '\u0302', '\u0130', '\u0131', '\u03a3', '\u03c3',
-    '\u03c2', '\u1e9e', '\u212a', '\u6771', '\u4eac', '\u{10400}', '\u{1f600}', '\ud83d', '\ude00', '\ude00\ud83d', '\u00c9\ud83d', '\u00c9\u6771'];
+const unmeasuredNeighbours = ['\u00c8', '\u00e8', '\u00d8', '\u00de', '\u00e0', '\u0300', '\u0302', '\u03c9', '\u1e9e', '\u6771', '\u4eac',
+    '\u{10400}', '\u{1f600}', '\ud83d', '\ude00', '\ude00\ud83d', '\u00c9\ud83d', '\u00c9\u6771'];
 
 function definition(type: Constructor, mode: 'ignoreCasing' | 'scoped' | 'removable' | 'composite' | 'overlapping', name = 'OracleFieldKey'): Constructor {
     class Definition {
@@ -134,7 +134,7 @@ function rejectUnmeasured(types: Types): void {
 
 function rejectShapes(types: Types): void {
     for (const mode of ['scoped', 'removable', 'composite', 'overlapping'] as const) {
-        for (const value of ['\u00c9', '\u00df', '\u00f8', '\u0301']) {
+        for (const value of ['\u00c9', '\u00df', '\u00f8', '\u0301', '\u039b']) {
             it(`should keep new ${JSON.stringify(value)} rejected for ${mode} ignoreCasing definitions`, async () => {
                 const event = mode === 'composite' ? Object.assign(new types.pair(), { key: value, other: 'x' })
                     : Object.assign(new types.text(), { key: value });
@@ -145,6 +145,14 @@ function rejectShapes(types: Types): void {
             });
         }
     }
+    it('should reject newer casing scalars in an unconstrained field even when the same event can use them as keys', async () => {
+        const scenario = new EventScenario({ artifacts: { eventTypes: [types.pair], constraints: [definition(types.pair, 'ignoreCasing')] } });
+        const key = '\u212a';
+        const unsupported = Object.assign(new types.pair(), { key, other: key });
+        const supported = Object.assign(new types.pair(), { key, other: 'ok' });
+        should(await scenario.append('A', unsupported).then(() => undefined, error => error)).instanceOf(UnsupportedEventSequenceOperation);
+        should((await scenario.append('B', supported)).isSuccess).equal(true);
+    });
     it('should keep the ASCII counterpart of the scoped and composite shapes passing, so the rejections are about the key', async () => {
         should((await scenarioFor(types, 'scoped').append('A', Object.assign(new types.text(), { key: 'Ab' }))).isSuccess).equal(true);
         should((await scenarioFor(types, 'composite').append('A', Object.assign(new types.pair(), { key: 'Ab', other: 'x' }))).isSuccess).equal(true);
