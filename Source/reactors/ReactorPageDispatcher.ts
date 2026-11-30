@@ -53,11 +53,11 @@ export class ReactorPageDispatcher {
     }
 
     /**
-     * Dispatches a delivery and creates the result to send back to the kernel.
+     * Dispatches a delivery or replay notification.
      * @param message - The {@link EventsToObserve} delivered.
-     * @returns The {@link ReactorResult}.
+     * @returns The {@link ReactorResult} to send back, or undefined for a standalone replay notification.
      */
-    async dispatch(message: EventsToObserve): Promise<ReactorResult> {
+    async dispatch(message: EventsToObserve): Promise<ReactorResult | undefined> {
         const partitions = partitionsOfEvents(message);
         this._target.logger.debug('Received events to observe', {
             reactorId: this._target.id,
@@ -67,6 +67,7 @@ export class ReactorPageDispatcher {
         });
 
         const notificationFailure = await this.notifyReplayTransition(message, partitions);
+        if (isStandaloneReplayNotification(message, partitions)) return undefined;
         const problems = notificationFailure ?? await this.observe(message, partitions);
         const outcomes = partitions.map(partition => settlePartition(partition.partition,
             partition.events.map(event => event.Context!.SequenceNumber), problems));
@@ -342,12 +343,11 @@ function activationFailure(partition: DeliveredPartition, problems: readonly Par
     };
 }
 
-/**
- * A whole-observer replay notification (begin or end) names no partition. The kernel reads an omitted partition as null
- * on the multiplexed call and throws while acknowledging it, which ends the call, so the acknowledgement names a
- * placeholder the kernel ignores as an unknown delivery.
- */
-const NOTIFICATION_PARTITION = 'replay-notification';
+/** Standalone replay notifications have no pending kernel delivery to acknowledge. */
+function isStandaloneReplayNotification(message: EventsToObserve, partitions: readonly DeliveredPartition[]): boolean {
+    return message.ReplayState !== ReplayState.REPLAY_STATE_None && !message.DeliveryId
+        && partitions.every(partition => !partition.events.length);
+}
 
 /**
  * Creates the result of a delivery: one result per partition for a page, or the legacy single-partition fields.
@@ -365,7 +365,7 @@ function toReactorResult(message: EventsToObserve, outcomes: readonly PartitionO
     }
     const [outcome] = outcomes;
     return {
-        Partition: message.Partition || NOTIFICATION_PARTITION,
+        Partition: message.Partition,
         State: outcome.state === ObservationState.Deferred ? ObservationState.Failed : outcome.state,
         LastSuccessfulObservation: outcome.lastSuccessfulObservation,
         ExceptionMessages: [...outcome.exceptionMessages],
