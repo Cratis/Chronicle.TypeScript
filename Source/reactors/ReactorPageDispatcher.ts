@@ -74,28 +74,33 @@ export class ReactorPageDispatcher {
     }
 
     private async notifyReplayTransition(message: EventsToObserve, partitions: readonly DeliveredPartition[]): Promise<PartitionProblem[] | undefined> {
-        const { id, reactorType, eventSequenceId, services, signal, artifactActivator, reactorInstance, validateInstance } = this._target;
+        const { artifactActivator, reactorInstance } = this._target;
         try {
             if (artifactActivator && message.ReplayState !== ReplayState.REPLAY_STATE_None) {
-                if (!services) throw new Error('Reactor activation requires the owning event store.');
-                await withActivatedArtifact(reactorType!, {
-                    kind: ArtifactKind.Reactor, artifactId: id, eventStore: services.eventStore,
-                    readModels: services.readModels, eventSequenceId, partition: message.Partition,
-                    signal, delivery: ArtifactDelivery.ReplayNotification, replayState: message.ReplayState
-                }, artifactActivator, artifact => {
-                    validateInstance(artifact.instance as object);
-                    return runActivated(artifact, () =>
-                        notifyReplayLifecycle(artifact.instance as object, message.ReplayState, message.Partition),
-                        { delivery: ArtifactDelivery.ReplayNotification, replayState: message.ReplayState });
-                }, this._target.connectionLogger);
+                await this.notifyActivatedReplayTransition(message, artifactActivator);
             } else if (reactorInstance) {
                 await notifyReplayLifecycle(reactorInstance, message.ReplayState, message.Partition);
             }
             return undefined;
         } catch (error) {
-            this._target.logger.error('Error notifying reactor of replay lifecycle transition', { reactorId: id, error });
+            this._target.logger.error('Error notifying reactor of replay lifecycle transition', { reactorId: this._target.id, error });
             return this.replayFailures(partitions, error);
         }
+    }
+
+    private async notifyActivatedReplayTransition(message: EventsToObserve, artifactActivator: NonNullable<ReactorObservationTarget['artifactActivator']>): Promise<void> {
+        const { id, reactorType, eventSequenceId, services, signal, validateInstance } = this._target;
+        if (!services) throw new Error('Reactor activation requires the owning event store.');
+        await withActivatedArtifact(reactorType!, {
+            kind: ArtifactKind.Reactor, artifactId: id, eventStore: services.eventStore,
+            readModels: services.readModels, eventSequenceId, partition: message.Partition,
+            signal, delivery: ArtifactDelivery.ReplayNotification, replayState: message.ReplayState
+        }, artifactActivator, artifact => {
+            validateInstance(artifact.instance as object);
+            return runActivated(artifact, () =>
+                notifyReplayLifecycle(artifact.instance as object, message.ReplayState, message.Partition),
+                { delivery: ArtifactDelivery.ReplayNotification, replayState: message.ReplayState });
+        }, this._target.connectionLogger);
     }
 
     private replayFailures(partitions: readonly DeliveredPartition[], error: unknown): PartitionProblem[] {
@@ -201,20 +206,10 @@ export class ReactorPageDispatcher {
             const result: unknown = await runActivated(artifact, () => artifact.instance[method.methodName](batch, context),
                 { delivery: ArtifactDelivery.Events, eventContext: observed[0].event.context, methodName: method.methodName });
             if (result !== undefined) throw new BatchMethodReturnedAValue((reactorType as Function).name, method.methodName);
-            return batch.outcomes.map(outcome => {
-                const partition = partitionOf.get(outcome.partition) ?? outcome.partition;
-                return outcome.kind === BatchOutcomeKind.Deferred
-                    ? { partition, at: outcome.at, state: ObservationState.Deferred, exceptionMessages: [], exceptionStackTrace: '',
-                        retryAfterMilliseconds: outcome.retryAfterMilliseconds }
-                    : failedAt(partition, outcome.at, outcome.error ?? new PartitionFailedInBatch(outcome.partition));
-            });
+            return batch.outcomes.map(outcome => toBatchProblem(outcome, partitionOf.get(outcome.partition) ?? outcome.partition));
         } catch (error) {
             this._target.logger.error('Error handling events in reactor batch method', { reactorId: id, method: method.methodName, error });
-            const firstOfPartition = new Map<string, bigint>();
-            for (const event of observed) {
-                if (!firstOfPartition.has(event.partition)) firstOfPartition.set(event.partition, event.event.context.sequenceNumber);
-            }
-            return [...firstOfPartition].map(([partition, at]) => failedAt(partition, at, error));
+            return failedFromFirstEvents(observed, error);
         }
     }
 
@@ -245,10 +240,9 @@ export class ReactorPageDispatcher {
     }
 
     private async observeClassEvent(artifact: Artifact, partition: string, event: AppendedEvent): Promise<PartitionProblem | undefined> {
-        const { id, reactorType, eventStoreName, namespace, services, eventLog, resultHandler } = this._target;
         const eventTypeId = event.Context?.EventType?.Id;
         if (!eventTypeId) {
-            this._target.logger.warn('Event missing event type context', { reactorId: id });
+            this._target.logger.warn('Event missing event type context', { reactorId: this._target.id });
             return undefined;
         }
         if (this._batchEventTypes.has(eventTypeId)) return undefined;
@@ -259,20 +253,30 @@ export class ReactorPageDispatcher {
             return undefined;
         }
 
+        return this.invokeClassHandlerForPartition(artifact, partition, selection.methodName, event);
+    }
+
+    private async invokeClassHandlerForPartition(artifact: Artifact, partition: string, methodName: string, event: AppendedEvent): Promise<PartitionProblem | undefined> {
         try {
-            const content = JSON.parse(event.Content) as Record<string, unknown>;
-            const context = toClientEventContext(event.Context!);
-            this._target.logger.info('Invoking reactor handler', {
-                reactorId: id, method: selection.methodName, sequenceNumber: event.Context!.SequenceNumber.toString(), eventTypeId
-            });
-            await invokeReactorHandler(artifact, selection.methodName, content, context, services, result =>
-                dispatchReactorSideEffects(eventLog, result, context, reactorType as Function, eventStoreName, namespace, resultHandler),
-            this.deliveryFor(context));
+            await this.invokeClassHandler(artifact, methodName, event);
         } catch (error) {
-            this._target.logger.error('Error handling event in reactor', { reactorId: id, error });
+            this._target.logger.error('Error handling event in reactor', { reactorId: this._target.id, error });
             return failedAt(partition, event.Context!.SequenceNumber, error);
         }
         return undefined;
+    }
+
+    private async invokeClassHandler(artifact: Artifact, methodName: string, event: AppendedEvent): Promise<void> {
+        const { id, reactorType, eventStoreName, namespace, services, eventLog, resultHandler } = this._target;
+        const content = JSON.parse(event.Content) as Record<string, unknown>;
+        const context = toClientEventContext(event.Context!);
+        this._target.logger.info('Invoking reactor handler', {
+            reactorId: id, method: methodName, sequenceNumber: event.Context!.SequenceNumber.toString(),
+            eventTypeId: event.Context!.EventType!.Id
+        });
+        await invokeReactorHandler(artifact, methodName, content, context, services, result =>
+            dispatchReactorSideEffects(eventLog, result, context, reactorType as Function, eventStoreName, namespace, resultHandler),
+        this.deliveryFor(context));
     }
 
     private logSkippedHandler(eventTypeId: string, selection: ReturnType<ReactorPageDispatcher['select']>): void {
@@ -301,6 +305,21 @@ export class ReactorPageDispatcher {
     }
 }
 
+function toBatchProblem(outcome: EventBatch['outcomes'][number], partition: string): PartitionProblem {
+    return outcome.kind === BatchOutcomeKind.Deferred
+        ? { partition, at: outcome.at, state: ObservationState.Deferred, exceptionMessages: [], exceptionStackTrace: '',
+            retryAfterMilliseconds: outcome.retryAfterMilliseconds }
+        : failedAt(partition, outcome.at, outcome.error ?? new PartitionFailedInBatch(outcome.partition));
+}
+
+function failedFromFirstEvents(observed: readonly PageEvent[], error: unknown): PartitionProblem[] {
+    const firstOfPartition = new Map<string, bigint>();
+    for (const event of observed) {
+        if (!firstOfPartition.has(event.partition)) firstOfPartition.set(event.partition, event.event.context.sequenceNumber);
+    }
+    return [...firstOfPartition].map(([partition, at]) => failedAt(partition, at, error));
+}
+
 function comparePageEvents(left: PageEvent, right: PageEvent): number {
     const first = left.event.context.sequenceNumber;
     const second = right.event.context.sequenceNumber;
@@ -316,6 +335,11 @@ function firstSequenceNumberOf(partition: DeliveredPartition): bigint {
     return partition.events[0]?.Context?.SequenceNumber ?? 0n;
 }
 
+function earliestProblemOf(partition: string, problems: readonly PartitionProblem[]): PartitionProblem | undefined {
+    return problems.filter(problem => problem.partition === partition)
+        .reduce<PartitionProblem | undefined>((first, problem) => !first || problem.at < first.at ? problem : first, undefined);
+}
+
 /**
  * Replaces what a partition reported with the failure of the activation that observed it, keeping the reported messages.
  * @param partition - The partition.
@@ -324,8 +348,7 @@ function firstSequenceNumberOf(partition: DeliveredPartition): bigint {
  * @returns The {@link PartitionProblem} failing the partition from its first event.
  */
 function activationFailure(partition: DeliveredPartition, problems: readonly PartitionProblem[], error: unknown): PartitionProblem {
-    const reported = problems.filter(problem => problem.partition === partition.partition)
-        .reduce<PartitionProblem | undefined>((first, problem) => !first || problem.at < first.at ? problem : first, undefined);
+    const reported = earliestProblemOf(partition.partition, problems);
     const stack = error instanceof Error ? (error.stack ?? '') : '';
     return {
         partition: partition.partition,
