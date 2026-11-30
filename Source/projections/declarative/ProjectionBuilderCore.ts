@@ -186,7 +186,13 @@ export abstract class ProjectionBuilderCore<TReadModel, TBuilder> {
         return this as unknown as TBuilder;
     }
 
-    /** @inheritdoc */
+    /**
+     * Configures removal via join inside a children collection.
+     * The Chronicle kernel does not support removal via join at the projection root. Use `removedWith` for root removal.
+     * @param eventType - The event class constructor.
+     * @param builderCallback - Optional callback for configuring the removal behavior.
+     * @returns This builder for fluent chaining.
+     */
     removedWithJoin<TEvent>(
         eventType: new (...args: any[]) => TEvent,
         builderCallback?: (builder: IRemovedWithJoinBuilder<TReadModel, TEvent>) => void

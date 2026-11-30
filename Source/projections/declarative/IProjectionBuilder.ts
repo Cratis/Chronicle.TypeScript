@@ -67,7 +67,8 @@ export interface IProjectionBuilder<TReadModel, TBuilder> {
     removedWith<TEvent>(eventType: new (...args: any[]) => TEvent, builderCallback?: (builder: IRemovedWithBuilder<TReadModel, TEvent>) => void): TBuilder;
 
     /**
-     * Specifies the joined event type that causes this read model instance to be removed.
+     * Specifies the joined event type that causes a child to be removed from a collection.
+     * The Chronicle kernel does not support removal via join at the projection root. Use `removedWith` for root removal.
      * @param eventType - The event class constructor.
      * @param builderCallback - Optional callback for configuring the removal behavior.
      * @returns This builder for fluent chaining.

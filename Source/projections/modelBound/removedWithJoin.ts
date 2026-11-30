@@ -18,7 +18,9 @@ const CLASS_METADATA_KEY = 'chronicle:projection:removedWithJoin:class';
 const PROPERTY_METADATA_KEY = 'chronicle:projection:removedWithJoin:property';
 
 /**
- * Class or property decorator that specifies the event type that removes a read model instance or child via a join.
+ * Class or property decorator that specifies the event type that removes a child via a join.
+ * The Chronicle kernel does not support removal via join on the root read model. Use `@removedWith` on the root,
+ * or `@removedWithJoin` inside a children collection.
  * @param eventType - The event constructor.
  * @param key - Optional event property name used as the key to identify the instance to remove.
  * @returns A class and property decorator.
