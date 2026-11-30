@@ -246,12 +246,8 @@ export class ReactorPageDispatcher {
 
     private async observeClassEvent(artifact: Artifact, partition: string, event: AppendedEvent): Promise<PartitionProblem | undefined> {
         const { id, reactorType, eventStoreName, namespace, services, eventLog, resultHandler } = this._target;
-        const eventTypeId = event.Context?.EventType?.Id;
-        if (!eventTypeId) {
-            this._target.logger.warn('Event missing event type context', { reactorId: id });
-            return undefined;
-        }
-        if (this._batchEventTypes.has(eventTypeId)) return undefined;
+        const eventTypeId = this.eventTypeForClassHandler(event, id);
+        if (!eventTypeId) return undefined;
 
         const selection = this.select(artifact.instance, event);
         if (!selection?.methodName || selection.skipReplay) {
@@ -273,6 +269,15 @@ export class ReactorPageDispatcher {
             return failedAt(partition, event.Context!.SequenceNumber, error);
         }
         return undefined;
+    }
+
+    private eventTypeForClassHandler(event: AppendedEvent, id: string): string | undefined {
+        const eventTypeId = event.Context?.EventType?.Id;
+        if (!eventTypeId) {
+            this._target.logger.warn('Event missing event type context', { reactorId: id });
+            return undefined;
+        }
+        return this._batchEventTypes.has(eventTypeId) ? undefined : eventTypeId;
     }
 
     private logSkippedHandler(eventTypeId: string, selection: ReturnType<ReactorPageDispatcher['select']>): void {
