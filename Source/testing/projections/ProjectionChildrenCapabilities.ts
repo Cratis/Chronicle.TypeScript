@@ -8,12 +8,13 @@ import type { ChildrenDefinitionLike } from '../../projections/modelBound/childr
 import type { JsonSchema } from '../../schemas/JsonSchema.js';
 import { ProjectionValueChildrenCapabilities } from './ProjectionValueChildrenCapabilities.js';
 import { ProjectionContextChildKeyCapabilities } from './ProjectionContextChildKeyCapabilities.js';
+import type { ProjectionMappingValidation } from './ProjectionMappingValidation.js';
 
 /** Rejects an operation at a contract path, optionally naming the responsible declaration. */
 export type RejectOperation = (path: string, reason: string, fallback?: string) => never;
 
 /** Validates a scalar mapping into a target schema, rejecting anything outside the fixture-backed subset. */
-export type CheckMapping = (modelSchema: JsonSchema, eventSchema: JsonSchema, destination: string, expression: string, path: string) => void;
+export type CheckMapping = (modelSchema: JsonSchema, mapping: ProjectionMappingValidation) => void;
 
 /** The inputs children validation shares with root validation. */
 export interface ChildrenValidationContext {
@@ -50,6 +51,11 @@ interface ChildAutoMap {
     readonly properties: Record<string, string>;
     readonly path: string;
     readonly key: string;
+}
+
+interface EntryLocation {
+    readonly section: 'From' | 'RemovedWith';
+    readonly path: string;
 }
 
 class ChildValidation {
@@ -109,7 +115,7 @@ class ChildValidation {
     private identity(items: JsonSchema): void {
         const identifiedBy = this.child.IdentifiedBy;
         if (!identifiedBy) this.reject(`${this.base}.IdentifiedBy`, `children without a direct identifying property ${kernelBacked}`);
-        if (!this.directIdentifier(identifiedBy)) {
+        if (!this.hasDirectIdentifier()) {
             this.reject(`${this.base}.IdentifiedBy`, `children without a direct identifying property ${kernelBacked}`);
         }
         const identity = items.properties?.[identifiedBy];
@@ -118,7 +124,8 @@ class ChildValidation {
         }
     }
 
-    private directIdentifier(expression: string): boolean {
+    private hasDirectIdentifier(): boolean {
+        const expression = this.child.IdentifiedBy;
         return expression !== '*NotSet*' && !expression.includes('.');
     }
 
@@ -130,16 +137,17 @@ class ChildValidation {
         const adding = (this.child.From ?? []).includes(entry as FromRecord);
         const section = adding ? 'From' : 'RemovedWith';
         const path = `${this.base}.${eventContractPath(section, entry.Key)}`;
-        this.owner(entry.Key, section, path);
+        const location: EntryLocation = { section, path };
+        this.owner(entry.Key, location);
         const eventSchema = this.context.requireEventSchema(entry.Key, path);
-        this.keys(entry, eventSchema, path);
+        this.keys(entry, eventSchema, location);
         if (!adding) return;
         const properties = (entry as FromRecord).Value.Properties ?? {};
-        this.explicit(properties, entry.Value.Key, path);
+        this.explicit(entry as FromRecord, location);
         if (items.properties !== undefined) this.autoMap({ items, eventSchema, properties, path, key: entry.Value.Key });
     }
 
-    private owner(event: ContractEventType, section: string, path: string): void {
+    private owner(event: ContractEventType, { section, path }: EntryLocation): void {
         const owner = this.owners.get(event.Id);
         if (owner) this.reject(path, `an event subscribed by more than one children operation (${owner}) ${kernelBacked}`);
         this.owners.set(event.Id, path);
@@ -148,7 +156,7 @@ class ChildValidation {
         if (removesParent || removesAndMaps) this.reject(path, `an event that both removes and changes the parent or a child ${kernelBacked}`);
     }
 
-    private keys(entry: FromRecord | RemovedWithRecord, eventSchema: JsonSchema, path: string): void {
+    private keys(entry: FromRecord | RemovedWithRecord, eventSchema: JsonSchema, { path }: EntryLocation): void {
         if (!ProjectionContextChildKeyCapabilities.matches(entry.Value.Key)) this.contentKey(entry, eventSchema, path);
         if (entry.Value.ParentKey && entry.Value.ParentKey !== '$eventSourceId') {
             this.reject(`${path}.ParentKey`, `parent keys other than the event source id ${kernelBacked}`);
@@ -163,8 +171,9 @@ class ChildValidation {
         }
     }
 
-    private explicit(properties: Record<string, string>, key: string, path: string): void {
-        for (const [destination, expression] of Object.entries(properties)) {
+    private explicit(entry: FromRecord, { path }: EntryLocation): void {
+        const key = entry.Value.Key;
+        for (const [destination, expression] of Object.entries(entry.Value.Properties ?? {})) {
             const mappingPath = `${path}.Properties.${destination}`;
             if (destination === this.child.IdentifiedBy) {
                 if (expression !== key) this.reject(mappingPath, `mapping the child identifier from anything but the child key ${kernelBacked}`);
@@ -191,6 +200,6 @@ class ChildValidation {
             return;
         }
         if (candidates.length > 1) this.reject(mappingPath, `inferred AutoMap source is ambiguous: ${candidates.join(', ')}`);
-        this.context.checkMapping(items, eventSchema, destination, candidates[0], mappingPath);
+        this.context.checkMapping(items, { eventSchema, destination, expression: candidates[0], path: mappingPath });
     }
 }
