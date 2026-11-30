@@ -11,6 +11,7 @@ import { UnsupportedEventSequenceOperation } from './UnsupportedEventSequenceOpe
 import { supportsPropertyOverlap } from './PropertyDefinitionSupport.js';
 import { PropertyConstraintClaims } from './PropertyConstraintClaims.js';
 import { EventTypeConstraintClaims } from './EventTypeConstraintClaims.js';
+import { isMeasuredCasingShape } from './MeasuredCaseFolding.js';
 
 export type WireConstraintViolation = ContractsConstraintViolation;
 
@@ -118,6 +119,13 @@ export class InProcessConstraints {
 
     isConstrainedProperty(eventTypeId: string, property: string): boolean {
         return this._constrainedProperties.get(eventTypeId)?.has(property) ?? false;
+    }
+
+    /** Whether the installed definition shape supports the measured non-ASCII ignoreCasing keys. */
+    get supportsMeasuredCasingKeys(): boolean {
+        if (this._definitions.size !== 1) return false;
+        const [definition] = this._definitions.values();
+        return isMeasuredCasingShape(definition);
     }
 
     /** Validate against committed history and all earlier entries of this append, without changing state. */
