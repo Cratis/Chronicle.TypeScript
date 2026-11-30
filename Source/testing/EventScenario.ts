@@ -267,18 +267,18 @@ type ScenarioArtifacts = NonNullable<EventScenarioOptions['artifacts']>;
 
 function resolveScenarioConstraints(options: EventScenarioOptions, artifacts: ScenarioArtifacts,
     eventTypes: Constructor[]): InProcessConstraints | undefined {
-    rejectEmptyConstraintCatalog(options);
-    if (options.constraints === 'disabled') return undefined;
     const selectedArtifacts = options.artifacts;
     const selectedConstraints = selectedArtifacts?.constraints;
+    rejectEmptyConstraintCatalog(options, selectedConstraints);
+    if (options.constraints === 'disabled') return undefined;
     const discoveredArtifacts = selectedArtifacts && selectedConstraints === undefined
         ? new DefaultClientArtifactsProvider(TypeDiscoverer.default) : undefined;
     const discovered = selectedConstraints ?? discoveredArtifacts?.constraints ?? artifacts.constraints;
     return compileScenarioConstraints(eventTypes, discoveredArtifacts, discovered);
 }
 
-function rejectEmptyConstraintCatalog(options: EventScenarioOptions): void {
-    if (options.artifacts?.constraints?.length === 0 && options.constraints !== 'disabled') {
+function rejectEmptyConstraintCatalog(options: EventScenarioOptions, selectedConstraints: readonly Constructor[] | undefined): void {
+    if (selectedConstraints?.length === 0 && options.constraints !== 'disabled') {
         throw new UnsupportedEventSequenceOperation('artifacts.constraints', 'empty constraint catalog',
             'An empty selected catalog cannot silently disable constraint discovery; set constraints: disabled explicitly.');
     }
