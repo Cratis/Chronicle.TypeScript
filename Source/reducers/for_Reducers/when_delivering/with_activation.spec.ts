@@ -69,6 +69,7 @@ async function observe(type: Function, batches: ReturnType<typeof batch>[], acti
         await messages.next();
         for (const delivery of batches) {
             yield delivery;
+            if (!delivery.Events.length && delivery.ReplayState !== ReplayState.REPLAY_STATE_None) continue;
             acknowledgements.push((await messages.next()).value!.Content!.Value1);
         }
         await lifecycle.disconnected(error => { throw error; });
@@ -87,6 +88,14 @@ describe('when delivering reducer batches', () => {
         const result = await observe(CountingReducer, [batch([event(1, 1n), event(2, 2n)]), batch([event(3, 3n)])]);
         instances.length.should.equal(1);
         result.acknowledgements.map(value => JSON.parse(value!.ReadModelState)).should.deep.equal([{ count: 3 }, { count: 3 }]);
+    });
+
+    it('should notify replay without sending a reduction result ahead of the next delivery', async () => {
+        notifications.length = 0;
+        const notification = { ...batch([], ReplayState.BeginReplay), Partition: '' };
+        const result = await observe(CountingReducer, [notification, batch([event(3, 3n)])]);
+        notifications.should.deep.equal(['begin']);
+        result.acknowledgements[0]!.LastSuccessfulObservation.should.equal(3n);
     });
 
     it('should activate once per batch and separately for replay notifications', async () => {
