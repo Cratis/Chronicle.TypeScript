@@ -52,11 +52,15 @@ export class ProjectionValueChildrenCapabilities {
 
     private static contract(value: ValueChildrenDefinition, reject: (detail: string) => never): void {
         if (!value.Event || typeof value.PropertyExpression !== 'string') reject('need an explicit event and property expression');
-        if (Object.keys(value).some(key => !['Event', 'PropertyExpression'].includes(key))) reject('contain unknown fields');
+        if (this.hasUnknownKey(value, ['Event', 'PropertyExpression'])) reject('contain unknown fields');
         const event = value.Event;
         const regularEvent = typeof event.Generation === 'number' && event.Tombstone === false;
         if (typeof event.Id !== 'string' || !regularEvent) reject('need a non-tombstone event identity');
-        if (Object.keys(event).some(key => !['Id', 'Generation', 'Tombstone'].includes(key))) reject('contain unknown event fields');
+        if (this.hasUnknownKey(event, ['Id', 'Generation', 'Tombstone'])) reject('contain unknown event fields');
+    }
+
+    private static hasUnknownKey(candidate: object, knownKeys: readonly string[]): boolean {
+        return Object.keys(candidate).some(key => !knownKeys.includes(key));
     }
 
     private static root(value: ValueChildrenDefinition, schema: JsonSchema, context: ChildrenValidationContext, reject: (detail: string) => never): void {
@@ -64,8 +68,12 @@ export class ProjectionValueChildrenCapabilities {
         if (!from || from.Key.Generation !== value.Event.Generation) reject('without the compiler-emitted root subscription');
         if (context.removedWith.some(entry => entry.Key.Id === value.Event.Id)) reject('that also remove the parent');
         if (Object.keys(from!.Value.Properties).length) reject('combined with explicit root mappings for the value event');
-        const rootNames = Object.keys(context.schema.properties ?? {}).map(name => name.toLowerCase());
-        if (Object.keys(schema.properties ?? {}).some(name => rootNames.includes(name.toLowerCase()))) reject('combined with root AutoMap for the value event');
+        if (this.collidesWithRootProperty(schema, context.schema)) reject('combined with root AutoMap for the value event');
+    }
+
+    private static collidesWithRootProperty(eventSchema: JsonSchema, rootSchema: JsonSchema): boolean {
+        const rootNames = Object.keys(rootSchema.properties ?? {}).map(name => name.toLowerCase());
+        return Object.keys(eventSchema.properties ?? {}).some(name => rootNames.includes(name.toLowerCase()));
     }
 
     private static plainString(schema: JsonSchema | undefined): boolean {

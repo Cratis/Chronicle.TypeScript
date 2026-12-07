@@ -11,7 +11,7 @@ import type { IClientArtifactsProvider } from '../../../artifacts/index.js';
 import type { IEventStore } from '../../../IEventStore.js';
 import { eventType, type EventContext } from '../../../events/index.js';
 import { eventTypeMigration, type IEventMigrationBuilder, type IEventTypeMigration } from '../../../events/migrations/index.js';
-import { EventGenerationDelivery } from '../../../observation/index.js';
+import { EventGenerationDelivery, ObserverRunningState, type ObserverState } from '../../../observation/index.js';
 import { readModel } from '../../../readModels/index.js';
 import { reducer } from '../../../reducers/reducer.js';
 
@@ -72,6 +72,16 @@ describe.skipIf(!connectionString && !process.env.CI)('when delivering released 
     const source = randomUUID();
     let compatibilityDeliveries = 0;
     let reader: IEventStore;
+    let appendedSequenceNumber: bigint;
+
+    // A replay requested before the kernel acknowledges the handled event can be lost (Cratis/Chronicle#4514),
+    // so wait for the observer itself to report progress, not just for the client handler to run.
+    const waitForAcknowledged = (read: () => Promise<ObserverState>) => vi.waitFor(async () => {
+        const state = await read();
+        state.isSubscribed.should.be.true;
+        state.runningState.should.equal(ObserverRunningState.Active);
+        state.lastHandledEventSequenceNumber.value.should.equal(appendedSequenceNumber);
+    }, { timeout: 15_000 });
 
     function client(eventTypes: Constructor[], eventTypeMigrations: Constructor[] = [], withReducer = false): ChronicleClient {
         const artifacts: IClientArtifactsProvider = {
@@ -100,6 +110,7 @@ describe.skipIf(!connectionString && !process.env.CI)('when delivering released 
             { timeout: 30_000 });
         const result = await writer.eventLog.append(source, Object.assign(new NameRecorded(), { name: 'Ada' }));
         result.isSuccess.should.be.true;
+        appendedSequenceNumber = result.sequenceNumber.value;
         await vi.waitFor(() => [deliveries.length, reducedDeliveries.length, compatibilityDeliveries].should.deep.equal([1, 1, 1]),
             { timeout: 30_000 });
         await vi.waitFor(async () => (await reader.readModels.getInstanceById(PinnedName, source)).legacyName.should.equal('Ada'),
@@ -111,7 +122,8 @@ describe.skipIf(!connectionString && !process.env.CI)('when delivering released 
     it('should preserve the original appended generation while delivering generation one live and on replay', async () => {
         assertDelivery(deliveries[0]);
         assertDelivery(reducedDeliveries[0]);
-        await reader.reactors.waitTillSubscribed('pinned-generation');
+        await waitForAcknowledged(() => reader.reactors.getStateFor('pinned-generation'));
+        await waitForAcknowledged(() => reader.reducers.getStateFor(PinnedNameReducer));
         (await reader.reactors.replay('pinned-generation')).started.should.be.true;
         (await reader.reducers.replay(PinnedNameReducer)).started.should.be.true;
         await vi.waitFor(() => [deliveries.length, reducedDeliveries.length].should.deep.equal([2, 2]), { timeout: 30_000 });

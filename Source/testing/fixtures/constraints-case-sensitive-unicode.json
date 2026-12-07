@@ -12,7 +12,7 @@
   "oracle": "eventScenario",
   "constraintDescriptorSha256": "9aa6a0fb78fe79f136dda3da99d3dedf7f0d30a74024b38709b0c7037a08a813",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
-  "definitionSource": "One isolated, unscoped, case-sensitive single-property unique definition over OracleFieldText.key with no removers. Each case uses a fresh scenario. Candidate scalars are exactly U+039B, U+03BB, U+0416, U+0436 and U+4E2D. Observations cross-check the kernel key builder against UTF-8 SHA-256 without casing or normalization; service appends measure content, event hashes, collision details and rollback.",
+  "definitionSource": "One isolated, unscoped, case-sensitive single-property unique definition over OracleFieldText.key with no removers. Each case uses a fresh scenario. Candidate scalars are exactly U+039B, U+03BB, U+0416, U+0436, U+20AC and U+4E2D. Observations cross-check the kernel key builder against UTF-8 SHA-256 without casing or normalization; service appends measure content, event hashes, collision details and rollback.",
   "caseSensitiveTextMeasurements": true,
   "fieldSchemas": {
     "OracleFieldText": {
@@ -145,6 +145,32 @@
             {
               "source": "B",
               "content": "{\"key\":\"中\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "euro-sign",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 2,
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":\"€\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "B",
+              "content": "{\"key\":\"\\u20ac\"}"
             }
           ]
         }
@@ -876,6 +902,70 @@
           "utf8Sha256": "a567bdaa11367f260f0708391f4d10766b5962f565d9e432f17981a3584fe1e2",
           "scalars": [
             20013
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "€"
+              },
+              "hash": "wxlVi2y0OSGzNJfdpZMqkTqRayCB7ci6n7PlWnXBBTY="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "€"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "€"
+              },
+              "hash": "wxlVi2y0OSGzNJfdpZMqkTqRayCB7ci6n7PlWnXBBTY="
+            }
+          ],
+          "next": "1"
+        }
+      ],
+      "textObservations": [
+        {
+          "input": "€",
+          "utf8Sha256": "c4cc90ed3d26f12d4b08a75140970a7904035c31cbb4515a83f19b9003c00d1d",
+          "scalars": [
+            8364
           ]
         }
       ]

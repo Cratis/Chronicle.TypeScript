@@ -38,7 +38,7 @@ export class ReactorObservation {
             if (this.controller.signal.aborted) return 'stopped';
             callbacks.delivered();
             const result = await dispatcher.dispatch(next.value);
-            this.queue.send({ Content: { Value0: undefined, Value1: result } });
+            if (result) this.queue.send({ Content: { Value0: undefined, Value1: result } });
         }
         return 'stopped';
     }

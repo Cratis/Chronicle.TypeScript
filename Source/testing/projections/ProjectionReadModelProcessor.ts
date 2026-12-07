@@ -46,14 +46,23 @@ interface ProjectionReplay<TReadModel extends object> {
     readonly joinedEvents: Map<string, { event: ScenarioEvent; content: unknown }>;
 }
 
+interface JoinBinding {
+    readonly record: ProjectionJoinRecord;
+    readonly properties: Record<string, string>;
+}
+
+/** Joined source history is looked up per join event type, so sources shared between joins stay apart. */
+function joinedEventKey(eventTypeId: string, sourceId: string): string {
+    return JSON.stringify([eventTypeId, sourceId]);
+}
+
 /** In-process interpreter of the validated, registered projection contract subset. */
 export class ProjectionReadModelProcessor<TReadModel extends object> implements IReadModelProcessor<TReadModel> {
     private readonly _schema: JsonSchema;
     private readonly _initial: Record<string, unknown>;
     private readonly _from: ReadonlyMap<string, FromRecord>;
     private readonly _removed: ReadonlySet<string>;
-    private readonly _join: ProjectionJoinRecord | undefined;
-    private readonly _joinProperties: Record<string, string>;
+    private readonly _joins: ReadonlyMap<string, JoinBinding>;
     private readonly _children: ReadonlyMap<string, ChildBinding>;
     private readonly _eventSchemas: ReadonlyMap<string, JsonSchema>;
     private readonly _bindings: ReadonlyMap<string, { generation: number; path: string; declaration: string }>;
@@ -74,10 +83,10 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
             const path = eventContractPath(section, entry.Key);
             return [entry.Key.Id, { generation: entry.Key.Generation, path, declaration: declarationFor(path) ?? 'contract' }] as const;
         });
-        this._join = _definition.Join?.[0] as ProjectionJoinRecord | undefined;
-        if (this._join) {
-            const path = eventContractPath('Join', this._join.Key);
-            bindings.push([this._join.Key.Id, { generation: this._join.Key.Generation, path, declaration: declarationFor(path) ?? 'contract' }]);
+        const joins = (_definition.Join ?? []) as ProjectionJoinRecord[];
+        for (const join of joins) {
+            const path = eventContractPath('Join', join.Key);
+            bindings.push([join.Key.Id, { generation: join.Key.Generation, path, declaration: declarationFor(path) ?? 'contract' }]);
         }
         const children = new Map<string, ChildBinding>();
         for (const [property, child] of Object.entries(wire.Children ?? {})) {
@@ -99,7 +108,8 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
         this._bindings = new Map(bindings);
         this._eventSchemas = new Map([...(compiled.eventSchemas.get(_definition) ?? new Map()).values()]
             .map(entry => [entry.eventType.Id, entry.schema]));
-        this._joinProperties = this._join ? ProjectionJoins.properties(_definition, this._eventSchemas.get(this._join.Key.Id)!, this._schema) : {};
+        this._joins = new Map(joins.map(record => [record.Key.Id,
+            { record, properties: ProjectionJoins.properties(_definition, record, this._eventSchemas.get(record.Key.Id)!, this._schema) }]));
     }
 
     /** A snapshot of the production-style in-memory sink, for kernel conformance fixtures. */
@@ -151,14 +161,14 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
         const from = this._from.get(typeId);
         const removed = this._removed.has(typeId);
         const child = this._children.get(typeId);
-        const joining = this._join?.Key.Id === typeId;
-        if (![from, removed, child, joining].some(Boolean)) {
+        const join = this._joins.get(typeId);
+        if (![from, removed, child, join].some(Boolean)) {
             this.processAllEvent(event, engine, states);
             return;
         }
         const binding = this.bindingFor(event);
-        if (joining) {
-            this.processJoin(event, replay);
+        if (join) {
+            this.processJoin(event, join, replay);
             return;
         }
         const source = this.rootKey(event);
@@ -187,16 +197,17 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
         });
     }
 
-    private processJoin(event: ScenarioEvent, { engine, states, joinedEvents }: ProjectionReplay<TReadModel>): void {
-        const schema = this._eventSchemas.get(event.context.eventType.id.value)!;
+    private processJoin(event: ScenarioEvent, join: JoinBinding, { engine, states, joinedEvents }: ProjectionReplay<TReadModel>): void {
+        const typeId = event.context.eventType.id.value;
+        const schema = this._eventSchemas.get(typeId)!;
         const content = ProjectionValueConverter.eventContent(event.content, schema);
-        joinedEvents.set(event.sourceId, { event, content });
+        joinedEvents.set(joinedEventKey(typeId, event.sourceId), { event, content });
         // SetInitialState skips join events: changes are computed against an empty state.
         // Consequently a missing/null string produces no change, even on a populated row.
         const changes: Record<string, unknown> = Object.create(null);
-        this.apply(this._joinProperties, { event, content, schema }, this._schema, changes);
+        this.apply(join.properties, { event, content, schema }, this._schema, changes);
         for (const [key, state] of Object.entries(engine)) {
-            if (state[this._join!.Value.On] !== event.sourceId) continue;
+            if (state[join.record.Value.On] !== event.sourceId) continue;
             Object.assign(state, changes);
             states.set(key, { instance: this.materialize(state), deleted: false });
         }
@@ -228,11 +239,13 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
     private applyRoot(from: FromRecord, input: ProjectionInput, state: Record<string, unknown>, joinedEvents: ProjectionReplay<TReadModel>['joinedEvents']): void {
         const properties = this.rootProperties(from, input.schema);
         this.apply(properties, input, this._schema, state);
-        // ResolveJoin is wired only to From clauses that map the join target (including AutoMap).
-        if (!this._join || !Object.hasOwn(properties, this._join.Value.On)) return;
-        const onValue = state[this._join.Value.On];
-        const joined = typeof onValue === 'string' ? joinedEvents.get(onValue) : undefined;
-        if (joined) this.apply(this._joinProperties, { ...joined, schema: this._eventSchemas.get(joined.event.context.eventType.id.value)! }, this._schema, state);
+        for (const [typeId, join] of this._joins) {
+            // ResolveJoin is wired only to From clauses that map that join's target (including AutoMap).
+            if (!Object.hasOwn(properties, join.record.Value.On)) continue;
+            const onValue = state[join.record.Value.On];
+            const joined = typeof onValue === 'string' ? joinedEvents.get(joinedEventKey(typeId, onValue)) : undefined;
+            if (joined) this.apply(join.properties, { ...joined, schema: this._eventSchemas.get(typeId)! }, this._schema, state);
+        }
     }
 
     private bindingFor(event: ScenarioEvent) {

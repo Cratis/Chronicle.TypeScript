@@ -5,6 +5,9 @@
 
 - When it fits
 - Shape
+- One analyzer owner per build tuple
+- Order of steps
+- Specs from built executables
 - Decisions
 - Pitfalls
 - Fewer, bigger jobs
@@ -27,6 +30,8 @@ Merge shards first, then re-measure.
 
 ## Shape
 
+Replace each `<commit-sha>` with the reviewed action commit and substitute your build tuple and project paths.
+
 ```yaml
 jobs:
   build:
@@ -35,8 +40,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7 # pin by full commit SHA
-      - uses: actions/setup-dotnet@v6 # pin by full commit SHA
+      - uses: actions/checkout@<commit-sha>
+      - uses: actions/setup-dotnet@<commit-sha>
       - uses: Cratis/Workflows/.github/actions/dotnet-cache@main
       - run: dotnet build Repo.slnx --configuration Release
       - name: Archive build output
@@ -44,7 +49,7 @@ jobs:
           set -euo pipefail
           find . -type d -name bin -not -path '*/node_modules/*' -not -path './.git/*' -print0 \
             | tar --null -T - --zstd -cf build-output.tar.zst
-      - uses: actions/upload-artifact@v7 # pin by full commit SHA
+      - uses: actions/upload-artifact@<commit-sha>
         with:
           name: build-output
           path: build-output.tar.zst
@@ -70,15 +75,16 @@ jobs:
           - shard: specs-3
             projects: Source/Client.Specs Source/Tools.Specs
     steps:
-      - uses: actions/checkout@v7 # pin by full commit SHA
-      - uses: actions/setup-dotnet@v6 # pin by full commit SHA
-      - uses: actions/download-artifact@v8 # pin by full commit SHA
+      - uses: actions/checkout@<commit-sha>
+      - uses: actions/setup-dotnet@<commit-sha>
+      - uses: actions/download-artifact@<commit-sha>
         with:
           name: build-output
       - run: tar --zstd -xf build-output.tar.zst
       # Example assumes each xUnit v3 mtp-off AssemblyName matches its directory.
       # Use evaluated TargetPath for custom outputs; TUnit/native runners need their own report flags.
-      # Only VSTest uses dotnet test <project> --no-build --configuration Release with --logger/--results-directory.
+      # Only VSTest projects use dotnet test <project> --no-build --configuration Release with --logger/--results-directory.
+      # The executable must come from the same tuple (configuration, TFM, RID) the build job produced.
       - name: Test the shard's projects
         env:
           PROJECTS: ${{ matrix.projects }}
@@ -88,7 +94,7 @@ jobs:
             mkdir -p "$RUNNER_TEMP/test-results"
             # xUnit v3 mtp-off example: resolve each project's actual AssemblyName/TFM.
             "$project/bin/Release/net10.0/$(basename "$project")" \
-              -trx "$RUNNER_TEMP/test-results/$(basename "$project").trx" || failed=1
+              -result-trx "$RUNNER_TEMP/test-results/$(basename "$project").trx" || failed=1
           done
           exit "$failed"
       - name: Verify every project ran tests
@@ -104,7 +110,7 @@ jobs:
             [ "$executed" -gt 0 ] || failed=1
           done
           exit "$failed"
-      - uses: actions/upload-artifact@v7 # pin by full commit SHA
+      - uses: actions/upload-artifact@<commit-sha>
         if: ${{ !cancelled() }}
         with:
           name: test-results-${{ matrix.shard }}
@@ -113,9 +119,9 @@ jobs:
 ```
 
 Each matrix entry carries its own `projects` list, which the test step reads, so
-shards run different tests. For a test framework filter instead of a project list,
-carry the filter in the entry (`filter: FullyQualifiedName~Core`) and pass it as
-`--filter`. Keep the assignment in the workflow or one checked-in script so that
+shards run different tests. If you shard VSTest projects by filter instead of project list, carry the filter
+in the entry and pass it to `dotnet test --filter`. For built executables use
+the runner’s native filter syntax; VSTest filters are not portable. Keep the assignment in the workflow or one checked-in script so that
 adding a project cannot leave it unassigned; review the list when a project is added.
 
 To balance, read each shard job's median duration from the slowest-jobs table of
@@ -123,8 +129,63 @@ To balance, read each shard job's median duration from the slowest-jobs table of
 re-measure; stop when the spread is within the job start cost. Balance by
 measured wall time, and confirm the new split on one real CI run before merging it.
 
+## One analyzer owner per build tuple
+
+A build tuple is the configuration, target framework, runtime identifier and every
+build-affecting property. Every tuple that is built, tested or shipped has
+**exactly one** owning build that runs the analyzers with warnings as errors:
+never zero, and a second owner only repeats the cost.
+
+- **Default owner: a parallel required job.** It builds the same tuple as the spec
+  build with the analyzers on and warnings as errors, and fails early on compile and
+  analyzer errors. The spec build is a non-owner and passes `-p:RunAnalyzers=false`.
+  The owning job is a required check: never leave it out of branch protection, and
+  the pre-push gate runs the analyzers too (see
+  [analyzer cost](test-setup-cost.md#analyzer-cost)).
+- **Alternative owner: the shared spec build.** A repository may choose, by its own
+  decision record, that the build feeding the specs owns the analyzers, so the specs
+  run on analyzed output. Then no separate analyzer job exists for that tuple.
+- **Non-owners** pass `-p:RunAnalyzers=false` (and `-p:EnforceCodeStyleInBuild=false`
+  where code style runs in the build). Use `RunAnalyzers`/`RunAnalyzersDuringBuild`
+  as the owner switch: `EnableNETAnalyzers=false` only turns off the .NET SDK's own
+  analyzers and leaves other analysis running, so it is not an owner switch. Never
+  remove `Analyzer` items either: generators are delivered as analyzer references,
+  so the output would lose its generated code.
+- **Check generators survived.** Assert that a known generated file or type is in a
+  non-owner build's output before trusting it.
+- **A tuple that is packed or published is always owned**, so shipped binaries were
+  analyzed by some build.
+- **Match tuples.** A shard that builds Release/net10.0 after an owner built Debug
+  compiles again and leaves its own tuple unowned. Reuse the owner's output, or make
+  the second tuple own its analyzers.
+
+## Order of steps
+
+1. Restore once.
+2. Build the owning tuple.
+3. Later builds use `--no-restore`.
+4. Run the specs from the built executables.
+5. Pack with `--no-build`.
+
+Publish and native AOT are separate builds with their own tuple; do not run
+`dotnet publish` nested inside a spec step. Do not split projects to speed up the
+build: measure with `-bl` and `ReportAnalyzer=true` first (see the `msbuild` skill's
+build performance references).
+
+## Specs from built executables
+
+xUnit v3 projects are executables: run the built file from the build tuple's output
+directory instead of `dotnet test`, which rebuilds implicitly. Use the repository's
+configured test runner and its native filter syntax. Fail closed on counts:
+
+- every shard reports executed > 0;
+- the total across shards equals the spec count before the change;
+- repositories with unmigrated v3 consumers track them in their own migration issue.
+
 ## Decisions
 
+- **Cache dependencies only.** Cache restored packages and installed dependencies,
+  never build output; build output travels as an artifact.
 - **Artifact, not cache, between jobs of one run.** A cache keyed on the commit
   SHA is immutable: one failed save poisons the key for every later attempt and a
   rerun cannot recover. An artifact belongs to the run and is the intended
@@ -144,7 +205,8 @@ measured wall time, and confirm the new split on one real CI run before merging 
 
 ## Pitfalls
 
-- A filter or project list that matches nothing passes `dotnet test`. End every
+- A filter or project list that matches nothing passes: an executable with a
+  filter matching nothing exits 0, and so does VSTest `dotnet test`. End every
   shard with a check that each assigned project or namespace ran at least one test,
   and print the counts. Zero tests is a failed shard.
 - Shards balance by test time, not by project count (see the balancing steps

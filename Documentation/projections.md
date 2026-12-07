@@ -121,6 +121,12 @@ Children are appended by default. Call `.prepend()`, `.orderBy(child => child.po
 
 `ReadModelScenario` runs projections in memory. It does not support set once, dictionary entries or ordered children. Test projections that use them against a kernel (`ChronicleKernelScenario`).
 
+### Remove a child via a join
+
+Chronicle supports `removedWithJoin` inside a children collection, not at the projection root. A root declaration logs a warning at registration and will not remove the read model. Use `removedWith` (or `@removedWith` for a model-bound projection) to remove the root read model.
+
+The fluent `removedWithJoin(...).on(...)` method is deprecated. Its value is never sent to Chronicle, and the method will be removed in a future major release.
+
 ### When to use a projection instead of a reducer
 
 Choose a projection when the read model is a direct mapping of events. That includes values set from events, counters, dictionaries keyed by event data, first-seen values with set once, and child collections in a fixed order. The kernel then handles keys, replays and every sink for you. Choose a [reducer](./reducers.md) when the next state depends on logic that a mapping cannot express, such as conditional rules, calculations across several properties, or validating against the current state.

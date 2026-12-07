@@ -7,6 +7,7 @@ import {
     ExternalServiceEndpointType,
     type OneOfBasicAuthorizationBearerTokenAuthorizationOAuthAuthorization
 } from '@cratis/chronicle.contracts';
+import type { DatabaseSettings } from './DatabaseSettings.js';
 import { IExternalServiceBuilder } from './IExternalServiceBuilder.js';
 
 /**
@@ -69,12 +70,12 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
 
     /** @inheritdoc */
     msSql(host: string, database: string, username: string, password: string, port = 0): IExternalServiceBuilder {
-        return this.configureDatabase(ExternalServiceEndpointType.MsSql, host, database, username, password, port);
+        return this.configureDatabase(ExternalServiceEndpointType.MsSql, { host, database, username, password, port });
     }
 
     /** @inheritdoc */
     postgreSql(host: string, database: string, username: string, password: string, port = 0): IExternalServiceBuilder {
-        return this.configureDatabase(ExternalServiceEndpointType.PostgreSql, host, database, username, password, port);
+        return this.configureDatabase(ExternalServiceEndpointType.PostgreSql, { host, database, username, password, port });
     }
 
     /** @inheritdoc */
@@ -116,7 +117,7 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
         };
     }
 
-    private configureDatabase(type: ExternalServiceEndpointType, host: string, database: string, username: string, password: string, port: number): IExternalServiceBuilder {
+    private configureDatabase(type: ExternalServiceEndpointType, { host, database, username, password, port }: DatabaseSettings): IExternalServiceBuilder {
         this._type = type;
         this._host = host;
         this._database = database;

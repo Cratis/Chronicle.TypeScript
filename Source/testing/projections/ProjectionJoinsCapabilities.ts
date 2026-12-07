@@ -11,31 +11,53 @@ import type { ProjectionJoinValidationContext } from './ProjectionJoinValidation
 import { ProjectionJoins } from './ProjectionJoins.js';
 import { ProjectionJoinChildrenCapabilities } from './ProjectionJoinChildrenCapabilities.js';
 
-/** The string-only, single root join proven by the joins-* packaged-kernel fixtures. */
+// Pinned kernel: LiteralExpressionResolver.TryRead reserves the booleans;
+// PropertyPath resolves Week through DerivedPropertyFunctions even without parentheses.
+const reservedNames = ['true', 'True', 'false', 'False', 'Week'];
+
+/** The string-only root joins, one per join event type, proven by the joins-* packaged-kernel fixtures. */
 export class ProjectionJoinsCapabilities {
     /** Rejects unproven join shapes before any history is replayed. */
     static validate(definition: ProjectionDefinition, context: ProjectionJoinValidationContext): void {
         const joins = definition.Join as ProjectionJoinRecord[] ?? [];
         if (!joins.length) return;
-        const join = joins[0];
-        const path = eventContractPath('Join', join.Key);
-        this.checkInteractions(definition, joins, path, context);
-        this.checkTarget(join, path, context);
+        this.checkInteractions(definition, joins, eventContractPath('Join', joins[0].Key), context);
+        for (const join of joins) this.checkTarget(join, eventContractPath('Join', join.Key), context);
         this.checkRootSchema(definition, context);
+        const joined = new Map<string, string>();
+        for (const join of joins) {
+            const path = eventContractPath('Join', join.Key);
+            for (const property of Object.keys(this.checkJoin(definition, join, path, context))) {
+                if (joined.has(property)) context.reject(path, `joins mapping the same property as ${joined.get(property)} require a kernel-backed test`);
+                joined.set(property, path);
+            }
+        }
+        this.checkJoinTargets(joins, joined, context);
+        this.checkFromMappings(definition, joins, joined, context);
+    }
+
+    private static checkJoin(definition: ProjectionDefinition, join: ProjectionJoinRecord, path: string, context: ProjectionJoinValidationContext): Record<string, string> {
         this.checkEventIsolation(definition, join, path, context);
         const joinSchema = context.requireEventSchema(join.Key, path);
         context.checkProtection(joinSchema, `${path}.EventSchema`);
         this.checkAutoMap(join, path, context);
         this.checkCaseCollisions(joinSchema, path, context);
-        const mappings = ProjectionJoins.properties(definition, joinSchema, context.schema);
+        const mappings = ProjectionJoins.properties(definition, join, joinSchema, context.schema);
         this.checkJoinMappings(join, joinSchema, mappings, path, context);
-        this.checkFromMappings(definition, join, mappings, path, context);
+        return mappings;
+    }
+
+    private static checkJoinTargets(joins: ProjectionJoinRecord[], joined: ReadonlyMap<string, string>, context: ProjectionJoinValidationContext): void {
+        for (const join of joins) {
+            const mappedBy = joined.get(join.Value.On);
+            if (mappedBy) context.reject(mappedBy, 'a join cannot map the join target of another join in scenarios; chained joins require a kernel-backed test');
+        }
     }
 
     private static checkInteractions(definition: ProjectionDefinition, joins: ProjectionJoinRecord[], path: string, context: ProjectionJoinValidationContext): void {
         const { reject } = context;
-        if (joins.length !== 1) reject(path, 'multiple join subscriptions require a kernel-backed test');
-        if (Object.keys(definition.Children ?? {}).length && !ProjectionJoinChildrenCapabilities.supports(definition, context.schema)) {
+        if (new Set(joins.map(join => join.Key.Id)).size !== joins.length) reject(path, 'multiple join subscriptions require a kernel-backed test');
+        if (Object.keys(definition.Children ?? {}).length && !this.supportsChildren(definition, joins, context)) {
             reject(path, 'root joins combined with children require a kernel-backed test');
         }
         const from = definition.From as FromRecord[] ?? [];
@@ -55,7 +77,7 @@ export class ProjectionJoinsCapabilities {
     }
 
     private static validTarget(on: string, schema: JsonSchema): boolean {
-        return !!on && on !== 'id' && /^[A-Za-z_]\w*$/.test(on) && !!schema.properties?.[on];
+        return !!on && on !== 'id' && /^[A-Za-z_]\w*$/.test(on) && !reservedNames.includes(on) && !!schema.properties?.[on];
     }
 
     private static checkRootSchema(definition: ProjectionDefinition, context: ProjectionJoinValidationContext): void {
@@ -94,20 +116,38 @@ export class ProjectionJoinsCapabilities {
             const mappingPath = `${path}.${Object.hasOwn(join.Value.Properties ?? {}, property) ? 'Properties' : 'AutoMap'}.${property}`;
             if (property === join.Value.On) context.reject(mappingPath, 'a join cannot map its own join target in scenarios; this requires a kernel-backed test');
             this.checkStringMapping(schema, expression, mappingPath, context);
-            context.checkMapping(context.schema, schema, property, expression, mappingPath);
+            context.checkMapping(context.schema, { eventSchema: schema, destination: property, expression, path: mappingPath });
         }
     }
 
-    private static checkFromMappings(definition: ProjectionDefinition, join: ProjectionJoinRecord, mappings: Record<string, string>, path: string, context: ProjectionJoinValidationContext): void {
-        let hasJoinTarget = false;
-        for (const entry of definition.From as FromRecord[] ?? []) {
-            const fromPath = eventContractPath('From', entry.Key);
-            const eventSchema = context.requireEventSchema(entry.Key, fromPath);
-            const properties = this.fromProperties(definition, entry, eventSchema, context.schema);
-            hasJoinTarget ||= Object.hasOwn(properties, join.Value.On);
-            this.checkFromProperties(properties, entry, eventSchema, mappings, fromPath, context);
+    /** Only a single join has been measured together with a child collection. */
+    private static supportsChildren(definition: ProjectionDefinition, joins: ProjectionJoinRecord[], context: ProjectionJoinValidationContext): boolean {
+        return joins.length === 1 && ProjectionJoinChildrenCapabilities.supports(definition, context.schema);
+    }
+
+    private static checkFromMappings(definition: ProjectionDefinition, joins: ProjectionJoinRecord[], joined: ReadonlyMap<string, string>, context: ProjectionJoinValidationContext): void {
+        const subscriptions = (definition.From ?? []) as FromRecord[];
+        const seen = new Set<string>();
+        for (const { Key } of subscriptions) {
+            if (seen.has(Key.Id)) context.reject(eventContractPath('From', Key), 'duplicate From subscriptions for one event type are not supported');
+            seen.add(Key.Id);
         }
-        if (!hasJoinTarget) context.reject(`${path}.On`, 'joins require a From mapping for the join target; join-only projections require a kernel-backed test');
+        const mapped = new Set(subscriptions.flatMap(entry => this.checkFrom(definition, entry, joined, context)));
+        for (const join of joins.filter(candidate => !mapped.has(candidate.Value.On))) {
+            context.reject(`${eventContractPath('Join', join.Key)}.On`, 'joins require a From mapping for the join target; join-only projections require a kernel-backed test');
+        }
+    }
+
+    private static checkFrom(definition: ProjectionDefinition, entry: FromRecord, joined: ReadonlyMap<string, string>, context: ProjectionJoinValidationContext): string[] {
+        const path = eventContractPath('From', entry.Key);
+        const eventSchema = context.requireEventSchema(entry.Key, path);
+        const properties = this.fromProperties(definition, entry, eventSchema, context.schema);
+        for (const [property, expression] of Object.entries(properties)) {
+            const mappingPath = `${path}.${Object.hasOwn(entry.Value.Properties ?? {}, property) ? 'Properties' : 'AutoMap'}.${property}`;
+            if (joined.has(property)) context.reject(mappingPath, 'From and Join mapping the same property requires a kernel-backed test');
+            this.checkStringMapping(eventSchema, expression, mappingPath, context);
+        }
+        return Object.keys(properties);
     }
 
     private static fromProperties(definition: ProjectionDefinition, entry: FromRecord, eventSchema: JsonSchema, schema: JsonSchema): Record<string, string> {
@@ -125,16 +165,9 @@ export class ProjectionJoinsCapabilities {
             && !(definition.NoAutoMapProperties ?? []).some(name => name.toLowerCase() === destination.toLowerCase());
     }
 
-    private static checkFromProperties(properties: Record<string, string>, entry: FromRecord, schema: JsonSchema, mappings: Record<string, string>, path: string, context: ProjectionJoinValidationContext): void {
-        for (const [property, expression] of Object.entries(properties)) {
-            const mappingPath = `${path}.${Object.hasOwn(entry.Value.Properties ?? {}, property) ? 'Properties' : 'AutoMap'}.${property}`;
-            if (Object.hasOwn(mappings, property)) context.reject(mappingPath, 'From and Join mapping the same property requires a kernel-backed test');
-            this.checkStringMapping(schema, expression, mappingPath, context);
-        }
-    }
-
     private static checkStringMapping(eventSchema: JsonSchema, expression: string, path: string, context: ProjectionJoinValidationContext): void {
-        if (!/^[A-Za-z_]\w*$/.test(expression) || !this.plainString(eventSchema.properties?.[expression])) {
+        const directProperty = /^[A-Za-z_]\w*$/.test(expression) && !reservedNames.includes(expression);
+        if (!directProperty || !this.plainString(eventSchema.properties?.[expression])) {
             context.reject(path, 'joins support direct plain string event-property mappings only; context, constants and other expressions require a kernel-backed test');
         }
     }

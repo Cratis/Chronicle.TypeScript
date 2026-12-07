@@ -38,7 +38,9 @@ const serviceReferences: ReactorServices[] = [];
 class ActivationReactor {
     constructor() { instances.push(this); }
     beginReplay() { observed.push('notification'); }
-    endReplay() {}
+    endReplay() { observed.push('end replay'); }
+    beginReplayPartition(partition: string) { observed.push(`begin replay:${partition}`); }
+    endReplayPartition(partition: string) { observed.push(`end replay:${partition}`); }
     activationEvent(event: ActivationEvent, context: EventContext, services: ReactorServices) {
         serviceReferences.push(services);
         observed.push(`${event.value}:${context.eventSourceId}`);
@@ -94,8 +96,8 @@ function event(value: string, sequence: bigint, observationState = EventObservat
     }) };
 }
 
-function delivery(events: ReturnType<typeof event>[], replayState = ReplayState.REPLAY_STATE_None) {
-    return { Events: events, ReplayState: replayState, Partition: 'book-1', InitialState: '' };
+function delivery(events: ReturnType<typeof event>[], replayState = ReplayState.REPLAY_STATE_None, deliveryId?: bigint) {
+    return { Events: events, ReplayState: replayState, Partition: 'book-1', InitialState: '', DeliveryId: deliveryId };
 }
 
 async function observe(type: Function, batches: ReturnType<typeof delivery>[], namespace = 'tenant-a',
@@ -118,6 +120,7 @@ async function observe(type: Function, batches: ReturnType<typeof delivery>[], n
         await messages.next(); // registration
         for (const batch of batches) {
             yield batch;
+            if (!batch.DeliveryId && batch.ReplayState !== ReplayState.REPLAY_STATE_None && !batch.Events.length) continue;
             acknowledgements.push((await messages.next()).value!.Content!.Value1);
         }
         await lifecycle.disconnected(error => { throw error; });
@@ -244,6 +247,27 @@ describe('when delivering reactor batches', () => {
         serviceReferences[0].readModels.should.equal(first.store.readModels);
         serviceReferences[1].readModels.should.equal(second.store.readModels);
         (serviceReferences[0].signal !== serviceReferences[1].signal).should.be.true;
+    });
+
+    it.each([
+        { replayState: ReplayState.BeginReplay, partition: '', callback: 'notification' },
+        { replayState: ReplayState.EndReplay, partition: '', callback: 'end replay' },
+        { replayState: ReplayState.BeginReplayPartition, partition: 'book-1', callback: 'begin replay:book-1' },
+        { replayState: ReplayState.EndReplayPartition, partition: 'book-1', callback: 'end replay:book-1' }
+    ])('should run $callback and send only the next delivery result', async ({ replayState, partition, callback }) => {
+        observed.length = 0;
+        const notification = { ...delivery([], replayState), Partition: partition };
+        const result = await observe(ActivationReactor, [notification, delivery([event('next', 3n)], ReplayState.REPLAY_STATE_None, 1n)]);
+        observed.should.deep.equal([callback, 'next:book-1']);
+        result.acknowledgements[0]!.DeliveryId.should.equal(1n);
+        result.acknowledgements[0]!.LastSuccessfulObservation.should.equal(3n);
+    });
+
+    it('should acknowledge an empty replay delivery with a delivery id', async () => {
+        observed.length = 0;
+        const result = await observe(ActivationReactor, [delivery([], ReplayState.BeginReplay, 1n)]);
+        observed.should.deep.equal(['notification']);
+        result.acknowledgements[0]!.DeliveryId.should.equal(1n);
     });
 
     it('should notify separately before processing events in the same message', async () => {

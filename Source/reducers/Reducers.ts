@@ -19,6 +19,7 @@ import { EventSequenceId } from '../eventSequences/EventSequenceId.js';
 import { notifyReplayLifecycle } from '../observation/notifyReplayLifecycle.js';
 import { IReducers } from './IReducers.js';
 import { getReducerMetadata } from './reducer.js';
+import type { ReducerDeliveryContext } from './ReducerDeliveryContext.js';
 import type { ReducerId } from './ReducerId.js';
 import type { ReducerState } from './ReducerState.js';
 import { resolveReducerTarget } from './resolveReducerTarget.js';
@@ -351,7 +352,7 @@ export class Reducers implements IReducers {
     private scheduleReobserve(id: string, reducerType: Constructor, dispatcher: ReducerEventDispatcher): void {
         // A disconnect clears the registration; the reconnect re-registers every
         // reducer from scratch, so retrying here as well would double up.
-        if (!this._registered || this._disposed) {
+        if (!this.canReobserve()) {
             return;
         }
 
@@ -361,7 +362,7 @@ export class Reducers implements IReducers {
         const handle = runInBackgroundContext(() => setTimeout(() => {
             this._reobserveTimers.delete(id);
             // A reconnect in the meantime has already opened a new stream; opening another would leave one untracked.
-            if (!this._registered || this._disposed || this._observations.has(id)) {
+            if (!this.canReobserve() || this._observations.has(id)) {
                 return;
             }
 
@@ -371,6 +372,10 @@ export class Reducers implements IReducers {
 
         handle.unref?.();
         this._reobserveTimers.set(id, handle);
+    }
+
+    private canReobserve(): boolean {
+        return this._registered && !this._disposed;
     }
 
     private getReducerReadModelIdentifier(reducerType: Constructor): string {
@@ -397,9 +402,7 @@ export class Reducers implements IReducers {
         let iterator: AsyncIterator<ReduceOperationMessage> | undefined;
         let streamFinished = false;
         try {
-            const reducerInstance = this._artifactActivator ? undefined : new (reducerType as new () => Record<string, Function>)();
-            if (reducerInstance) observation.dispatcher.validateInstance(reducerInstance);
-            const session: ReducerObservationSession = { ...observation, signal: controller.signal, reducerInstance };
+            const session = this.createObservationSession(observation, reducerType, controller);
 
             // Pull each message by hand so only a failure of the stream itself is classified: an error from a
             // reducer is the reducer's failure, and must never make the whole client reconnect.
@@ -410,7 +413,7 @@ export class Reducers implements IReducers {
                     next = await iterator.next();
                 } catch (streamError) {
                     streamFinished = true;
-                    return this.streamFailed(id, queue, controller.signal, connectionId, streamError);
+                    return this.streamFailed(id, queue, { signal: controller.signal, connectionId }, streamError);
                 }
 
                 if (next.done) {
@@ -423,6 +426,9 @@ export class Reducers implements IReducers {
                 const partitions = partitionsOfOperation(operation);
                 const notification = this.beginReduction(session, operation, partitions);
                 await this.notifyReplayTransition(session, operation, notification);
+                // Standalone replay notifications have no pending kernel delivery to acknowledge.
+                if (operation.ReplayState !== ReplayState.REPLAY_STATE_None && !operation.DeliveryId
+                    && partitions.every(partition => !partition.events.length)) continue;
                 const context = createBatchContext({ observerId: id, eventStore: this._eventStoreName, namespace: this._namespace,
                     eventSequenceId: session.eventSequenceId, signal: controller.signal }, operation, partitions);
                 const outcomes = await runConcurrently(partitions, getMaxConcurrency(reducerType),
@@ -430,12 +436,7 @@ export class Reducers implements IReducers {
                 queue.send(toResultMessage(operation, partitions, outcomes));
             }
 
-            if (this._queues.get(id) !== queue) {
-                this._logger.debug('Reducer observation stream closed cleanly', { reducerId: id });
-                return 'superseded';
-            }
-
-            return 'ended';
+            return this.completedStreamOutcome(id, queue);
         } catch (handlerError) {
             if (this._queues.get(id) !== queue) return 'superseded';
             this._logger.error('Reducer observation failed while handling a delivery', { reducerId: id, error: handlerError });
@@ -446,18 +447,38 @@ export class Reducers implements IReducers {
                 void iterator?.return?.()?.catch(() => undefined);
             }
 
-            // Only retire our own queue: a reconnect can already have replaced it,
-            // and deleting the new one would leave that observation untracked and
-            // leak a duplicate stream on every reconnect.
-            if (this._queues.get(id) === queue) {
-                this._queues.delete(id);
-                this._observations.delete(id);
-            }
+            this.retireObservation(id, queue);
             queue.complete();
         }
     }
 
-    private streamFailed(id: string, queue: AsyncQueue<ReducerMessage>, signal: AbortSignal, connectionId: string, error: unknown): ObservationStreamOutcome {
+    private createObservationSession(observation: ReducerObservation, reducerType: Constructor, controller: AbortController): ReducerObservationSession {
+        const reducerInstance = this._artifactActivator ? undefined : new (reducerType as new () => Record<string, Function>)();
+        if (reducerInstance) observation.dispatcher.validateInstance(reducerInstance);
+        return { ...observation, signal: controller.signal, reducerInstance };
+    }
+
+    private completedStreamOutcome(id: string, queue: AsyncQueue<ReducerMessage>): ObservationStreamOutcome {
+        if (this._queues.get(id) !== queue) {
+            this._logger.debug('Reducer observation stream closed cleanly', { reducerId: id });
+            return 'superseded';
+        }
+
+        return 'ended';
+    }
+
+    private retireObservation(id: string, queue: AsyncQueue<ReducerMessage>): void {
+        // Only retire our own queue: a reconnect can already have replaced it,
+        // and deleting the new one would leave that observation untracked and
+        // leak a duplicate stream on every reconnect.
+        if (this._queues.get(id) === queue) {
+            this._queues.delete(id);
+            this._observations.delete(id);
+        }
+    }
+
+    private streamFailed(id: string, queue: AsyncQueue<ReducerMessage>,
+        { signal, connectionId }: { signal: AbortSignal; connectionId: string }, error: unknown): ObservationStreamOutcome {
         // A late error from a stream that a disconnect, a dispose or a newer stream replaced says nothing about now.
         if (this._queues.get(id) !== queue) {
             this._logger.debug('Reducer observation stream closed cleanly', { reducerId: id });
@@ -585,13 +606,9 @@ export class Reducers implements IReducers {
         context: BatchContext
     ): Promise<void> {
         const { id, reducerType, eventSequenceId, dispatcher, signal, reducerInstance } = session;
-        const firstInvocableEvent = this._artifactActivator && !outcome.failed
-            ? partition.events.find(event => !!event.Context?.EventType?.Id && (dispatcher.batchMethod
-                ? dispatcher.batchMethod.eventTypes.has(event.Context.EventType.Id)
-                : !!dispatcher.handlerFor(event.Context.EventType.Id)))
-            : undefined;
+        const firstInvocableEvent = this.findFirstInvocableEvent(partition, outcome, dispatcher);
         if (!firstInvocableEvent || !this._artifactActivator) {
-            await this.processEvents(session, partition, outcome, { instance: reducerInstance ?? {} }, context);
+            await this.processEvents(session, partition, outcome, { artifact: { instance: reducerInstance ?? {} }, context });
             return;
         }
 
@@ -604,7 +621,7 @@ export class Reducers implements IReducers {
                 eventContext: toClientEventContext(firstInvocableEvent.Context!)
             }, this._artifactActivator, artifact => {
                 dispatcher.validateInstance(artifact.instance);
-                return this.processEvents(session, partition, outcome, artifact, context);
+                return this.processEvents(session, partition, outcome, { artifact, context });
             }, this._connection.logger);
         } catch (err) {
             this._logger.error('Error activating reducer', { reducerId: id, error: err });
@@ -612,22 +629,29 @@ export class Reducers implements IReducers {
         }
     }
 
+    private findFirstInvocableEvent(partition: DeliveredPartition, outcome: ReductionOutcome, dispatcher: ReducerEventDispatcher): AppendedEvent | undefined {
+        return this._artifactActivator && !outcome.failed
+            ? partition.events.find(event => !!event.Context?.EventType?.Id && (dispatcher.batchMethod
+                ? dispatcher.batchMethod.eventTypes.has(event.Context.EventType.Id)
+                : !!dispatcher.handlerFor(event.Context.EventType.Id)))
+            : undefined;
+    }
+
     private async processEvents(
         session: ReducerObservationSession,
         partition: DeliveredPartition,
         outcome: ReductionOutcome,
-        artifact: ActivatedArtifact<Record<string, Function>>,
-        context: BatchContext
+        delivery: ReducerDeliveryContext
     ): Promise<void> {
         if (outcome.failed) return;
         if (session.dispatcher.batchMethod) {
-            await this.processBatch(session, partition, outcome, artifact, context);
+            await this.processBatch(session, partition, outcome, delivery);
             return;
         }
         for (const event of partition.events) {
             try {
                 // Skipped events stay synchronous; only an actual handler invocation is awaited.
-                const pending = this.processEvent(session, event, outcome, artifact);
+                const pending = this.processEvent(session, event, outcome, delivery.artifact);
                 if (pending) await pending;
             } catch (err) {
                 this._logger.error('Error handling event in reducer', { reducerId: session.id, error: err });
@@ -641,8 +665,7 @@ export class Reducers implements IReducers {
         { id, dispatcher }: ReducerObservationSession,
         partition: DeliveredPartition,
         outcome: ReductionOutcome,
-        artifact: ActivatedArtifact<Record<string, Function>>,
-        context: BatchContext
+        { artifact, context }: ReducerDeliveryContext
     ): Promise<void> {
         const method = dispatcher.batchMethod!;
         const events = partition.events.filter(event => method.eventTypes.has(event.Context?.EventType?.Id ?? ''));
