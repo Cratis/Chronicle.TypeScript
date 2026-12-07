@@ -263,6 +263,32 @@ describe('ChronicleConnectionStringBuilder options', () => {
 });
 
 describe('ChronicleConnectionString', () => {
+    describe('when parsing validateTls and caCertificatePath', () => {
+        it.each([
+            ['VALIDATETLS=TRUE', false, false],
+            ['validateTls=false', true, false],
+            ['skipTlsValidation=true&validateTls=true', true, true],
+            ['validateTls=false&skipTlsValidation=false', false, true]
+        ])('should honor the effective TLS setting for %s when changing credentials', (query, skip, explicitSkip) => {
+            const caPath = '/etc/chronicle/CA @ cloud+prod.pem';
+            const connectionString = new ChronicleConnectionString(
+                `chronicle://chronicle.example.com?${query}&CACERTIFICATEPATH=${encodeURIComponent(caPath)}`);
+
+            expect(connectionString.skipTlsValidation).toBe(skip);
+            expect(connectionString.withApiKey('key')).toMatchObject({
+                skipTlsValidation: skip,
+                hasExplicitSkipTlsValidation: explicitSkip,
+                caCertificatePath: caPath
+            });
+        });
+
+        it('should reject an invalid opt-in value instead of silently skipping validation', () => {
+            const connectionString = new ChronicleConnectionString('chronicle://chronicle.example.com?validateTls=maybe');
+
+            expect(() => connectionString.createCredentials()).toThrow();
+        });
+    });
+
     describe('when parsing a connection string with multiple hosts', () => {
         const connectionString = new ChronicleConnectionString('chronicle://host1:35001,host2:35002');
 

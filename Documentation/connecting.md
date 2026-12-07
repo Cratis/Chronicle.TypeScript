@@ -66,12 +66,13 @@ chronicle+srv://[<client-id>:<client-secret>@]<service-host>[/?<option>=<value>&
 | --- | --- | --- |
 | `apiKey` | Not set | Authenticate with an API key instead of client credentials. |
 | `disableTls` | `false` | `true` connects over plaintext gRPC and requests tokens over `http`. |
-| `skipTlsValidation` | `true` | Accept any server certificate. The default stays `true` in this release. An explicit `false` always requires validation; an explicit `true` skips it. |
+| `validateTls` | `false` | Set to `true` to validate the server certificate. An explicit `skipTlsValidation` overrides this option regardless of their order. |
+| `skipTlsValidation` | `true` unless `validateTls=true` | Set to `false` to require validation or `true` to accept any server certificate. |
 | `loadBalancer` | `least-connections` | How the client picks one server from several: `least-connections`, `round-robin`, or `random`. |
 | `srvNameServer` | System resolver | IP address, with an optional port, of the DNS server used for `chronicle+srv://` lookups, such as `10.0.0.2:53`. A host name is rejected. |
 | `auth` | Not set | `none` skips authentication altogether. It beats any credentials or API key in the connection string. |
 | `certificatePath`, `certificatePassword` | Not set | A PKCS#12 (`.p12`/`.pfx`) file, or a PEM file with the certificate chain and private key, presented to the server for mutual TLS. `certificatePassword` unlocks either. |
-| `caCertificatePath` | Not set | A PEM file with the certificate authorities the server certificate must chain to, in place of the Node.js trust store. Used only with `skipTlsValidation=false`. |
+| `caCertificatePath` | Not set | A PEM file with trusted certificate authorities, used in place of the default trust stores when validation is enabled. Does not enable validation by itself. |
 | `skipCompatibilityCheck` | `false` | Skip the server compatibility check on connect. A known-safe client and kernel skew only; it hides contract incompatibilities. The kernel version stays unknown, so batches and commits combining named tags with registered event sources throw `NamedTagsWithRegisteredEventSourceNotSupported`. |
 | `skipKeepAlive` | `false` | Skip the keep-alive connection, for short-lived processes. The client cannot host reactors or reducers. |
 
@@ -145,12 +146,21 @@ A connection string without credentials does not fail. The client falls back to 
 
 The client uses TLS unless the connection string sets `disableTls=true`. Chronicle serves gRPC and the token endpoint over TLS on one port.
 
-:::danger[Validate the server certificate for any non-local server]
-Set `skipTlsValidation=false` on every connection string that points at a server other than a local development kernel. `skipTlsValidation` defaults to `true` so that the development image's self-signed certificate works without configuration. With that default, the client accepts any certificate for both gRPC calls and token requests, so anyone who can intercept the connection can read the credentials and the events.
+:::danger[Validate server certificates on shared and production servers]
+Set `validateTls=true` (or `skipTlsValidation=false`) when connecting to anything other than a local development kernel. The default still accepts the development image's self-signed certificate, but it also accepts any other server certificate. Without validation, someone who intercepts the connection can read credentials and events.
 :::
 
-When TLS is on and `skipTlsValidation` is `true`, the client logs one warning through the configured [logger](./observability.md#application-diagnostics) when the connection starts if any target host is not a loopback host (`localhost`, `127.x.x.x`, or `::1`). The warning names the host, says that certificate validation is disabled for the gRPC channel and OAuth token requests and that any certificate is accepted, and tells you to set `skipTlsValidation=false` once the server certificate is trusted. It is logged once per connection, not on each call or reconnect. The default stays `true` in this release; an explicit `skipTlsValidation=false` requires validation.
-With `skipTlsValidation=false`, the server certificate must be trusted by the default Node.js and gRPC trust store, or chain to a certificate authority in the file named by `caCertificatePath`. The authority file is read whenever the option is set, so a missing or unreadable file, or one without PEM certificates, fails the connection setup even while validation is skipped.
+If you set both options, `skipTlsValidation` takes precedence regardless of order. Remove `skipTlsValidation=true` from an existing connection string before opting in with `validateTls=true`.
+
+Validation covers the gRPC channel, OAuth token requests, and load-balancer probes. When the server uses a private CA, add `caCertificatePath` alongside `validateTls=true`, for example:
+
+```text
+chronicle://chronicle.example.com:35000?validateTls=true&caCertificatePath=%2Fetc%2Fchronicle%2Fca.pem
+```
+
+With validation enabled, the server certificate must match the host name and chain to a trusted authority. The PEM file replaces the default Node.js and gRPC trust stores. The client reads the file whenever the option is set, even if validation is skipped; a missing or unreadable file, or one without PEM certificates, fails connection setup.
+
+When TLS validation is skipped for a non-loopback host, the client logs a warning through the configured [logger](./observability.md#application-diagnostics). It names the affected hosts and is logged once per connection, not on each call or reconnect. Loopback hosts (`localhost`, `127.0.0.0/8`, and `::1`) do not trigger the warning.
 
 For mutual TLS, set `certificatePath` to a PKCS#12 file or to a PEM file that holds the certificate chain and the private key. The client presents the certificate on the gRPC channel, on token requests and on the load balancer's probes. A wrong `certificatePassword`, or a key that does not belong to the certificate, fails the connection setup.
 
