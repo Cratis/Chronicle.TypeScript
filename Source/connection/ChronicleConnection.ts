@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { isIPv4 } from 'node:net';
 import { status, type Channel, type ChannelCredentials, type ChannelOptions } from '@grpc/grpc-js';
 import { createLogger } from '../logging/createLogger.js';
 import type { IChronicleLogger } from '../logging/IChronicleLogger.js';
@@ -411,8 +412,8 @@ export class ChronicleConnection implements ChronicleServices {
 
         // Custom credentials replace the gRPC channel's TLS settings.
         const channelHosts = this._options.credentials ? [] : remoteOnly(candidateHosts);
-        // OAuth token requests (every mode except an API key) always skip validation, against
-        // the explicit authority when set, otherwise the selected server.
+        // OAuth uses the same validation setting as the default gRPC credentials. Token requests
+        // go to the explicit authority when set, otherwise to the selected server.
         const tokenHosts = this._connectionString.apiKey || this._connectionString.noAuthentication
             ? []
             : remoteOnly(this._options.authority ? [new URL(this._options.authority).hostname] : candidateHosts);
@@ -546,7 +547,7 @@ export class ChronicleConnection implements ChronicleServices {
 
 function isLoopbackHost(host: string): boolean {
     const normalized = host.toLowerCase().replace(/^\[|\]$/g, '');
-    return normalized === 'localhost' || normalized === '::1' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(normalized);
+    return normalized === 'localhost' || normalized === '::1' || (normalized.startsWith('127.') && isIPv4(normalized));
 }
 
 /** Stops waiting for a token on cancellation without canceling the shared token request. */

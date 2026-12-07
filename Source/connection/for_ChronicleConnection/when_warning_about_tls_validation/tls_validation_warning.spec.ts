@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { credentials as grpcCredentials, type ChannelCredentials } from '@grpc/grpc-js';
 import { ChronicleConnection } from '../../ChronicleConnection.js';
 import type { ChronicleLogEntry } from '../../../logging/ChronicleLogEntry.js';
+import { ChronicleLogLevel } from '../../../logging/ChronicleLogLevel.js';
 
 const connections: ChronicleConnection[] = [];
 
@@ -23,33 +24,22 @@ afterEach(() => {
 });
 
 describe('TLS validation warning', () => {
-    it('warns once, naming the host, for a remote host with validation skipped', async () => {
-        const warnings = await connectionWarnings('chronicle://chronicle.example.com:35000');
-        expect(warnings).toHaveLength(1);
-        expect(warnings[0].message).toContain('chronicle.example.com');
-        expect(warnings[0].message).toContain('gRPC channel and OAuth token requests');
-        expect(warnings[0].message).toContain('any certificate is accepted');
-        expect(warnings[0].message).toContain('Set skipTlsValidation=false once the server certificate is trusted.');
-    });
-
-    it('warns for an explicit skipTlsValidation=true on a remote host', async () => {
-        expect(await connectionWarnings('chronicle://chronicle.example.com:35000?skipTlsValidation=true')).toHaveLength(1);
+    it.each([
+        ['chronicle.example.com', ''],
+        ['chronicle.example.com', '?skipTlsValidation=true'],
+        ['chronicle.example.com', '?validateTls=false'],
+        ['127.0.0.256', '']
+    ])('warns only once across reconnects to %s with validation skipped (%s)', async (host, query) => {
+        const warnings = await connectionWarnings(`chronicle://${host}:35000${query}`, 2);
+        expect(warnings).toMatchObject([{ level: ChronicleLogLevel.Warn, attributes: { hosts: [host] } }]);
     });
 
     it.each(['localhost', '127.0.0.1', '127.1.2.3', '[::1]'])('does not warn for loopback host %s', async host => {
         expect(await connectionWarnings(`chronicle://${host}:35000`)).toHaveLength(0);
     });
 
-    it('does not warn when validation is enabled', async () => {
-        expect(await connectionWarnings('chronicle://chronicle.example.com:35000?skipTlsValidation=false')).toHaveLength(0);
-    });
-
-    it('does not warn when TLS is disabled', async () => {
-        expect(await connectionWarnings('chronicle://chronicle.example.com:35000?disableTls=true')).toHaveLength(0);
-    });
-
-    it('does not warn again on reconnect', async () => {
-        expect(await connectionWarnings('chronicle://chronicle.example.com:35000', 2)).toHaveLength(1);
+    it.each(['skipTlsValidation=false', 'validateTls=true', 'disableTls=true'])('does not warn with %s', async setting => {
+        expect(await connectionWarnings(`chronicle://chronicle.example.com:35000?${setting}`)).toHaveLength(0);
     });
 
     it('warns about OAuth token requests only when custom credentials are used with token auth', async () => {

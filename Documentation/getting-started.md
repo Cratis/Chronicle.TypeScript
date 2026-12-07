@@ -291,12 +291,12 @@ Create one client per process and reuse it. Call `client.dispose()` on shutdown.
 ## Connection String Format
 
 ```text
-chronicle://<client-id>:<client-secret>@chronicle.example.com:35000/?skipTlsValidation=false
-chronicle://chronicle.example.com:35000/?apiKey=<api-key>&skipTlsValidation=false
+chronicle://<client-id>:<client-secret>@chronicle.example.com:35000/?validateTls=true
+chronicle://chronicle.example.com:35000/?apiKey=<api-key>&validateTls=true
 ```
 
-:::danger[Set skipTlsValidation=false outside local development]
-The TypeScript client skips TLS certificate validation unless the connection string says `skipTlsValidation=false`. That default exists for the development image's self-signed certificate. Against any other server, it leaves the connection open to interception.
+:::danger[Enable certificate validation outside local development]
+Set `validateTls=true` (or `skipTlsValidation=false`) for shared and production servers. The default accepts the development image's self-signed certificate, but without validation the connection is open to interception.
 :::
 
 [Connect to Chronicle](./connecting.md) covers credentials, TLS, multiple hosts, reconnection, and kernel compatibility.

@@ -7,10 +7,12 @@ import { createServer, type Server } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Client, Server as GrpcServer, ServerCredentials, status, type ServiceError } from '@grpc/grpc-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ChronicleConnectionString } from './ChronicleConnectionString.js';
 import { loadTlsMaterial } from './ChronicleTlsMaterial.js';
 import { fetchOAuthAccessToken } from './fetchOAuthAccessToken.js';
+import { OAuthTokenProvider } from './TokenProvider.js';
 
 const directory = mkdtempSync(join(tmpdir(), 'chronicle-tls-'));
 
@@ -98,6 +100,39 @@ describe.skipIf(!openSslAvailable)('ChronicleTlsMaterial', () => {
         });
     });
 
+    describe('when connecting a gRPC channel to a self-signed server', () => {
+        it.each([
+            ['the CA is trusted', 'validateTls=true', 'identity', status.UNIMPLEMENTED],
+            ['the CA is untrusted', 'validateTls=true', 'stranger', status.UNAVAILABLE],
+            ['validation is skipped', 'validateTls=false', 'stranger', status.UNIMPLEMENTED]
+        ] as const)('should use the configured TLS policy when %s', async (_case, setting, authority, expectedStatus) => {
+            const grpc = new GrpcServer();
+            try {
+                const credentials = ServerCredentials.createSsl(null, [{
+                    private_key: readFileSync(server.identity.key),
+                    cert_chain: readFileSync(server.identity.certificate)
+                }]);
+                const port = await new Promise<number>((resolve, reject) => {
+                    grpc.bindAsync('127.0.0.1:0', credentials, (error, port) => error ? reject(error) : resolve(port));
+                });
+                const query = `${setting}&caCertificatePath=${encodeURIComponent(server[authority].certificate)}`;
+                const address = `localhost:${port}`;
+                const client = new Client(address, new ChronicleConnectionString(`chronicle://${address}?${query}`).createCredentials());
+                try {
+                    // UNIMPLEMENTED comes from the server, so the TLS handshake must have completed.
+                    const result = await new Promise<ServiceError | null>(resolve => client.makeUnaryRequest<Buffer, Buffer>(
+                        '/probe/Ping', value => value, value => value, Buffer.alloc(0), { deadline: Date.now() + 2000 },
+                        error => resolve(error)));
+                    expect(result?.code, result?.details).toBe(expectedStatus);
+                } finally {
+                    client.close();
+                }
+            } finally {
+                grpc.forceShutdown();
+            }
+        });
+    });
+
     describe('when fetching a token from a TLS server', () => {
         const listen = async (requireClientCertificate: boolean): Promise<{ instance: Server; endpoint: string }> => {
             const instance = createServer({
@@ -114,31 +149,18 @@ describe.skipIf(!openSslAvailable)('ChronicleTlsMaterial', () => {
             return { instance, endpoint: `https://localhost:${(instance.address() as AddressInfo).port}/connect/token` };
         };
 
-        it('should validate the server against the configured certificate authority', async () => {
+        it.each([
+            ['the CA is trusted', 'validateTls=true', 'identity', true],
+            ['the CA is untrusted', 'validateTls=true', 'stranger', false],
+            ['validation is skipped', '', 'stranger', true]
+        ] as const)('should use the configured TLS policy when %s', async (_case, setting, authority, shouldGetToken) => {
             const { instance, endpoint } = await listen(false);
             try {
-                const trusted = loadTlsMaterial(connectionStringFor(`caCertificatePath=${encodeURIComponent(server.identity.certificate)}`));
-                await expect(fetchOAuthAccessToken(endpoint, 'id', 'secret', false, trusted)).resolves.toMatchObject({ access_token: 'token' });
-            } finally {
-                instance.close();
-            }
-        });
-
-        it('should reject a server the configured certificate authority does not vouch for', async () => {
-            const { instance, endpoint } = await listen(false);
-            try {
-                const stranger = loadTlsMaterial(connectionStringFor(`caCertificatePath=${encodeURIComponent(server.stranger.certificate)}`));
-                await expect(fetchOAuthAccessToken(endpoint, 'id', 'secret', false, stranger)).rejects.toThrow();
-            } finally {
-                instance.close();
-            }
-        });
-
-        it('should ignore the certificate authority while validation is skipped', async () => {
-            const { instance, endpoint } = await listen(false);
-            try {
-                const stranger = loadTlsMaterial(connectionStringFor(`caCertificatePath=${encodeURIComponent(server.stranger.certificate)}`));
-                await expect(fetchOAuthAccessToken(endpoint, 'id', 'secret', true, stranger)).resolves.toMatchObject({ access_token: 'token' });
+                const connectionString = connectionStringFor(`caCertificatePath=${encodeURIComponent(server[authority].certificate)}&${setting}`);
+                const token = new OAuthTokenProvider(endpoint, 'id', 'secret', connectionString.skipTlsValidation,
+                    undefined, connectionString.loadTlsMaterial()).getAccessToken();
+                if (shouldGetToken) await expect(token).resolves.toBe('token');
+                else await expect(token).rejects.toThrow();
             } finally {
                 instance.close();
             }

@@ -112,11 +112,12 @@ export class ChronicleConnectionStringBuilder {
     private static readonly _authKey = 'auth';
     private static readonly _skipCompatibilityCheckKey = 'skipCompatibilityCheck';
     private static readonly _caCertificatePathKey = 'caCertificatePath';
+    private static readonly _validateTlsKey = 'validateTls';
     private static readonly _noAuthenticationValue = 'none';
 
     /** Every option the builder knows, so a differently cased spelling folds to its canonical one. */
     private static readonly _knownKeys = new Map<string, string>([
-        'apiKey', 'auth', 'skipTlsValidation', 'disableTls', 'skipCompatibilityCheck', 'skipKeepAlive',
+        'apiKey', 'auth', 'skipTlsValidation', 'validateTls', 'disableTls', 'skipCompatibilityCheck', 'skipKeepAlive',
         'loadBalancer', 'srvNameServer', 'certificatePath', 'certificatePassword', 'caCertificatePath'
     ].map(key => [key.toLowerCase(), key]));
 
@@ -286,12 +287,13 @@ export class ChronicleConnectionStringBuilder {
     /**
      * Whether TLS certificate validation is skipped for the gRPC channel and OAuth token
      * requests. Distinct from {@link disableTls}, which controls whether TLS is used at
-     * all. Defaults to `true` in this release when omitted. Set it to `false` explicitly
-     * to require full certificate validation whenever TLS is on; an explicit `false`
-     * always requires validation. A later major release will require validation by default.
+     * all. Defaults to `true` unless `validateTls=true` is set in the connection string.
+     * An explicit `skipTlsValidation` takes precedence over `validateTls`.
      */
     get skipTlsValidation(): boolean {
-        return this.booleanOption(ChronicleConnectionStringBuilder._skipTlsValidationKey, true);
+        return this.hasExplicitSkipTlsValidation
+            ? this.booleanOption(ChronicleConnectionStringBuilder._skipTlsValidationKey, true)
+            : !this.booleanOption(ChronicleConnectionStringBuilder._validateTlsKey, false);
     }
 
     set skipTlsValidation(value: boolean) {
@@ -352,7 +354,7 @@ export class ChronicleConnectionStringBuilder {
 
     /**
      * The path to a PEM file with the certificate authorities the server certificate must chain to, in place of
-     * the system trust store (`caCertificatePath=`). Used only when `skipTlsValidation=false`; the file is
+     * the system trust store (`caCertificatePath=`). Used only when certificate validation is enabled; the file is
      * nevertheless read when the connection is created, so a missing or unreadable file, or one without
      * certificates, fails the connection setup.
      */
