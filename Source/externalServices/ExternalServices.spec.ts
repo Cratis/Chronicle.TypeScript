@@ -47,7 +47,7 @@ describe('ExternalServices registration', () => {
             EventStore: 'my-event-store',
             ExternalServices: [{
                 Id: 'Customers', Name: 'Customers', Endpoint: {
-                    Type: ExternalServiceEndpointType.Grpc,
+                    Type: 3,
                     Http: {
                         Url: 'https://spectrum.example.com', Headers: { 'X-Tenant': 'acme' },
                         Authorization: { Value0: undefined, Value1: { Token: 'secret' }, Value2: undefined }
