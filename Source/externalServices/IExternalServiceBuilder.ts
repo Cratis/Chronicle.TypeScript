@@ -13,6 +13,15 @@ export interface IExternalServiceBuilder {
     http(url: string): IExternalServiceBuilder;
 
     /**
+     * Configures the service as a gRPC endpoint a capture can call a method on. The server must have gRPC server
+     * reflection enabled, as the capture reads the method's types from it. Authorization and headers apply as for an
+     * HTTP endpoint, the headers being sent as call metadata.
+     * @param url - The base URL of the gRPC server, e.g. `https://spectrum.example.com`.
+     * @returns The builder for chaining.
+     */
+    grpc(url: string): IExternalServiceBuilder;
+
+    /**
      * Configures basic authentication for an HTTP endpoint.
      * @param username - The username.
      * @param password - The password.

@@ -1,6 +1,6 @@
 ---
 title: External services
-description: Register HTTP and database external services with the Chronicle kernel from TypeScript, so reactors and projections can reach systems outside Chronicle.
+description: Register HTTP, gRPC and database external services with the Chronicle kernel from TypeScript, so reactors and projections can reach systems outside Chronicle.
 ---
 
 See [External Services](/chronicle/external-services/) for what an external service is. External services are usually configured in the Workbench, but the TypeScript client also exposes a programmatic API on `eventStore.externalServices`.
@@ -48,6 +48,18 @@ The optional fourth argument is a space-delimited string forwarded unchanged. Ex
 
 > [!WARNING]
 > Chronicle kernels released before OAuth scope support ([Cratis/Chronicle#5139](https://github.com/Cratis/Chronicle/issues/5139)) ignore the scope: the registration succeeds, but tokens are requested without it. Upgrade the kernel before relying on a scope.
+
+## Register a gRPC service
+
+A gRPC service is registered like an HTTP one, with the same authorization and headers; the headers are sent as call metadata. A capture on it names the method to call as its route (`package.Service/Method`), and Chronicle reads it through the server's reflection, so **the server must have gRPC server reflection enabled**. See [gRPC services](/chronicle/external-services/#grpc-services).
+
+```typescript
+await eventStore.externalServices.register('Spectrum', builder => builder
+    .grpc('https://spectrum.example.com')
+    .withBearerToken(token));
+```
+
+A kernel without gRPC external services refuses the endpoint type.
 
 ## Register a PostgreSQL database service
 

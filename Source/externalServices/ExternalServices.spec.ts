@@ -41,6 +41,23 @@ describe('ExternalServices registration', () => {
         });
     });
 
+    it('sends a gRPC endpoint with its authorization and headers in the HTTP configuration', async () => {
+        expect(await requestFor(builder => builder.grpc('https://spectrum.example.com')
+            .withBearerToken('secret').withHeader('X-Tenant', 'acme'))).toEqual({
+            EventStore: 'my-event-store',
+            ExternalServices: [{
+                Id: 'Customers', Name: 'Customers', Endpoint: {
+                    Type: ExternalServiceEndpointType.Grpc,
+                    Http: {
+                        Url: 'https://spectrum.example.com', Headers: { 'X-Tenant': 'acme' },
+                        Authorization: { Value0: undefined, Value1: { Token: 'secret' }, Value2: undefined }
+                    },
+                    Database: undefined
+                }
+            }]
+        });
+    });
+
     it('sends basic authorization', async () => {
         const request = await requestFor(builder => builder.http('https://example.com').withBasicAuth('user', 'password'));
         expect(request.ExternalServices[0].Endpoint?.Http?.Authorization).toEqual({

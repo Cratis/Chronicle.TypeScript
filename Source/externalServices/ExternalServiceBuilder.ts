@@ -33,6 +33,13 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
     }
 
     /** @inheritdoc */
+    grpc(url: string): IExternalServiceBuilder {
+        this._type = ExternalServiceEndpointType.Grpc;
+        this._url = url;
+        return this;
+    }
+
+    /** @inheritdoc */
     withBasicAuth(username: string, password: string): IExternalServiceBuilder {
         this._authorization = {
             Value0: { Username: username, Password: password },
@@ -93,7 +100,7 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
     build(id: string, name: string): ExternalServiceDefinition {
         const endpoint: ExternalServiceEndpoint = { Type: this._type, Http: undefined, Database: undefined };
 
-        if (this._type === ExternalServiceEndpointType.Http) {
+        if (this._type === ExternalServiceEndpointType.Http || this._type === ExternalServiceEndpointType.Grpc) {
             endpoint.Http = {
                 Url: this._url,
                 Authorization: this._authorization,
