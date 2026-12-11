@@ -10,6 +10,10 @@ import {
 import type { DatabaseSettings } from './DatabaseSettings.js';
 import { IExternalServiceBuilder } from './IExternalServiceBuilder.js';
 
+// The contracts this client is built against may predate the gRPC endpoint type. Protobuf keeps an enum number it does not
+// name, so the type is spelled by its number, which is what ExternalServiceEndpointType.Grpc is in newer contracts.
+const grpcEndpointType = 3 as ExternalServiceEndpointType;
+
 /**
  * Implements {@link IExternalServiceBuilder}.
  */
@@ -34,7 +38,7 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
 
     /** @inheritdoc */
     grpc(url: string): IExternalServiceBuilder {
-        this._type = ExternalServiceEndpointType.Grpc;
+        this._type = grpcEndpointType;
         this._url = url;
         return this;
     }
@@ -100,7 +104,7 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
     build(id: string, name: string): ExternalServiceDefinition {
         const endpoint: ExternalServiceEndpoint = { Type: this._type, Http: undefined, Database: undefined };
 
-        if (this._type === ExternalServiceEndpointType.Http || this._type === ExternalServiceEndpointType.Grpc) {
+        if (this._type === ExternalServiceEndpointType.Http || this._type === grpcEndpointType) {
             endpoint.Http = {
                 Url: this._url,
                 Authorization: this._authorization,
