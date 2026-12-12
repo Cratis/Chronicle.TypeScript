@@ -170,6 +170,11 @@
             "types": "./dist/imports/index.d.ts",
             "import": "./dist/imports/index.js",
             "default": "./dist/imports/index.js"
+        },
+        "./branches": {
+            "types": "./dist/branches/index.d.ts",
+            "import": "./dist/branches/index.js",
+            "default": "./dist/branches/index.js"
         }
     },
     "scripts": {

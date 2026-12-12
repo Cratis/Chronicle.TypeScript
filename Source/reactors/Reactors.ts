@@ -52,6 +52,12 @@ export class Reactors implements IReactors {
     private _registered = false;
     private _disposed = false;
 
+    /**
+     * Decides which discovered reactors run in the event store. All of them do, except in a branch, where only the
+     * reactors that opted in for its name with `@runsInBranch` run.
+     */
+    admits: (type: Constructor) => boolean = () => true;
+
     /** Creates the reactor collection for one event store and namespace. */
     constructor(
         private readonly _clientArtifacts: IClientArtifactsProvider,
@@ -87,7 +93,7 @@ export class Reactors implements IReactors {
 
     /** @inheritdoc */
     async discover(): Promise<void> {
-        this._registrations.discover(this._clientArtifacts.reactors);
+        this._registrations.discover(this.admittedReactors);
     }
 
     /** @inheritdoc */
@@ -110,7 +116,7 @@ export class Reactors implements IReactors {
         }
         if (this._skipKeepAlive) refuseClientHostedObservers({ reactors: this._clientArtifacts.reactors, reducers: [] });
         if (this._disposed) return;
-        this._registrations.discover(this._clientArtifacts.reactors);
+        this._registrations.discover(this.admittedReactors);
         const registrations = this._registrations.all.map(registration => ({
             registration, subscription: prepareReactor(registration, this._clientArtifacts)
         }));
@@ -172,7 +178,7 @@ export class Reactors implements IReactors {
         if (this._disposed) throw new Error('Reactors have been disposed.');
         if (this._skipKeepAlive) throw new Error('Client-hosted reactors require keep-alive.');
         const definition = this.runtimeDefinition(idOrDefinition, configure, handle);
-        this._registrations.discover(this._clientArtifacts.reactors);
+        this._registrations.discover(this.admittedReactors);
         const registration: ReactorRegistration = { id: definition.id.value, kind: handle ? ReactorRegistrationKind.Delegate : ReactorRegistrationKind.Fluent, definition };
         const subscription = prepareReactor(registration, this._clientArtifacts);
         this._registrations.add(registration);
@@ -191,6 +197,10 @@ export class Reactors implements IReactors {
         const builder = new ReactorBuilder(idOrDefinition, this._clientArtifacts.eventTypes);
         configure?.(builder);
         return builder.build(handle);
+    }
+
+    private get admittedReactors(): Constructor[] {
+        return this._clientArtifacts.reactors.filter(type => this.admits(type));
     }
 
     private hasObservation(id: string): boolean {

@@ -13,6 +13,10 @@ import type { WireEventContext } from './WireEventContext.js';
 import { DecoratorType } from '../types/DecoratorType.js';
 import { TypeDiscoverer } from '../types/TypeDiscoverer.js';
 import { getCompensatedTypeFor } from './compensationForDecorator.js';
+import { BranchId } from '../branches/BranchId.js';
+import { BranchName } from '../branches/BranchName.js';
+import type { BranchReference } from '../branches/BranchReference.js';
+import { RehearsalName } from '../branches/RehearsalName.js';
 
 /** Converts kernel metadata identically for reads, reactors, and reducers. */
 export function toClientEventContext(context: WireEventContext): EventContext {
@@ -45,8 +49,25 @@ export function toClientEventContext(context: WireEventContext): EventContext {
         })),
         compensationFor: toClientCompensationFor(context),
         tags: (context.Tags ?? []).map(value => new Tag(value)),
-        namedTags: (context.NamedTags ?? []).map(tag => new NamedTag(tag.Name, tag.Value))
+        namedTags: (context.NamedTags ?? []).map(tag => new NamedTag(tag.Name, tag.Value)),
+        ...toClientScope(context)
     };
+}
+
+/** Production events carry neither a rehearsal nor a branch, and their contexts keep the shape they had before. */
+function toClientScope(context: WireEventContext): Pick<EventContext, 'rehearsal' | 'branch'> {
+    const branch = toClientBranch(context);
+    return {
+        ...(context.Rehearsal ? { rehearsal: new RehearsalName(context.Rehearsal) } : {}),
+        ...(branch ? { branch } : {})
+    };
+}
+
+/** Observer deliveries carry the branch as a reference, event sequence reads as a name and an identifier. */
+function toClientBranch(context: WireEventContext): BranchReference | undefined {
+    const name = context.Branch?.Name || context.BranchName;
+    if (!name) return undefined;
+    return { name: new BranchName(name), id: new BranchId(context.Branch?.Name ? context.Branch.Id : context.BranchId ?? '') };
 }
 
 function toClientIdentity(identity: WireEventContext['CausedBy']): Identity | undefined {

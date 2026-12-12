@@ -27,6 +27,7 @@ import * as eventStoreSubscriptions from './eventStoreSubscriptions/index.js';
 import * as compliance from './compliance/index.js';
 import * as confidentiality from './confidentiality/index.js';
 import * as imports from './imports/index.js';
+import * as branches from './branches/index.js';
 
 export { ChronicleClient } from './ChronicleClient.js';
 export { IncompatibleChronicleServer } from './connection/IncompatibleChronicleServer.js';
@@ -78,6 +79,7 @@ export * from './eventStoreSubscriptions/index.js';
 export * from './compliance/index.js';
 export * from './confidentiality/index.js';
 export * from './imports/index.js';
+export * from './branches/index.js';
 
 export {
     events,
@@ -106,4 +108,5 @@ export {
     compliance,
     confidentiality,
     imports,
+    branches,
 };

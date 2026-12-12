@@ -8,6 +8,7 @@ import type { IChronicleLogger } from '../logging/IChronicleLogger.js';
 import { traceContextMiddleware } from './TraceContextMiddleware.js';
 import { runInBackgroundContext } from '../telemetry/runInBackgroundContext.js';
 import {
+    BranchesDefinition,
     ConnectionServiceDefinition,
     ConstraintsDefinition,
     EventSeedingDefinition,
@@ -172,6 +173,10 @@ export class ChronicleConnection implements ChronicleServices {
 
     get isConnected(): boolean {
         return this._isConnected;
+    }
+
+    get branches() {
+        return this._services.branches;
     }
 
     get eventStores() {
@@ -353,6 +358,7 @@ export class ChronicleConnection implements ChronicleServices {
         const observation = this.createObservation(factory.create(ReactorsDefinition, this._channel), factory.create(ReducersDefinition, this._channel),
             () => factory.create(MultiplexedObservationDefinition, this._channel));
         this._services = {
+            branches: factory.create(BranchesDefinition, this._channel),
             eventStores: factory.create(EventStoresDefinition, this._channel),
             namespaces: factory.create(NamespacesDefinition, this._channel),
             recommendations: factory.create(RecommendationsDefinition, this._channel),

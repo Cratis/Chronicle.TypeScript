@@ -73,6 +73,13 @@ import { FailedPartitions } from './observation/FailedPartitions.js';
 import { IFailedPartitions } from './observation/IFailedPartitions.js';
 import { IObservers } from './observation/IObservers.js';
 import { Observers } from './observation/Observers.js';
+import { Branches } from './branches/Branches.js';
+import { BranchesNotSupported } from './branches/BranchesNotSupported.js';
+import type { BranchName } from './branches/BranchName.js';
+import { isBranchNamespace } from './branches/branchNamespaces.js';
+import type { IBranches } from './branches/IBranches.js';
+import { runsIn } from './branches/runsInBranch.js';
+import type { ScopeOpener } from './branches/ScopeOpener.js';
 
 /**
  * Implements {@link IEventStore} by communicating with the Chronicle Kernel
@@ -102,7 +109,9 @@ export class EventStore implements IEventStore {
     readonly pii: IPIIManager;
     readonly failedPartitions: IFailedPartitions;
     readonly observers: IObservers;
+    readonly branches: IBranches;
 
+    private _scopeOpener?: ScopeOpener;
     private readonly _sequences: Map<string, IEventSequence> = new Map();
     private readonly _constraints: Constraints;
     private readonly _projections: Projections;
@@ -164,6 +173,35 @@ export class EventStore implements IEventStore {
         this.pii = new PIIManager(name.value, namespace.value, _connection);
         this.failedPartitions = new FailedPartitions(name.value, namespace.value, _connection);
         this.observers = new Observers(name.value, namespace.value, _connection);
+        this.branches = new Branches(name.value, namespace.value, _connection, (scopedNamespace, branch) => this.openScope(scopedNamespace, branch));
+
+        // A branch is for trying things out without effects: no reactor runs in it unless it opts in for the branch name.
+        if (isBranchNamespace(namespace.value)) {
+            (this.reactors as Reactors).admits = () => false;
+        }
+    }
+
+    /**
+     * Lets the event store open the event stores of its rehearsals and branches. The Chronicle client sets this when it
+     * creates the event store.
+     * @param opener - The {@link ScopeOpener}.
+     */
+    useScopeOpener(opener: ScopeOpener): void {
+        this._scopeOpener = opener;
+    }
+
+    /**
+     * Lets the reactors that opted in for a branch name run in this event store, which is a branch with that name.
+     * Must be called before the artifacts are registered.
+     * @param branch - The {@link BranchName} of the branch.
+     */
+    runInBranch(branch: BranchName): void {
+        (this.reactors as Reactors).admits = type => runsIn(type, branch);
+    }
+
+    private openScope(scopedNamespace: string, branch?: BranchName): Promise<IEventStore> {
+        if (!this._scopeOpener) return Promise.reject(new BranchesNotSupported(this.name.value));
+        return this._scopeOpener(scopedNamespace, branch);
     }
 
     /**

@@ -7,6 +7,8 @@ import { CausationEntry } from './CausationEntry.js';
 import { Tag } from './Tag.js';
 import type { NamedTag } from './NamedTag.js';
 import type { Identity } from '../identity/Identity.js';
+import type { BranchReference } from '../branches/BranchReference.js';
+import type { RehearsalName } from '../branches/RehearsalName.js';
 
 /**
  * Represents contextual information about an appended event.
@@ -81,4 +83,16 @@ export interface EventContext {
      * optional so that contexts constructed by hand remain valid.
      */
     readonly namedTags?: ReadonlyArray<NamedTag>;
+
+    /**
+     * The rehearsal the event was appended in.
+     * Undefined for events appended in production, and for kernels that predate rehearsals.
+     */
+    readonly rehearsal?: RehearsalName;
+
+    /**
+     * The branch the event was appended in.
+     * Undefined for events appended outside a branch, and for kernels that predate branches.
+     */
+    readonly branch?: BranchReference;
 }

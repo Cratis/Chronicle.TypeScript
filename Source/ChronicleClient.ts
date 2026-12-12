@@ -17,6 +17,7 @@ import { ConnectionLifecycle } from './connection/ConnectionLifecycle.js';
 import { clientVersion } from './connection/clientVersion.js';
 import { KernelKeepAlive } from './connection/KernelKeepAlive.js';
 import { EventStore } from './EventStore.js';
+import type { BranchName } from './branches/BranchName.js';
 import { EventStoreName } from './EventStoreName.js';
 import { EventStoreNamespaceName } from './EventStoreNamespaceName.js';
 import { IChronicleClient } from './IChronicleClient.js';
@@ -84,6 +85,7 @@ export class ChronicleClient implements IChronicleClient {
 
     private readonly _connection: ChronicleConnection;
     private readonly _stores: Map<string, EventStore> = new Map();
+    private readonly _branchNames: Map<string, BranchName> = new Map();
     private readonly _lifecycle = new ConnectionLifecycle();
 
     private readonly _logger: ReturnType<typeof createLogger>;
@@ -248,6 +250,9 @@ export class ChronicleClient implements IChronicleClient {
 
         const created = new EventStore(storeName, namespaceName, this._connection, this._lifecycle, this.options.defaultSinkTypeId, this.options.clientArtifactsProvider, this.options.reactorResultHandler, this.options.artifactActivator, this.options.readModelNamingPolicy, this.options.telemetry, this.options.skipKeepAlive, this.options.defaultGraphSinkTypeId, this.options.eventEnrichmentProviders, this.options.concurrencyScopeStrategy, this.options.readModelReactorActivator, this.options.readModelReactorResultHandler, this.options.readModelReactorOnError);
         this._stores.set(key, created);
+        created.useScopeOpener((scopedNamespace, branch) => this.openScope(storeName, scopedNamespace, branch));
+        const branchName = this._branchNames.get(key);
+        if (branchName) created.runInBranch(branchName);
 
         try {
             await this.registerArtifactsForStore(created, 'new-store');
@@ -257,6 +262,21 @@ export class ChronicleClient implements IChronicleClient {
             created.disposeObservations();
             throw error;
         }
+    }
+
+    /**
+     * Opens the event store as seen from within a rehearsal or branch of an event store this client created.
+     * @param storeName - The name of the event store the rehearsal or branch belongs to.
+     * @param scopedNamespace - The namespace the rehearsal or branch is addressed as.
+     * @param branch - The name of a branch, deciding which reactors run in it; undefined for a rehearsal.
+     * @returns The event store of the rehearsal or branch.
+     */
+    private openScope(storeName: EventStoreName, scopedNamespace: string, branch?: BranchName): Promise<IEventStore> {
+        if (branch) {
+            const key = `${storeName.value}/${scopedNamespace}`;
+            if (!this._branchNames.has(key)) this._branchNames.set(key, branch);
+        }
+        return this.getEventStore(storeName, scopedNamespace);
     }
 
     /** @inheritdoc */

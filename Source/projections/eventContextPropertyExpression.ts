@@ -23,9 +23,10 @@ const contextProperties = {
     correlationId: true,
     causation: true,
     tags: true
-    // eventSource, namedTags, compensationFor and appendedGeneration are deliberately not projectable: their kernel
-    // resolution is not part of the supported expression set.
-} satisfies Record<Exclude<keyof EventContext, 'eventSource' | 'namedTags' | 'compensationFor' | 'appendedGeneration'>, true>;
+    // eventSource, namedTags, compensationFor, appendedGeneration, rehearsal and branch are deliberately not
+    // projectable: their kernel resolution is not part of the supported expression set.
+} satisfies Record<Exclude<keyof EventContext,
+    'eventSource' | 'namedTags' | 'compensationFor' | 'appendedGeneration' | 'rehearsal' | 'branch'>, true>;
 
 // Mirror the kernel's DerivedPropertyFunctions registry: Week() applies to dates only.
 const derivedFunctions: Record<string, string> = { week: 'Week' };
