@@ -42,3 +42,5 @@
       href: observability.md
     - name: Failed Partitions
       href: failed-partitions.md
+    - name: Rehearsals and Branches
+      href: rehearsals.md

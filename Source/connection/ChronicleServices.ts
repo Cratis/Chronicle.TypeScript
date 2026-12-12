@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import type {
+    BranchesClient,
     ConstraintsClient,
     EventSeedingClient,
     EventSequencesClient,
@@ -33,6 +34,7 @@ import type { EventStoreSubscriptionsClient } from '../eventStoreSubscriptions/c
  * Represents all Chronicle gRPC services.
  */
 export interface ChronicleServices {
+    branches: BranchesClient;
     eventStores: EventStoresClient;
     namespaces: NamespacesClient;
     recommendations: RecommendationsClient;

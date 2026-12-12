@@ -27,6 +27,7 @@ import { IIdentityManager } from './identities/IIdentityManager.js';
 import { IPIIManager } from './compliance/IPIIManager.js';
 import { IFailedPartitions } from './observation/IFailedPartitions.js';
 import { IObservers } from './observation/IObservers.js';
+import type { IBranches } from './branches/IBranches.js';
 
 /**
  * Defines the API surface for an event store.
@@ -117,6 +118,14 @@ export interface IEventStore {
      * removing one whose declaring code is gone.
      */
     readonly observers: IObservers;
+
+    /**
+     * The rehearsals and branches of the namespace: register rehearsals, start, renew, discard and merge branches, and
+     * open the event store of a rehearsal or branch to work in it.
+     * Optional so custom {@link IEventStore} implementations written before rehearsals existed keep compiling;
+     * the built-in `EventStore` always provides it.
+     */
+    readonly branches?: IBranches;
 
     /**
      * Gets an event sequence by its identifier.

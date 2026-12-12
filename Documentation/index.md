@@ -44,6 +44,7 @@ The TypeScript examples on those pages are compiled with legacy decorators (`exp
 - [Seeding](./seeding.md) — seed events with `@seeder` classes
 - [Identity](./identity.md), [Causation](./auditing.md), and [Correlation](./correlation.md) — the metadata the client attaches to every append
 - [Failed Partitions](./failed-partitions.md) — find observers that stopped processing an event source
+- [Rehearsals and branches](./rehearsals.md) — work in a rehearsal or branch, and merge it back
 
 ## Known limitations
 

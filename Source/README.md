@@ -22,6 +22,7 @@ Beyond appending and observing events, the client covers the full Chronicle surf
 - **Transactions** — group appends into a unit of work with a single commit
 - **Jobs** — inspect and control long-running kernel jobs
 - **Webhooks** — push events to HTTP endpoints
+- **Rehearsals and branches** — work in a rehearsal or a leased branch of production, and merge it back
 - **Compliance / PII** — classify event data and handle personally identifiable information
 - **OpenTelemetry** — built-in metrics and tracing instrumentation
 

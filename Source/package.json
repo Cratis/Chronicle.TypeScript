@@ -170,6 +170,11 @@
             "types": "./dist/imports/index.d.ts",
             "import": "./dist/imports/index.js",
             "default": "./dist/imports/index.js"
+        },
+        "./branches": {
+            "types": "./dist/branches/index.d.ts",
+            "import": "./dist/branches/index.js",
+            "default": "./dist/branches/index.js"
         }
     },
     "scripts": {
@@ -183,7 +188,7 @@
     },
     "dependencies": {
         "@bufbuild/protobuf": "^2.16.0",
-        "@cratis/chronicle.contracts": "19.188.0",
+        "@cratis/chronicle.contracts": "19.239.0",
         "@grpc/grpc-js": "^1.14.5",
         "@opentelemetry/api": "^1.9.1",
         "glob": "^13.0.6",
