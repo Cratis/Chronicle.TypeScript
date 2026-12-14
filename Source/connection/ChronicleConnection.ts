@@ -290,6 +290,18 @@ export class ChronicleConnection implements ChronicleServices {
         return this._compatibility.kernelVersion;
     }
 
+    /**
+     * Establishes whether the kernel advertises a capability, after verifying this channel's contract.
+     * @param capability - The capability to look for.
+     * @returns True when the kernel advertised it; false when it did not, or when the compatibility check is skipped
+     * so nothing is known about the kernel.
+     */
+    async hasKernelCapability(capability: string): Promise<boolean> {
+        await (this._clientsReady ??= this.startClientCreation());
+        await this._compatibility.verify();
+        return this._compatibility.capabilities.includes(capability);
+    }
+
     private startClientCreation(): Promise<void> {
         return runInBackgroundContext(() => this.createClients());
     }

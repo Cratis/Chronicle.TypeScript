@@ -28,3 +28,17 @@ export type { ITransactionalEventSequence } from './ITransactionalEventSequence.
 export { EventSequence } from './EventSequence.js';
 export { EventLog } from './EventLog.js';
 export { TransactionalEventSequence } from './TransactionalEventSequence.js';
+export {
+    CancelScheduledAppendStatus,
+    ScheduleAppendStatus,
+    ScheduledAppendState,
+    scheduledAppendsCapability
+} from './ScheduledAppends.js';
+export type {
+    CancelScheduledAppendResult,
+    ScheduleAppendOptions,
+    ScheduleAppendResult,
+    ScheduledAppend,
+    ScheduledAppendsQuery
+} from './ScheduledAppends.js';
+export { ScheduledAppendsNotSupported } from './ScheduledAppendsNotSupported.js';

@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { CancelScheduledAppendResult, ScheduleAppendResult, ScheduledAppend } from '../eventSequences/ScheduledAppends.js';
 import { AppendOperationsBroadcaster } from '../eventSequences/AppendOperationsBroadcaster.js';
 import { createAppendNotification, mapAppendNotificationCausation } from '../eventSequences/createAppendNotification.js';
 import { createAppendResult } from '../eventSequences/createAppendResult.js';
@@ -272,6 +273,10 @@ export class InProcessEventSequence implements IEventSequence {
     async redactForEventSource(): Promise<void> { throw this.unsupported('redactForEventSource', this.id.value, 'Redaction requires kernel storage.'); }
     async copy(): Promise<Guid> { throw this.unsupported('copy', this.id.value, 'Copying events requires kernel jobs.'); }
     async completeStream(): Promise<CompleteStreamResult> { throw this.unsupported('completeStream', this.id.value, 'Stream completion requires a kernel.'); }
+    async scheduleAppend(): Promise<ScheduleAppendResult> { throw this.unsupported('scheduleAppend', this.id.value, 'Scheduled appends are stored and delivered by the kernel.'); }
+    async cancelScheduledAppend(): Promise<CancelScheduledAppendResult> { throw this.unsupported('cancelScheduledAppend', this.id.value, 'Scheduled appends are stored and delivered by the kernel.'); }
+    async getScheduledAppend(): Promise<ScheduledAppend | undefined> { throw this.unsupported('getScheduledAppend', this.id.value, 'Scheduled appends are stored and delivered by the kernel.'); }
+    async getScheduledAppends(): Promise<ScheduledAppend[]> { throw this.unsupported('getScheduledAppends', this.id.value, 'Scheduled appends are stored and delivered by the kernel.'); }
     async import(): Promise<ImportResult> { throw this.unsupported('import', this.id.value, 'Importing events requires kernel import sessions.'); }
     async beginImport(): Promise<IEventImport> { throw this.unsupported('beginImport', this.id.value, 'Importing events requires kernel import sessions.'); }
 
