@@ -163,6 +163,7 @@ describe('when the fixture-bounded event sequence encounters unproven operations
     it('should asynchronously reject scheduled appends, which the kernel stores and delivers', async () => {
         const subject = scenario();
         await rejects(() => subject.eventSequence.scheduleAppend('k', new Date(), 'A', new Recorded()), 'scheduleAppend');
+        await rejects(() => subject.eventSequence.appendManyWithSchedules([{ eventSourceId: 'A', event: new Recorded() }], []), 'appendManyWithSchedules');
         await rejects(() => subject.eventSequence.cancelScheduledAppend('k'), 'cancelScheduledAppend');
         await rejects(() => subject.eventSequence.getScheduledAppend('k'), 'getScheduledAppend');
         await rejects(() => subject.eventSequence.getScheduledAppends(), 'getScheduledAppends');

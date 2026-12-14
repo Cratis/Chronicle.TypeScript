@@ -7,12 +7,13 @@ import {
     ScheduledAppendState as WireState,
     ScheduledAppendStateFilter as WireStateFilter
 } from '@cratis/chronicle.contracts';
-import type { ScheduledAppendSnapshotResponse } from '@cratis/chronicle.contracts';
+import type { ScheduleAppendResult as WireScheduleAppendResult, ScheduledAppendSnapshotResponse } from '@cratis/chronicle.contracts';
 import { EventSequenceNumber } from './EventSequenceNumber.js';
 import {
     CancelScheduledAppendStatus,
     ScheduleAppendStatus,
     ScheduledAppendState,
+    type ScheduleAppendResult,
     type ScheduledAppend
 } from './ScheduledAppends.js';
 
@@ -104,4 +105,19 @@ function toDate(value: string | undefined): Date | undefined {
     if (!value) return undefined;
     const parsed = new Date(value);
     return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+}
+
+/**
+ * Converts what happened to a scheduled append that an append carried.
+ * @param result - The wire result.
+ * @returns The client result.
+ */
+export function toScheduleAppendResult(result: WireScheduleAppendResult): ScheduleAppendResult {
+    const status = toScheduleAppendStatus(result.Status);
+    return {
+        status,
+        revision: result.Revision,
+        errors: result.Errors ?? [],
+        isScheduled: status === ScheduleAppendStatus.scheduled || status === ScheduleAppendStatus.alreadyScheduled
+    };
 }
