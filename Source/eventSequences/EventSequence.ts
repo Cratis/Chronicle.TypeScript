@@ -8,8 +8,11 @@ import type {
     AppendManyResponse as ContractsAppendManyResponse,
     AppendResponse as ContractsAppendResponse
 } from '@cratis/chronicle.contracts';
-import { Constructor } from '@cratis/fundamentals';
+import { Constructor, JsonSerializer } from '@cratis/fundamentals';
 import { prepareSingleAppend } from './prepareSingleAppend.js';
+import { resolveEventSubject } from '../compliance/resolveEventSubject.js';
+import { mergeTags } from '../events/mergeTags.js';
+import { getTagsFor } from '../events/tagDecorator.js';
 import { prepareBatchAppend } from './prepareBatchAppend.js';
 import { enrichEventContent } from './enrichEventContent.js';
 import type { EventEnrichmentProvider } from './EventEnrichmentProvider.js';
@@ -62,15 +65,18 @@ import { resolveBatchRouting, resolveSingleRouting } from './resolveEventSourceR
 import {
     CancelScheduledAppendStatus,
     ScheduleAppendStatus,
+    appendWithSchedulesCapability,
     scheduledAppendsCapability,
     type CancelScheduledAppendResult,
     type ScheduleAppendOptions,
     type ScheduleAppendResult,
     type ScheduledAppend,
-    type ScheduledAppendsQuery
+    type ScheduledAppendsQuery,
+    type AppendManyWithSchedulesResult,
+    type ScheduledEvent
 } from './ScheduledAppends.js';
 import { ScheduledAppendsNotSupported } from './ScheduledAppendsNotSupported.js';
-import { toCancelScheduledAppendStatus, toScheduleAppendStatus, toScheduledAppend, toStateFilter } from './scheduledAppendContracts.js';
+import { toCancelScheduledAppendStatus, toScheduleAppendResult, toScheduleAppendStatus, toScheduledAppend, toStateFilter } from './scheduledAppendContracts.js';
 import { ConcurrencyScopeStrategies } from './ConcurrencyScopeStrategies.js';
 import type { ConcurrencyScopeStrategy } from './ConcurrencyScopeStrategy.js';
 import { resolveConcurrencyScope } from './resolveConcurrencyScope.js';
@@ -675,6 +681,86 @@ export class EventSequence implements IEventSequence {
             revision: response.Revision,
             errors: response.Errors ?? [],
             isScheduled: status === ScheduleAppendStatus.scheduled || status === ScheduleAppendStatus.alreadyScheduled
+        };
+    }
+
+    /** @inheritdoc */
+    async appendManyWithSchedules(events: EventForEventSourceId[], schedules: ScheduledEvent[], options?: AppendOptions): Promise<AppendManyWithSchedulesResult> {
+        if (!await this._connection.hasKernelCapability(appendWithSchedulesCapability)) throw new ScheduledAppendsNotSupported();
+        if (events.length === 0) throw new Error('An append that carries scheduled appends needs at least one event');
+        if (schedules.some(schedule => schedule.key.trim() === '')) throw new Error('A schedule key must not be empty or blank');
+        if (new Set(schedules.map(schedule => schedule.key)).size !== schedules.length) throw new Error('A key can be scheduled only once in an append');
+
+        const prepared = prepareBatchAppend(events, options);
+        const { eventsForEventSourceIds, appendOptions, correlationId, concurrencyScopes, eventsToAppend, batchCausationChain, identity } = prepared;
+        const wireEvents: WireBatchEvent[] = eventsToAppend;
+        const routings = eventsForEventSourceIds.map(event => resolveBatchRouting(this._eventSources, event, appendOptions));
+        this.applyBatchRouting(wireEvents, routings);
+        const scheduledEvents = schedules.map(schedule => this.toScheduledEventContract(schedule, appendOptions));
+
+        return observeOperation('appendMany', async span => {
+            this.setSequenceAttributes(span);
+            setTelemetryAttribute(span, 'eventCount', eventsForEventSourceIds.length);
+            try {
+                const scopePlans = planConcurrencyScopeStrategies(this._concurrencyScopeStrategy, prepared, routings);
+                for (const { eventSourceId, events: scopedEvents, guard } of scopePlans) {
+                    concurrencyScopes.set(eventSourceId, await resolveConcurrencyScope(this._concurrencyScopeStrategy,
+                        concurrencyScopes.get(eventSourceId), { eventSourceId, events: scopedEvents, options: appendOptions, readTail: this.tailReader }, guard));
+                }
+                const response = ensureCommandResponse('append many events with schedules', await this._connection.eventSequences.appendManyForEventSources({
+                    EventStore: this._eventStoreName,
+                    Namespace: this._namespace,
+                    EventSequenceId: this.id.value,
+                    CorrelationId: toContractsGuid(correlationId),
+                    Events: wireEvents,
+                    Causation: toContractsCausation(batchCausationChain),
+                    CausedBy: toContractsCausedBy(identity),
+                    ConcurrencyScopes: [...concurrencyScopes].map(([eventSourceId, scope]) => ({
+                        EventSourceId: eventSourceId,
+                        Scope: this.toContractConcurrencyScope(scope)
+                    })),
+                    Schedules: scheduledEvents
+                }));
+                const results = this.toAppendManyResults(response, prepared);
+                span.setStatus({ code: SpanStatusCode.OK });
+                const errors = response.Errors ?? [];
+                const isSuccess = results.every(result => result.isSuccess) && errors.length === 0;
+                return {
+                    events: results,
+                    schedules: isSuccess ? (response.Schedules ?? []).map(toScheduleAppendResult) : [],
+                    errors,
+                    isSuccess
+                };
+            } catch (error) {
+                recordSafeException(span, error);
+                throw error;
+            } finally {
+                span.end();
+            }
+        }, correlationId);
+    }
+
+    private toScheduledEventContract(schedule: ScheduledEvent, options: AppendOptions | undefined) {
+        const eventType = getEventTypeFor(schedule.event.constructor as Function);
+        const tags = mergeTags(getTagsFor(schedule.event.constructor as Function), schedule.tags, options?.tags);
+        const routing = resolveSingleRouting(this._eventSources, options);
+        return {
+            Key: schedule.key,
+            Due: { Value: schedule.due.toISOString() },
+            Event: {
+                EventSourceId: schedule.eventSourceId,
+                EventSourceType: routing?.sourceType ?? schedule.eventSourceType ?? '',
+                EventStreamType: routing?.streamType ?? schedule.eventStreamType ?? '',
+                EventStreamId: schedule.eventStreamId ?? '',
+                EventType: { Id: eventType.id.value, Generation: eventType.generation.value, Tombstone: eventType.tombstone },
+                Content: JsonSerializer.serialize(schedule.event),
+                Tags: tags,
+                NamedTags: [],
+                Occurred: toContractsOccurred(schedule.occurred),
+                Subject: schedule.subject ?? resolveEventSubject(schedule.event) ?? schedule.eventSourceId,
+                Causation: toContractsCausation(causationManager.getCurrentChain()),
+                EventSource: routing?.eventSource ?? ''
+            }
         };
     }
 

@@ -1,0 +1,112 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import { describe, expect, it, vi } from 'vitest';
+import { ScheduleAppendStatus as WireScheduleStatus } from '@cratis/chronicle.contracts';
+import type { ChronicleConnection } from '../connection/index.js';
+import type { IUnitOfWorkManager } from '../transactions/IUnitOfWorkManager.js';
+import { eventType } from '../events/eventTypeDecorator.js';
+import { EventSequence } from './EventSequence.js';
+import { EventSequenceId } from './EventSequenceId.js';
+import { appendWithSchedulesCapability, ScheduleAppendStatus, scheduledAppendsCapability } from './ScheduledAppends.js';
+import { ScheduledAppendsNotSupported } from './ScheduledAppendsNotSupported.js';
+
+class TrialGrantedWithEnd {
+    constructor(readonly days: number = 0) {}
+}
+eventType('trial-granted-with-end')(TrialGrantedWithEnd);
+
+class TrialExpiredWithEnd {
+    constructor(readonly endsAt: string = '') {}
+}
+eventType('trial-expired-with-end')(TrialExpiredWithEnd);
+
+const due = new Date('2026-12-15T10:00:00.000Z');
+
+function createEventSequence(capabilities: string[] = [scheduledAppendsCapability, appendWithSchedulesCapability]) {
+    const appendManyForEventSources = vi.fn().mockResolvedValue({
+        Response: {
+            SequenceNumbers: [7n],
+            ConstraintViolations: [],
+            ConcurrencyViolations: [],
+            Errors: [],
+            Schedules: [{ Status: WireScheduleStatus.Scheduled, Revision: 1n, Errors: [] }]
+        }
+    });
+    const eventSequences = { appendManyForEventSources, getTailSequenceNumber: vi.fn().mockResolvedValue({ Data: { SequenceNumber: 6n } }) };
+    const hasKernelCapability = vi.fn().mockImplementation(async (capability: string) => capabilities.includes(capability));
+    const connection = { eventSequences, hasKernelCapability, observers: {} } as unknown as ChronicleConnection;
+    const eventSequence = new EventSequence(
+        EventSequenceId.eventLog, 'my-event-store', 'my-namespace', connection, {} as IUnitOfWorkManager);
+    return { eventSequence, appendManyForEventSources };
+}
+
+const granted = [{ eventSourceId: 'vessel-1', event: new TrialGrantedWithEnd(14) }];
+const expiry = (key = 'trial:vessel-1') => ({ key, due, eventSourceId: 'vessel-1', event: new TrialExpiredWithEnd('2026-12-15T10:00:00.000Z') });
+
+describe('EventSequence append with schedules', () => {
+    describe('when appending events and schedules', () => {
+        const { eventSequence, appendManyForEventSources } = createEventSequence();
+
+        it('should send the events and the schedules in one request, and report each schedule', async () => {
+            const result = await eventSequence.appendManyWithSchedules(granted, [expiry()]);
+
+            expect(appendManyForEventSources).toHaveBeenCalledTimes(1);
+            const request = appendManyForEventSources.mock.calls[0][0];
+            expect(request.Events).toHaveLength(1);
+            expect(request.Events[0].EventType.Id).toEqual('trial-granted-with-end');
+            expect(request.Schedules).toHaveLength(1);
+            expect(request.Schedules[0].Key).toEqual('trial:vessel-1');
+            expect(request.Schedules[0].Due.Value).toEqual('2026-12-15T10:00:00.000Z');
+            expect(request.Schedules[0].Event.EventSourceId).toEqual('vessel-1');
+            expect(request.Schedules[0].Event.EventType.Id).toEqual('trial-expired-with-end');
+            expect(request.Schedules[0].Event.Content).toContain('2026-12-15T10:00:00.000Z');
+            expect(result.isSuccess).toBe(true);
+            expect(result.schedules.map(schedule => schedule.status)).toEqual([ScheduleAppendStatus.scheduled]);
+            expect(result.schedules.map(schedule => schedule.isScheduled)).toEqual([true]);
+        });
+    });
+
+    describe('when a schedule is refused', () => {
+        const { eventSequence, appendManyForEventSources } = createEventSequence();
+        appendManyForEventSources.mockResolvedValue({
+            Response: { SequenceNumbers: [], ConstraintViolations: [], ConcurrencyViolations: [], Errors: ['SchedulesRefused', 'Scheduled append: invalid'], Schedules: [] }
+        });
+
+        it('should not be a success and say why', async () => {
+            const result = await eventSequence.appendManyWithSchedules(granted, [expiry()]);
+
+            expect(result.isSuccess).toBe(false);
+            expect(result.errors[0]).toEqual('SchedulesRefused');
+            expect(result.schedules).toEqual([]);
+        });
+    });
+
+    describe('when the kernel cannot commit them together', () => {
+        const { eventSequence, appendManyForEventSources } = createEventSequence([scheduledAppendsCapability]);
+
+        it('should refuse and send nothing', async () => {
+            await expect(eventSequence.appendManyWithSchedules(granted, [expiry()])).rejects.toBeInstanceOf(ScheduledAppendsNotSupported);
+            expect(appendManyForEventSources).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('when the arguments are invalid', () => {
+        const { eventSequence, appendManyForEventSources } = createEventSequence();
+
+        it('should refuse an append without events', async () => {
+            await expect(eventSequence.appendManyWithSchedules([], [expiry()])).rejects.toThrow('at least one event');
+            expect(appendManyForEventSources).not.toHaveBeenCalled();
+        });
+
+        it('should refuse a blank key', async () => {
+            await expect(eventSequence.appendManyWithSchedules(granted, [expiry('  ')])).rejects.toThrow('blank');
+            expect(appendManyForEventSources).not.toHaveBeenCalled();
+        });
+
+        it('should refuse a key twice', async () => {
+            await expect(eventSequence.appendManyWithSchedules(granted, [expiry(), expiry()])).rejects.toThrow('only once');
+            expect(appendManyForEventSources).not.toHaveBeenCalled();
+        });
+    });
+});

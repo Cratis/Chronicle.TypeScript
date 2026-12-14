@@ -17,11 +17,13 @@ import { EventSequenceId } from './EventSequenceId.js';
 import { EventSequenceNumber } from './EventSequenceNumber.js';
 import { ITransactionalEventSequence } from './ITransactionalEventSequence.js';
 import type {
+    AppendManyWithSchedulesResult,
     CancelScheduledAppendResult,
     ScheduleAppendOptions,
     ScheduleAppendResult,
     ScheduledAppend,
-    ScheduledAppendsQuery
+    ScheduledAppendsQuery,
+    ScheduledEvent
 } from './ScheduledAppends.js';
 
 /**
@@ -236,6 +238,25 @@ export interface IEventSequence {
      * @throws ScheduledAppendsNotSupported When the kernel does not advertise the capability; nothing is sent.
      */
     scheduleAppend(key: string, due: Date, eventSourceId: string, event: object, options?: ScheduleAppendOptions): Promise<ScheduleAppendResult>;
+
+    /**
+     * Appends events and schedules appends in one commit: the events and the schedules exist together or not at all.
+     * @param events - The events to append, for one or several event sources. At least one.
+     * @param schedules - The events to append when they are due. A pending schedule of the same key is replaced.
+     * @param options - Optional append options, applied to the events and the scheduled events.
+     * @returns The {@link AppendManyWithSchedulesResult}.
+     * @remarks
+     * Use this where a command records a fact and the moment it ends: `TrialGranted` with a scheduled `TrialExpired`. Two calls
+     * fail apart: schedule first and a refused append leaves a schedule for a trial that never started; append first and a crash
+     * leaves a trial that never ends.
+     *
+     * A refused event (a constraint, a concurrency check), a refused schedule (an invalid key, an unregistered event type, personal
+     * or protected data) or a key that is being delivered right now refuses the whole call: the result is not a success, and nothing
+     * is appended or scheduled. A key can appear once in an append.
+     * @throws ScheduledAppendsNotSupported When the kernel does not advertise the `append-with-schedules` capability; nothing is
+     * sent, and there is no fallback to two calls.
+     */
+    appendManyWithSchedules(events: EventForEventSourceId[], schedules: ScheduledEvent[], options?: AppendOptions): Promise<AppendManyWithSchedulesResult>;
 
     /**
      * Cancels a scheduled append that is still pending, so its event is never appended.

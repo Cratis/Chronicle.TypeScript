@@ -6,6 +6,9 @@ import { EventSequenceNumber } from './EventSequenceNumber.js';
 /** The capability a kernel advertises when it can store and deliver scheduled appends. */
 export const scheduledAppendsCapability = 'scheduled-appends';
 
+/** The capability a kernel advertises when it commits scheduled appends together with the events of an append. */
+export const appendWithSchedulesCapability = 'append-with-schedules';
+
 /** The outcome of scheduling an append. */
 export enum ScheduleAppendStatus {
     /** A new schedule, or a new revision that replaced a pending one. */
@@ -126,4 +129,49 @@ export interface ScheduledAppendsQuery {
     state?: ScheduledAppendState;
     /** The most schedules to return. Defaults to 100 and is at most 1000. */
     limit?: number;
+}
+
+/**
+ * An event to append when it is due, committed together with the events of
+ * {@link IEventSequence.appendManyWithSchedules} or not at all.
+ */
+export interface ScheduledEvent {
+    /**
+     * The key of the schedule, unique in the event sequence. A pending schedule of the same key is replaced; the same content
+     * again changes nothing.
+     */
+    readonly key: string;
+    /** When the event is appended. A time in the past is appended as soon as the kernel delivers it. */
+    readonly due: Date;
+    /** The event source the event is appended to. */
+    readonly eventSourceId: string;
+    /** The event to append. */
+    readonly event: object;
+    /** Optional tags of the event, combined with the static tags of its type. */
+    readonly tags?: ReadonlyArray<string | { readonly value: string }>;
+    /** Optional subject. Defaults to the event's subject, then the event source identifier. */
+    readonly subject?: string;
+    /** Optional occurrence time. Without it the event occurred when it was due. */
+    readonly occurred?: Date;
+    /** Optional stream type. */
+    readonly eventStreamType?: string;
+    /** Optional stream identifier. */
+    readonly eventStreamId?: string;
+    /** Optional source type. */
+    readonly eventSourceType?: string;
+}
+
+/** The result of appending events together with scheduled appends. */
+export interface AppendManyWithSchedulesResult {
+    /** The append result of each event, in order. Not a success when the append or a schedule was refused. */
+    readonly events: readonly import('./AppendResult.js').AppendResult[];
+    /** What happened to each scheduled append, in order. Empty when the append was refused. */
+    readonly schedules: readonly ScheduleAppendResult[];
+    /**
+     * Why the append was refused, when it was. Starts with `SchedulesRefused` when a schedule was refused, or
+     * `SchedulesDelivering` when a key is being delivered right now; retry the latter. Nothing was appended or scheduled.
+     */
+    readonly errors: readonly string[];
+    /** Whether the events were appended and the schedules made. */
+    readonly isSuccess: boolean;
 }

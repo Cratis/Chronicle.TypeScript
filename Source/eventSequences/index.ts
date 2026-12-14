@@ -32,13 +32,16 @@ export {
     CancelScheduledAppendStatus,
     ScheduleAppendStatus,
     ScheduledAppendState,
+    appendWithSchedulesCapability,
     scheduledAppendsCapability
 } from './ScheduledAppends.js';
 export type {
+    AppendManyWithSchedulesResult,
     CancelScheduledAppendResult,
     ScheduleAppendOptions,
     ScheduleAppendResult,
     ScheduledAppend,
-    ScheduledAppendsQuery
+    ScheduledAppendsQuery,
+    ScheduledEvent
 } from './ScheduledAppends.js';
 export { ScheduledAppendsNotSupported } from './ScheduledAppendsNotSupported.js';
