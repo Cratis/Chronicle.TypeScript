@@ -16,6 +16,13 @@ import { AppendResult } from './AppendResult.js';
 import { EventSequenceId } from './EventSequenceId.js';
 import { EventSequenceNumber } from './EventSequenceNumber.js';
 import { ITransactionalEventSequence } from './ITransactionalEventSequence.js';
+import type {
+    CancelScheduledAppendResult,
+    ScheduleAppendOptions,
+    ScheduleAppendResult,
+    ScheduledAppend,
+    ScheduledAppendsQuery
+} from './ScheduledAppends.js';
 
 /**
  * Defines the API surface for an event sequence.
@@ -211,6 +218,51 @@ export interface IEventSequence {
      * that does not compensate for the type of the compensated event, is reported in `errors`.
      */
     compensate(compensationFor: EventSequenceNumber, event: object, options?: CompensateOptions): Promise<AppendResult>;
+
+    /**
+     * Schedules an event to be appended when it is due: the kernel stores the intent durably and appends the event
+     * then, so no timer, poller or cron job is needed and nothing is lost when the application restarts.
+     * @param key - The key of the schedule, unique in the event sequence. Scheduling a key that is pending replaces it;
+     * scheduling the same content again changes nothing; a key whose earlier schedule ended starts a new revision.
+     * @param due - When the event is appended. A time in the past is appended as soon as the kernel delivers it.
+     * @param eventSourceId - The event source the event is appended to.
+     * @param event - The event instance.
+     * @param options - Optional routing and metadata, as for an ordinary append.
+     * @returns The {@link ScheduleAppendResult}. A rejected event is reported in the result, not thrown.
+     * @remarks
+     * A schedule is stored intent, not a future event: nothing takes a sequence number or reaches an observer until the
+     * event is due. The event is then appended once, as the identity that scheduled it, however delivery repeats. It is
+     * held until it is due, so an event type with personal or protected data is rejected.
+     * @throws ScheduledAppendsNotSupported When the kernel does not advertise the capability; nothing is sent.
+     */
+    scheduleAppend(key: string, due: Date, eventSourceId: string, event: object, options?: ScheduleAppendOptions): Promise<ScheduleAppendResult>;
+
+    /**
+     * Cancels a scheduled append that is still pending, so its event is never appended.
+     * @param key - The key of the schedule.
+     * @returns The {@link CancelScheduledAppendResult}.
+     * @remarks
+     * A cancel and the delivery cannot both win: whichever the kernel commits first decides. A schedule that is already
+     * being delivered, or was delivered, is not cancelled, and the result says which.
+     * @throws ScheduledAppendsNotSupported When the kernel does not advertise the capability; nothing is sent.
+     */
+    cancelScheduledAppend(key: string): Promise<CancelScheduledAppendResult>;
+
+    /**
+     * Gets a scheduled append.
+     * @param key - The key of the schedule.
+     * @returns The {@link ScheduledAppend}, or undefined when the key has none.
+     * @throws ScheduledAppendsNotSupported When the kernel does not advertise the capability; nothing is sent.
+     */
+    getScheduledAppend(key: string): Promise<ScheduledAppend | undefined>;
+
+    /**
+     * Gets the scheduled appends of the event sequence, earliest due first.
+     * @param query - Optionally narrows by event source and state, and limits the number returned.
+     * @returns The scheduled appends.
+     * @throws ScheduledAppendsNotSupported When the kernel does not advertise the capability; nothing is sent.
+     */
+    getScheduledAppends(query?: ScheduledAppendsQuery): Promise<ScheduledAppend[]>;
 
     /**
      * Copies the events of one event source onto another event source in this sequence, by starting a durable kernel job.

@@ -160,6 +160,14 @@ describe('when the fixture-bounded event sequence encounters unproven operations
         await rejects(() => subject.eventSequence.completeStream('All', 'Default'), 'completeStream');
         clean(subject);
     });
+    it('should asynchronously reject scheduled appends, which the kernel stores and delivers', async () => {
+        const subject = scenario();
+        await rejects(() => subject.eventSequence.scheduleAppend('k', new Date(), 'A', new Recorded()), 'scheduleAppend');
+        await rejects(() => subject.eventSequence.cancelScheduledAppend('k'), 'cancelScheduledAppend');
+        await rejects(() => subject.eventSequence.getScheduledAppend('k'), 'getScheduledAppend');
+        await rejects(() => subject.eventSequence.getScheduledAppends(), 'getScheduledAppends');
+        clean(subject);
+    });
     it('should asynchronously reject observer tail reads', async () => {
         const subject = scenario();
         await rejects(() => subject.eventSequence.getTailSequenceNumberForObserver(Recorded), 'getTailSequenceNumberForObserver');

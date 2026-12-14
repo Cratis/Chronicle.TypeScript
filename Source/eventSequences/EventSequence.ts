@@ -59,6 +59,18 @@ import { ensureCommandResponse, ensureCommandSuccess, ensureQuerySuccess, type C
 import type { ConcurrencyScope } from './ConcurrencyScope.js';
 import type { IEventSources } from '../eventSources/IEventSources.js';
 import { resolveBatchRouting, resolveSingleRouting } from './resolveEventSourceRouting.js';
+import {
+    CancelScheduledAppendStatus,
+    ScheduleAppendStatus,
+    scheduledAppendsCapability,
+    type CancelScheduledAppendResult,
+    type ScheduleAppendOptions,
+    type ScheduleAppendResult,
+    type ScheduledAppend,
+    type ScheduledAppendsQuery
+} from './ScheduledAppends.js';
+import { ScheduledAppendsNotSupported } from './ScheduledAppendsNotSupported.js';
+import { toCancelScheduledAppendStatus, toScheduleAppendStatus, toScheduledAppend, toStateFilter } from './scheduledAppendContracts.js';
 import { ConcurrencyScopeStrategies } from './ConcurrencyScopeStrategies.js';
 import type { ConcurrencyScopeStrategy } from './ConcurrencyScopeStrategy.js';
 import { resolveConcurrencyScope } from './resolveConcurrencyScope.js';
@@ -622,6 +634,94 @@ export class EventSequence implements IEventSequence {
                 span.end();
             }
         }, correlationId);
+    }
+
+    /** @inheritdoc */
+    async scheduleAppend(key: string, due: Date, eventSourceId: string, event: object, options?: ScheduleAppendOptions): Promise<ScheduleAppendResult> {
+        await this.requireScheduledAppends();
+        if (key.trim() === '') throw new Error('A schedule key must not be empty or blank');
+        const routing = resolveSingleRouting(this._eventSources, options);
+        const prepared = prepareSingleAppend(event, options);
+        const { eventType, correlationId, content, tags, namedTags, causationChain, identity, subject } = prepared;
+
+        const response = ensureCommandResponse('schedule append', await this._connection.eventSequences.scheduleAppend({
+            EventStore: this._eventStoreName,
+            Namespace: this._namespace,
+            EventSequenceId: this.id.value,
+            Key: key,
+            Due: { Value: due.toISOString() },
+            EventSourceId: eventSourceId,
+            EventSourceType: routing?.sourceType ?? options?.sourceType ?? '',
+            EventStreamType: routing?.streamType ?? options?.streamType ?? '',
+            EventStreamId: options?.streamId ?? '',
+            EventType: {
+                Id: eventType.id.value,
+                Generation: eventType.generation.value,
+                Tombstone: eventType.tombstone
+            },
+            Content: content,
+            NamedTags: toContractsNamedTags(namedTags),
+            CorrelationId: toContractsGuid(correlationId),
+            Tags: tags,
+            Occurred: toContractsOccurred(options?.occurred),
+            Subject: subject ?? eventSourceId,
+            Causation: toContractsCausation(causationChain),
+            CausedBy: toContractsCausedBy(identity),
+            EventSource: routing?.eventSource ?? ''
+        }));
+        const status = toScheduleAppendStatus(response.Status);
+        return {
+            status,
+            revision: response.Revision,
+            errors: response.Errors ?? [],
+            isScheduled: status === ScheduleAppendStatus.scheduled || status === ScheduleAppendStatus.alreadyScheduled
+        };
+    }
+
+    /** @inheritdoc */
+    async cancelScheduledAppend(key: string): Promise<CancelScheduledAppendResult> {
+        await this.requireScheduledAppends();
+        const response = ensureCommandResponse('cancel scheduled append', await this._connection.eventSequences.cancelScheduledAppend({
+            EventStore: this._eventStoreName,
+            Namespace: this._namespace,
+            EventSequenceId: this.id.value,
+            Key: key
+        }));
+        const status = toCancelScheduledAppendStatus(response.Status);
+        return {
+            status,
+            isCancelled: status === CancelScheduledAppendStatus.cancelled || status === CancelScheduledAppendStatus.alreadyCancelled
+        };
+    }
+
+    /** @inheritdoc */
+    async getScheduledAppend(key: string): Promise<ScheduledAppend | undefined> {
+        await this.requireScheduledAppends();
+        const snapshot = ensureQuerySuccess('get scheduled append', await this._connection.eventSequences.getScheduledAppend({
+            EventStore: this._eventStoreName,
+            Namespace: this._namespace,
+            EventSequenceId: this.id.value,
+            Key: key
+        }));
+        return snapshot ? toScheduledAppend(snapshot) : undefined;
+    }
+
+    /** @inheritdoc */
+    async getScheduledAppends(query?: ScheduledAppendsQuery): Promise<ScheduledAppend[]> {
+        await this.requireScheduledAppends();
+        const snapshots = ensureQuerySuccess('get scheduled appends', await this._connection.eventSequences.getScheduledAppends({
+            EventStore: this._eventStoreName,
+            Namespace: this._namespace,
+            EventSequenceId: this.id.value,
+            EventSourceId: query?.eventSourceId ?? '',
+            State: toStateFilter(query?.state),
+            Limit: query?.limit ?? 0
+        }));
+        return (snapshots ?? []).map(toScheduledAppend);
+    }
+
+    private async requireScheduledAppends(): Promise<void> {
+        if (!await this._connection.hasKernelCapability(scheduledAppendsCapability)) throw new ScheduledAppendsNotSupported();
     }
 
     /** @inheritdoc */
