@@ -49,6 +49,7 @@ await store.eventLog.transactional.append('order-123', new TransactionalOrderPla
 await unitOfWork.commit();
 ```
 
+- `unitOfWork.addScheduledEvent(sequenceId, { key, due, eventSourceId, event })` enrolls an event to append when it is due. `commit()` sends it with the unit's events of that sequence in one `appendManyWithSchedules`, so they exist together or not at all; enrolling a key again keeps the last. A unit of work with schedules but no events for their sequence refuses at commit, and committing throws `ScheduledAppendsNotSupported`, sending nothing, against a kernel without `append-with-schedules` (Chronicle 19.245.0 or later)
 - Chronicle validates one concurrency scope per event source identifier in an append, so every event a unit of work holds for the same event source identifier in the same event sequence must carry an equal scope or none. A different scope throws `ConflictingConcurrencyScopesInUnitOfWork` when you enroll the event, and the unit of work keeps the events it already had.
 - Giving both names of a pair with different values throws `ConflictingAppendOptionNamesInUnitOfWork` when you enroll the event.
 - `correlationId`, `concurrencyScopes` and `eventSourceId` throw `AppendOptionNotSupportedInUnitOfWork`. The unit of work uses its own correlation identifier (pass one to `unitOfWorkManager.begin(correlationId)`) and per-event `concurrencyScope`s. In both cases the unit of work keeps the events it already had.
