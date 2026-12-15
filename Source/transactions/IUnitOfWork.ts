@@ -5,6 +5,7 @@ import { Guid } from '@cratis/fundamentals';
 import { AppendError } from '../eventSequences/AppendError.js';
 import { ConcurrencyViolation } from '../eventSequences/ConcurrencyViolation.js';
 import { ConstraintViolation } from '../eventSequences/ConstraintViolation.js';
+import type { ScheduledEvent } from '../eventSequences/ScheduledAppends.js';
 import { EventSequenceId } from '../eventSequences/EventSequenceId.js';
 import type { TransactionalAppendOptions } from './TransactionalAppendOptions.js';
 import { AppendResult } from '../eventSequences/AppendResult.js';
@@ -35,6 +36,17 @@ export interface IUnitOfWork {
      * @throws {@link InvalidNamedTag} when a named tag is invalid; the event is not added.
      */
     addEvent(eventSequenceId: EventSequenceId, eventSourceId: string, event: object, options?: TransactionalAppendOptions): void;
+
+    /**
+     * Enrolls an event to append when it is due. It is committed with the events of the unit of work in one transaction, so the
+     * events and the schedules exist together or not at all.
+     * @param eventSequenceId - The event sequence.
+     * @param schedule - The scheduled event. A pending schedule of the same key is replaced; enrolling a key again keeps the last.
+     * @throws Error When the unit of work is completed.
+     * @remarks Committing throws `ScheduledAppendsNotSupported` against a kernel that does not advertise `append-with-schedules`,
+     * and refuses a unit of work that has schedules but no events for their sequence.
+     */
+    addScheduledEvent(eventSequenceId: EventSequenceId, schedule: ScheduledEvent): void;
 
     /**
      * Gets all events currently buffered in this unit of work.

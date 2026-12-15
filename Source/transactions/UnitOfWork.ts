@@ -18,6 +18,7 @@ import { concurrencyScopesAreEqual } from './concurrencyScopesAreEqual.js';
 import { toEventForEventSourceId } from './toEventForEventSourceId.js';
 import { resolveTransactionalAppendOptions } from './resolveTransactionalAppendOptions.js';
 import { IUnitOfWork } from './IUnitOfWork.js';
+import type { ScheduledEvent } from '../eventSequences/ScheduledAppends.js';
 
 interface EventForEventSourceIdWithSequenceNumber {
     readonly sequenceNumber: number;
@@ -31,6 +32,7 @@ interface EventForEventSourceIdWithSequenceNumber {
 export class UnitOfWork implements IUnitOfWork {
     private _events: EventForEventSourceIdWithSequenceNumber[] = [];
     private _concurrencyScopes = new Map<string, Map<string, ConcurrencyScope>>();
+    private _schedules = new Map<string, Map<string, ScheduledEvent>>();
     private _appendResults: AppendResult[] = [];
     private _isCommitted = false;
     private _isRolledBack = false;
@@ -77,6 +79,14 @@ export class UnitOfWork implements IUnitOfWork {
     }
 
     /** @inheritdoc */
+    addScheduledEvent(eventSequenceId: EventSequenceId, schedule: ScheduledEvent): void {
+        this.throwIfCompleted();
+        const forSequence = this._schedules.get(eventSequenceId.value) ?? new Map<string, ScheduledEvent>();
+        forSequence.set(schedule.key, schedule);
+        this._schedules.set(eventSequenceId.value, forSequence);
+    }
+
+    /** @inheritdoc */
     getEvents(): ReadonlyArray<object> {
         return this._events.map(_ => _.eventForEventSourceId.event);
     }
@@ -106,6 +116,7 @@ export class UnitOfWork implements IUnitOfWork {
     /** @inheritdoc */
     async commit(): Promise<void> {
         this.throwIfCompleted();
+        this.throwIfSchedulesHaveNoEvents(new Set(this._events.map(_ => _.eventSequenceId.value)));
 
         if (this._events.length > 0) {
             const resultsBySequenceNumber = new Map<number, AppendResult>();
@@ -123,13 +134,16 @@ export class UnitOfWork implements IUnitOfWork {
             for (const [eventSequenceId, eventsForSequence] of eventsByEventSequence) {
                 const sequence = this._eventStore.getEventSequence(new EventSequenceId(eventSequenceId));
                 const scopes = this._concurrencyScopes.get(eventSequenceId);
-                const appendResults = await sequence.appendMany(
-                    eventsForSequence.map(_ => _.eventForEventSourceId),
-                    {
-                        correlationId: this.correlationId,
-                        ...(scopes && scopes.size > 0 ? { concurrencyScopes: Object.fromEntries(scopes) } : {})
-                    }
-                );
+                const options = {
+                    correlationId: this.correlationId,
+                    ...(scopes && scopes.size > 0 ? { concurrencyScopes: Object.fromEntries(scopes) } : {})
+                };
+                const events = eventsForSequence.map(_ => _.eventForEventSourceId);
+                const schedules = [...(this._schedules.get(eventSequenceId)?.values() ?? [])];
+                // Schedules commit in the events' own transaction, so they travel with the events of their sequence.
+                const appendResults = schedules.length > 0
+                    ? (await sequence.appendManyWithSchedules(events, schedules, options)).events
+                    : await sequence.appendMany(events, options);
 
                 appendResults.forEach((appendResult, index) => {
                     resultsBySequenceNumber.set(eventsForSequence[index].sequenceNumber, appendResult);
@@ -152,6 +166,7 @@ export class UnitOfWork implements IUnitOfWork {
         this.throwIfCompleted();
         this._isRolledBack = true;
         this._events = [];
+        this._schedules = new Map();
         this._concurrencyScopes = new Map();
         this._appendResults = [];
         this._onCompleted(this);
@@ -180,6 +195,14 @@ export class UnitOfWork implements IUnitOfWork {
             const events = eventsForSequence.map(_ => _.eventForEventSourceId);
             const explicitIds = new Set(this._concurrencyScopes.get(eventSequenceId)?.keys() ?? []);
             planDerivedGuards(events.map(_ => resolveBatchRouting(eventSources, _)), events, undefined, explicitIds);
+        }
+    }
+
+    private throwIfSchedulesHaveNoEvents(sequencesWithEvents: Set<string>): void {
+        for (const [eventSequenceId, schedules] of this._schedules) {
+            if (schedules.size > 0 && !sequencesWithEvents.has(eventSequenceId)) {
+                throw new Error(`The unit of work has scheduled appends for '${eventSequenceId}' but no events to commit them with; schedule on their own with scheduleAppend.`);
+            }
         }
     }
 
