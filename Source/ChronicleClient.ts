@@ -540,9 +540,11 @@ export class ChronicleClient implements IChronicleClient {
         return false;
     }
 
-    /** Ends a retry loop with the stored terminal failure, releasing any channel or keep-alive its attempt set up meanwhile. */
+    /**
+     * Ends a retry loop with the stored terminal failure. Storing it released the transport, and an attempt stops before
+     * any further I/O, so there is nothing more to release.
+     */
     private endWithStoredFailure(): never {
-        this.releaseTransport();
         throw this._connectionFailure;
     }
 
@@ -719,6 +721,8 @@ export class ChronicleClient implements IChronicleClient {
     }
 
     private failConnection(error: Error): void {
+        // The first terminal failure wins; a caller or attempt rethrowing it is not a new failure to handle again.
+        if (this._connectionFailure) return;
         this._connectionFailure = error;
         void this._lifecycle.failed(error, failure => {
             this._logger.error('Failed lifecycle callback failed', { error: failure });

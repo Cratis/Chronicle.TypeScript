@@ -119,6 +119,7 @@ export interface ChronicleConnectionOptions {
  */
 export class ChronicleConnection implements ChronicleServices {
     private _channel!: Channel;
+    private _closedChannel?: Channel;
     private _services!: ChronicleServices;
     private _connections!: ConnectionServiceClient;
     private _compatibility!: CompatibilityPreflight;
@@ -334,11 +335,7 @@ export class ChronicleConnection implements ChronicleServices {
 
     async resetChannel(): Promise<void> {
         this._transportGeneration++;
-        try {
-            this._channel?.close();
-        } catch {
-            // Best-effort shutdown before recreating the channel.
-        }
+        this.closeChannel();
 
         this._isConnected = false;
         this._clientsReady = this.startClientCreation();
@@ -364,7 +361,19 @@ export class ChronicleConnection implements ChronicleServices {
         // channel, so a terminally failed client does not quietly open a new one. resetChannel() replaces it.
         this._disconnectController.abort(new DOMException('Chronicle connection was disconnected.', 'AbortError'));
         if (!this._isDisposed) this._disconnectController = new AbortController();
-        this._channel?.close();
+        this.closeChannel();
+    }
+
+    /** Closes the current channel once; disconnecting or disposing again does not close the same channel a second time. */
+    private closeChannel(): void {
+        const channel = this._channel;
+        if (!channel || channel === this._closedChannel) return;
+        this._closedChannel = channel;
+        try {
+            channel.close();
+        } catch {
+            // Best-effort shutdown.
+        }
     }
 
     dispose(): void {
@@ -390,7 +399,7 @@ export class ChronicleConnection implements ChronicleServices {
         const candidates = await this._addressResolver.resolve(this._connectionString);
         signal.throwIfAborted();
         this.warnWhenTlsValidationIsSkipped(candidates);
-        const selected = await this._loadBalancerStrategy.select(candidates);
+        const selected = await this._loadBalancerStrategy.select(candidates, signal);
         signal.throwIfAborted();
         // A build superseded by a later reset creates no channel and installs nothing; its callers get the newer clients.
         if (build !== this._latestBuild) return this._clientsReady;

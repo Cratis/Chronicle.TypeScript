@@ -123,6 +123,8 @@ describe('when a connection fails for good while an attempt is running', () => {
         transport.allEventStores.mock.calls.should.have.lengthOf(2);
         transport.getVersionInfo.mock.calls.should.have.lengthOf(1);
         transport.keepAliveStart.mock.calls.should.have.lengthOf(1);
+        // Released once, by the failure; the attempt and the waiting caller do not handle it again.
+        transport.disconnect.mock.calls.should.have.lengthOf(1);
     });
 
     it('should not rebuild the channel when the connection fails for good while waiting to recover a lost session', async () => {
@@ -168,6 +170,8 @@ describe('when a connection fails for good while an attempt is running', () => {
             transport.getVersionInfo.mock.calls.should.have.lengthOf(0);
             transport.keepAliveStart.mock.calls.should.have.lengthOf(0);
             transport.allEventStores.mock.calls.should.have.lengthOf(0);
+            // Released once, by the failure; the attempt and the waiting caller do not handle it again.
+            transport.disconnect.mock.calls.should.have.lengthOf(1);
         });
     });
 });
