@@ -369,6 +369,8 @@ export class ChronicleClient implements IChronicleClient {
             } catch (error) {
                 // An error caused by disposal is not a failed attempt.
                 if (this._isDisposed) break;
+                // A terminal failure stored meanwhile (for example by an in-flight RPC) ends the loop.
+                if (this._connectionFailure) throw this._connectionFailure;
                 const terminal = this.terminalConnectionError(error);
                 if (terminal) {
                     this.failConnection(terminal);
@@ -377,6 +379,7 @@ export class ChronicleClient implements IChronicleClient {
                 attempt++;
                 const delayMs = await this.backOff(attempt, 'Connection attempt failed, retrying', error);
                 this._logger.verbose('Backed off before next connection attempt', { attempt, delayMs });
+                if (this._connectionFailure) throw this._connectionFailure;
             }
         }
 
@@ -401,6 +404,7 @@ export class ChronicleClient implements IChronicleClient {
         // Callers arriving during recovery must share its verdict, not create a competing channel.
         if (this._reconnectOperation) await this._reconnectOperation;
         if (this._isDisposed) throw new Error('ChronicleClient was disposed during connection attempt.');
+        if (this._connectionFailure) throw this._connectionFailure;
 
         if (this._lifecycle.isConnected) {
             return;
@@ -414,6 +418,8 @@ export class ChronicleClient implements IChronicleClient {
 
         await this._connectOperation;
         if (this._isDisposed) throw new Error('ChronicleClient was disposed during connection attempt.');
+        // The connect this caller waited on can succeed while a terminal failure is stored; never issue an RPC on a failed client.
+        if (this._connectionFailure) throw this._connectionFailure;
     }
 
     private async reconnect(reason: string, error: unknown): Promise<void> {
@@ -483,6 +489,8 @@ export class ChronicleClient implements IChronicleClient {
                 return;
             } catch (reconnectError) {
                 if (this._isDisposed) return;
+                // A terminal failure stored meanwhile (for example by an in-flight RPC) ends the loop.
+                if (this._connectionFailure) throw this._connectionFailure;
                 const terminal = this.terminalConnectionError(reconnectError);
                 if (terminal) {
                     this.failConnection(terminal);
@@ -490,6 +498,7 @@ export class ChronicleClient implements IChronicleClient {
                 }
                 attempt++;
                 await this.backOff(attempt, 'Reconnect attempt failed, retrying', reconnectError);
+                if (this._connectionFailure) throw this._connectionFailure;
             }
         }
     }
