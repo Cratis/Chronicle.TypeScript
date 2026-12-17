@@ -53,6 +53,22 @@ const unlimitedEventCount = BigInt('18446744073709551615');
  */
 export type ProjectionEventSequenceResolver = (projectionId: string, type: Constructor, modelBound: boolean) => string;
 
+/** The accepted projection maintaining a read model that artifact metadata does not name. */
+export type ProjectionReadModelBinding = {
+    readonly projectionId: string;
+    readonly readModelIdentifier: string;
+    readonly eventSequenceId: string;
+    readonly isActive: boolean;
+    /** Whether the projection was registered at runtime, which takes precedence over artifact metadata. */
+    readonly isRuntime: boolean;
+};
+
+/**
+ * Finds the accepted projection of a read model registered at runtime or inferred by a discovered projection.
+ * @param readModelType - The read model type.
+ */
+export type ProjectionReadModelBindingResolver = (readModelType: Constructor) => ProjectionReadModelBinding | undefined;
+
 interface ResolvedReadModel {
     readonly type: Constructor;
     readonly identifier: string;
@@ -81,7 +97,8 @@ export class ReadModels implements IReadModels {
         private readonly _isModelBoundProjectionRegistered?: (readModelType: Constructor) => boolean,
         private readonly _readModelNamingPolicy?: ReadModelNamingPolicy,
         private readonly _lifecycle?: ConnectionLifecycle,
-        private readonly _projectionEventSequenceFor?: ProjectionEventSequenceResolver
+        private readonly _projectionEventSequenceFor?: ProjectionEventSequenceResolver,
+        private readonly _projectionBindingFor?: ProjectionReadModelBindingResolver
     ) {
         this.materialized = new MaterializedReadModels(_eventStore, _namespace, _connection);
     }
@@ -510,7 +527,11 @@ export class ReadModels implements IReadModels {
     }
 
     private resolveReadModel<TReadModel>(readModelType: Constructor<TReadModel>): ResolvedReadModel {
-        const [resolved] = this.resolveReadModels(readModelType);
+        const binding = this._projectionBindingFor?.(readModelType);
+        // The kernel observes what a runtime registration sent, so it wins over what artifact metadata would compile.
+        const resolved = binding?.isRuntime
+            ? this.fromProjectionBinding(readModelType, binding)
+            : this.resolveReadModels(readModelType)[0] ?? this.fromProjectionBinding(readModelType, binding);
         const neverRegistered = resolved?.isModelBound && this._isModelBoundProjectionRegistered && !this._isModelBoundProjectionRegistered(readModelType);
         if (!resolved || neverRegistered) {
             throw new Error(hasModelBoundProperties(readModelType)
@@ -520,6 +541,25 @@ export class ReadModels implements IReadModels {
         return resolved;
     }
 
+
+    private fromProjectionBinding(readModelType: Constructor, binding: ProjectionReadModelBinding | undefined): ResolvedReadModel | undefined {
+        if (!binding) return undefined;
+        return {
+            type: readModelType,
+            identifier: binding.readModelIdentifier,
+            // Resolved again on each request, so a watcher reopening its stream follows a newly accepted registration
+            // of the same projection; a different projection taking over never pairs its sequence with this identity.
+            resolveEventSequenceId: () => {
+                const current = this._projectionBindingFor?.(readModelType);
+                const sameProjection = current?.projectionId === binding.projectionId && current.readModelIdentifier === binding.readModelIdentifier;
+                return sameProjection ? current.eventSequenceId : binding.eventSequenceId;
+            },
+            observerType: ContractReadModelObserverType.Projection,
+            observerIdentifier: binding.projectionId,
+            schema: this.getReadModelSchema(readModelType, binding.readModelIdentifier),
+            isActive: binding.isActive
+        };
+    }
 
     private toDefinition(readModel: ResolvedReadModel) {
         return buildReadModelDefinition({

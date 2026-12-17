@@ -10,7 +10,8 @@ export interface ILoadBalancerStrategy {
     /**
      * Selects one address from the given candidates.
      * @param candidates - The addresses to select from. Never empty.
+     * @param signal - Aborted when the connection is disconnected or disposed; a strategy that does I/O stops when it is.
      * @returns A promise resolving to the selected address.
      */
-    select(candidates: ChronicleServerAddress[]): Promise<ChronicleServerAddress>;
+    select(candidates: ChronicleServerAddress[], signal?: AbortSignal): Promise<ChronicleServerAddress>;
 }
