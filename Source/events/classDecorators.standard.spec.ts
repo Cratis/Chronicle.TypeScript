@@ -9,6 +9,7 @@ import { Constraints } from './constraints/Constraints.js';
 import { constraint, getConstraintMetadata } from './constraints/constraint.js';
 import { unique, getUniqueEventMetadata, getUniquePropertyMetadata } from './constraints/unique.js';
 import { removeConstraint, getRemovedConstraintNames } from './constraints/removeConstraint.js';
+import { eventStore, getEventStoreFor } from './index.js';
 import { eventType, getEventTypeMetadata } from './eventTypeDecorator.js';
 import { filterEventsByTag, getFilterTagsFor } from './filterEventsByTagDecorator.js';
 import { eventTypeMigration, getEventTypeMigrationMetadata } from './migrations/eventTypeMigration.js';
@@ -76,7 +77,14 @@ class Seeder {}
 @webhook('standard-webhook', 'https://example.com/hooks')
 class Webhook {}
 
+@eventStore('other')
+class ExternalEvent {}
+
 describe('standard class decorators', () => {
+    it('retains the event store without legacy decorator syntax', () => {
+        expect(getEventStoreFor(ExternalEvent)).toBe('other');
+    });
+
     it('retains class registrations and metadata without legacy decorator syntax', () => {
         expect(getEventTypeMetadata(Previous)?.schema.properties).toEqual({});
         expect(getEventTypeMigrationMetadata(Migration)?.eventType.generation.value).toBe(2);

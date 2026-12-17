@@ -65,6 +65,7 @@ import { IWebhooks } from './webhooks/IWebhooks.js';
 import { Webhooks } from './webhooks/Webhooks.js';
 import { EventStoreSubscriptions } from './eventStoreSubscriptions/EventStoreSubscriptions.js';
 import { IEventStoreSubscriptions } from './eventStoreSubscriptions/IEventStoreSubscriptions.js';
+import { resolveImplicitSubscriptions } from './eventStoreSubscriptions/resolveImplicitSubscriptions.js';
 import { ExternalServices } from './externalServices/ExternalServices.js';
 import { IExternalServices } from './externalServices/IExternalServices.js';
 import { IdentityManager } from './identities/IdentityManager.js';
@@ -257,6 +258,7 @@ export class EventStore implements IEventStore {
         for (const type of this._artifacts.reducers) {
             new ReducerEventDispatcher(type, this._artifacts.eventTypes);
         }
+        const implicitSubscriptions = resolveImplicitSubscriptions(this._artifacts, this.name.value);
 
         this._logger.debug('Registering discovered artifacts', {
             eventStore: this.name.value,
@@ -265,6 +267,14 @@ export class EventStore implements IEventStore {
 
         await this.eventTypes.register();
         await this.eventSources.register();
+        for (const subscription of implicitSubscriptions) {
+            this._logger.debug('Registering implicit event store subscription', {
+                eventStore: this.name.value,
+                sourceEventStore: subscription.sourceEventStore
+            });
+            await this.subscriptions.subscribe(subscription.sourceEventStore, subscription.sourceEventStore,
+                builder => subscription.eventTypes.forEach(type => builder.withEventType(type)));
+        }
         await Promise.all([
             this.constraints.register(),
             this._projections.register(outcome => attempt.record(outcome)),
