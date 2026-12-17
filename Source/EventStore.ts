@@ -2,7 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { createLogger } from './logging/createLogger.js';
-import type { ArtifactRegistrationResult } from './ArtifactRegistrationResult.js';
+import type { ArtifactRegistrationResult, ProjectionRegistrationOutcome } from './ArtifactRegistrationResult.js';
 import { ArtifactRegistrationAttempt } from './artifacts/ArtifactRegistrationAttempt.js';
 import type { ChronicleTelemetryOptions } from './telemetry/ChronicleTelemetryOptions.js';
 import { setTelemetryAttribute, recordSafeException } from './telemetry/spanAttributes.js';
@@ -27,7 +27,7 @@ import { EventTypes } from './events/EventTypes.js';
 import { IEventTypes } from './events/IEventTypes.js';
 import { Constraints } from './events/constraints/Constraints.js';
 import { IConstraints } from './events/constraints/IConstraints.js';
-import { Projections } from './projections/Projections.js';
+import { prepareProjectionRegistration, Projections } from './projections/Projections.js';
 import { IProjections } from './projections/IProjections.js';
 import { Graphs } from './projections/graphs/Graphs.js';
 import type { IGraphs } from './projections/graphs/IGraphs.js';
@@ -254,7 +254,9 @@ export class EventStore implements IEventStore {
         for (const type of this._artifacts.reducers) {
             new ReducerEventDispatcher(type, this._artifacts.eventTypes);
         }
-        const implicitSubscriptions = resolveImplicitSubscriptions(this._artifacts, this.name.value);
+        const recordProjection = (outcome: ProjectionRegistrationOutcome) => attempt.record(outcome);
+        const projectionDefinitions = await this._projections[prepareProjectionRegistration](recordProjection);
+        const implicitSubscriptions = resolveImplicitSubscriptions(this._artifacts, this.name.value, projectionDefinitions);
 
         this._logger.debug('Registering discovered artifacts', {
             eventStore: this.name.value,
@@ -273,7 +275,7 @@ export class EventStore implements IEventStore {
         }
         await Promise.all([
             this.constraints.register(),
-            this._projections.register(outcome => attempt.record(outcome)),
+            this._projections.register(recordProjection),
             this.graphs.register(),
             this.reactors.register(),
             this.reducers.register(),

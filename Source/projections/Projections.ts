@@ -33,6 +33,11 @@ import type { IProjectionBuilderFor } from './declarative/IProjectionBuilderFor.
 import type { CompiledProjectionDefinitions } from './CompiledProjectionDefinitions.js';
 import { RuntimeProjectionDefinitions } from './RuntimeProjectionDefinitions.js';
 
+type RecordProjectionOutcome = (outcome: ProjectionRegistrationOutcome) => void;
+
+/** Internal registration step shared with the event store's subscription pass. */
+export const prepareProjectionRegistration = Symbol('prepareProjectionRegistration');
+
 /**
  * Implements {@link IProjections}, managing discovery and registration of projections
  * with the Chronicle Kernel.
@@ -42,6 +47,8 @@ export class Projections implements IProjections {
     private readonly _modelBound = new Map<string, Constructor>();
     private readonly _failedPartitions: FailedPartitions;
     private readonly _runtime = new RuntimeProjectionDefinitions();
+    private readonly _prepared = new WeakMap<RecordProjectionOutcome, CompiledProjectionDefinitions>();
+    private readonly _eventSequenceIds = new Map<string, string>();
 
     private readonly _logger: ReturnType<typeof createLogger>;
 
@@ -70,6 +77,7 @@ export class Projections implements IProjections {
     async discover(): Promise<void> {
         this._declarative.clear();
         this._modelBound.clear();
+        this._eventSequenceIds.clear();
 
         const declarativeTypes = this._clientArtifacts.projections;
         const readModelTypes = rootReadModelTypes(this._clientArtifacts);
@@ -109,7 +117,21 @@ export class Projections implements IProjections {
     }
 
     /** @inheritdoc */
-    async register(record: (outcome: ProjectionRegistrationOutcome) => void = () => {}): Promise<void> {
+    async register(record: RecordProjectionOutcome = () => {}): Promise<void> {
+        const compiled = this._prepared.get(record) ?? await this.compileRegistration();
+        this._prepared.delete(record);
+        await this.registerDefinitions(compiled, record);
+    }
+
+    /** Gives the subscription pass the same definitions that the registration attempt will send. */
+    async [prepareProjectionRegistration](record: RecordProjectionOutcome): Promise<readonly ProjectionDefinition[]> {
+        const compiled = await this.compileRegistration();
+        // Concurrent attempts have their own outcome recorders and must not consume one another's definitions.
+        this._prepared.set(record, compiled);
+        return compiled.definitions;
+    }
+
+    private async compileRegistration(): Promise<CompiledProjectionDefinitions> {
         if (this._declarative.size === 0 && this._modelBound.size === 0) {
             await this.discover();
         }
@@ -120,14 +142,16 @@ export class Projections implements IProjections {
             .map(type => getProjectionMetadata(type)?.readModelType)
             .filter((type): type is Constructor => type !== undefined);
         assertUniqueReadModelIds([...rootReadModelTypes(this._clientArtifacts), ...inferred]);
-        const compiled = new ProjectionDefinitionCompiler(this._clientArtifacts, this._defaultSinkTypeId, this._readModelNamingPolicy)
-            .compile(this._declarative.values(), this._modelBound.values());
+        const compiled = this.compiler().compile(this._declarative.values(), this._modelBound.values());
+        for (const definition of compiled.definitions) {
+            this._eventSequenceIds.set(definition.Identifier, definition.EventSequenceId);
+        }
         const retained = this._runtime.registrations;
-        await this.registerDefinitions({
+        return {
             ...compiled,
             definitions: [...compiled.definitions, ...retained.flatMap(entry => entry.definitions)],
             readModels: [...compiled.readModels, ...retained.flatMap(entry => entry.readModels)]
-        }, record);
+        };
     }
 
     /** @inheritdoc */
@@ -154,8 +178,7 @@ export class Projections implements IProjections {
             .map(type => getProjectionMetadata(type)?.readModelType)
             .filter((type): type is Constructor => type !== undefined);
         assertUniqueReadModelIds([...rootReadModelTypes(this._clientArtifacts), ...inferred, ...this._runtime.readModelTypes, readModelType]);
-        const compiled = new ProjectionDefinitionCompiler(this._clientArtifacts, this._defaultSinkTypeId, this._readModelNamingPolicy)
-            .compileFor(readModelType, define, identifier);
+        const compiled = this.compiler().compileFor(readModelType, define, identifier);
         await this._runtime.register(readModelType, compiled, define ? 'fluent' : 'modelBound', definition => this.registerDefinitions(definition));
         if (discoveredModelBound) {
             this._modelBound.delete(identifier);
@@ -338,21 +361,19 @@ export class Projections implements IProjections {
      * @returns The resolved event sequence identifier.
      */
     private resolveEventSequenceIdFor(projectionId: string): string {
-        const runtimeEventSequenceId = this._runtime.eventSequenceIdFor(projectionId);
-        if (runtimeEventSequenceId !== undefined) {
-            return runtimeEventSequenceId;
-        }
+        const known = this._runtime.eventSequenceIdFor(projectionId) ?? this._eventSequenceIds.get(projectionId);
+        if (known !== undefined) return known;
+
         const modelBoundType = this._modelBound.get(projectionId);
-        if (modelBoundType) {
-            return getEventSequenceMetadata(modelBoundType) ?? EventSequenceId.eventLog.value;
-        }
-
         const declarativeType = this._declarative.get(projectionId);
-        if (declarativeType) {
-            return getProjectionMetadata(declarativeType)?.eventSequenceId ?? EventSequenceId.eventLog.value;
-        }
+        if (!modelBoundType && !declarativeType) return EventSequenceId.eventLog.value;
+        const compiled = this.compiler().compile(declarativeType ? [declarativeType] : [], modelBoundType ? [modelBoundType] : []);
+        const sequence = compiled.definitions.find(definition => definition.Identifier === projectionId)?.EventSequenceId;
+        return sequence ?? EventSequenceId.eventLog.value;
+    }
 
-        return EventSequenceId.eventLog.value;
+    private compiler(): ProjectionDefinitionCompiler {
+        return new ProjectionDefinitionCompiler(this._clientArtifacts, this._defaultSinkTypeId, this._readModelNamingPolicy, this._eventStore);
     }
 
     private async registerWithRetry(projection: ProjectionDefinition, identifier: string,

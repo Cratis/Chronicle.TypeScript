@@ -22,12 +22,17 @@ export function sourceStoreOf(observer: Function, handled: readonly string[], ev
     const declaredStore = getEventStoreFor(observer);
     if (declaredStore !== undefined) return declaredStore;
 
+    return inferSourceStore(observer.name, handledEventTypes(handled, eventTypes));
+}
+
+/** Infers the single declared store from event types, disregarding types without a store. */
+export function inferSourceStore(observerName: string, eventTypes: readonly Function[]): string | undefined {
     const stores = new Set<string>();
-    for (const type of handledEventTypes(handled, eventTypes)) {
+    for (const type of eventTypes) {
         const store = getEventStoreFor(type);
         if (store !== undefined) stores.add(store);
     }
-    if (stores.size > 1) throw new MultipleEventStoresDefined(observer.name, [...stores].sort());
+    if (stores.size > 1) throw new MultipleEventStoresDefined(observerName, [...stores].sort());
     return stores.values().next().value;
 }
 
@@ -42,7 +47,11 @@ export function resolveObserverEventSequence(observer: Function, explicitSequenc
         return explicitSequence;
     }
 
-    const sourceStore = sourceStoreOf(observer, handled, eventTypes);
+    return eventSequenceForStore(sourceStoreOf(observer, handled, eventTypes), currentStore);
+}
+
+/** Gets the event log or the inbox for a resolved source store. */
+export function eventSequenceForStore(sourceStore: string | undefined, currentStore: string | undefined): string {
     return sourceStore === undefined || sourceStore === currentStore
         ? EventSequenceId.eventLog.value
         : EventSequenceId.inboxPrefix + sourceStore;
