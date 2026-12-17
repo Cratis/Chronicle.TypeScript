@@ -6,6 +6,7 @@ import type { AppendManyResponse, ProjectionDefinition, ReadModelDefinition } fr
 import { vi } from 'vitest';
 import type { IClientArtifactsProvider } from '../../../../artifacts/IClientArtifactsProvider.js';
 import type { ChronicleConnection } from '../../../../connection/ChronicleConnection.js';
+import type { EventEnrichmentProvider } from '../../../../eventSequences/EventEnrichmentProvider.js';
 import { EventSequence } from '../../../../eventSequences/EventSequence.js';
 import { EventSequenceId } from '../../../../eventSequences/EventSequenceId.js';
 import { EventSequenceNumber } from '../../../../eventSequences/EventSequenceNumber.js';
@@ -57,6 +58,7 @@ export function decisionReadsContext() {
     const append = vi.fn(async (_request: { Events: object[]; ConcurrencyScopes: object[]; Schedules?: object[] }): Promise<{
         Response: Pick<AppendManyResponse, 'SequenceNumbers' | 'IsSuccess'> & { ConcurrencyViolations?: Partial<AppendManyResponse['ConcurrencyViolations'][number]>[] };
     }> => ({ Response: { SequenceNumbers: [], IsSuccess: true } }));
+    const appendAfterReconnect = vi.fn(async (_request: object) => ({ Response: { SequenceNumbers: [], IsSuccess: true } }));
     const connection = {
         transportGeneration: 1,
         hasKernelCapability: vi.fn(async () => true),
@@ -79,13 +81,17 @@ export function decisionReadsContext() {
     const projections = new Projections('store', 'ns', connection, artifacts, 'sink');
     const reader = (store = 'store', namespace = 'ns', manager?: IUnitOfWorkManager) =>
         new DecisionReads(store, namespace, connection, artifacts, projections, manager);
-    const sequence = (id = EventSequenceId.eventLog, store = 'store', namespace = 'ns') =>
-        new EventSequence(id, store, namespace, connection, {} as IUnitOfWorkManager);
+    const sequence = (id = EventSequenceId.eventLog, store = 'store', namespace = 'ns', enrichment: EventEnrichmentProvider[] = []) =>
+        new EventSequence(id, store, namespace, connection, {} as IUnitOfWorkManager, undefined, undefined, undefined, enrichment);
     const registerFor = <T extends { balance: number }>(type: Constructor<T>) => projections.registerFor(type, builder =>
         builder.from(AccountClosed, from => from.set(model => model.balance).to(event => event.balance)));
     return {
-        artifacts, projections, models, definitions, reader, sequence, registerFor, readModelDefinitions, projectionDefinitions, tail, fold, dehydrate, append,
+        artifacts, projections, models, definitions, reader, sequence, registerFor, readModelDefinitions, projectionDefinitions, tail, fold, dehydrate, append, appendAfterReconnect,
         setFoldPosition(log: bigint, matching: bigint) { boundary = log; last = matching; },
-        reconnect() { (connection as unknown as { transportGeneration: number }).transportGeneration++; }
+        reconnect() {
+            const reconnected = connection as unknown as { transportGeneration: number; eventSequences: object };
+            reconnected.transportGeneration++;
+            reconnected.eventSequences = { tailSequenceNumber: tail, appendManyForEventSources: appendAfterReconnect };
+        }
     };
 }

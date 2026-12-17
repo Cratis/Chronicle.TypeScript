@@ -38,6 +38,7 @@ import type { AppendMetricsContext } from './AppendMetricsContext.js';
 import { createAppendResult } from './createAppendResult.js';
 import type { ConcurrencyViolation } from './ConcurrencyViolation.js';
 import { mapConcurrencyViolation } from './mapConcurrencyViolation.js';
+import { DecisionReadTargetMismatch } from '../readModels/decisionReads/DecisionReadTargetMismatch.js';
 import { DecisionReadValidateOnlyNotSupported } from '../readModels/decisionReads/DecisionReadValidateOnlyNotSupported.js';
 import { CompensateOptions } from './CompensateOptions.js';
 import { CompleteStreamError } from './CompleteStreamError.js';
@@ -276,8 +277,12 @@ export class EventSequence implements IEventSequence {
         return this._connection === connection;
     }
 
-    /** @internal Appends a batch or validates guards alone, preserving all concurrency violations. */
-    async appendManyGuarded(events: EventForEventSourceId[], scopes: Map<string, ConcurrencyScope>, options?: AppendOptions, schedules: ScheduledEvent[] = []): Promise<{
+    /**
+     * @internal Appends a batch or validates guards alone, preserving all concurrency violations.
+     * A transport generation refuses the append unless the client it is sent through still belongs to that generation.
+     */
+    async appendManyGuarded(events: EventForEventSourceId[], scopes: Map<string, ConcurrencyScope>, options?: AppendOptions, schedules: ScheduledEvent[] = [],
+        transportGeneration?: number): Promise<{
         results: AppendResult[];
         concurrencyViolations: ConcurrencyViolation[];
         isSuccess: boolean;
@@ -286,12 +291,13 @@ export class EventSequence implements IEventSequence {
         const prepared = prepareBatchAppend(events, options, undefined, scopes.size > 0);
         for (const [key, scope] of scopes) prepared.concurrencyScopes.set(key, scope);
         const scheduledEvents = schedules.length > 0 ? schedules.map(schedule => this.toScheduledEventContract(schedule, prepared.appendOptions)) : undefined;
-        const { results, response } = await this.appendPreparedBatch(prepared, events.length === 0 && scopes.size > 0, scheduledEvents);
+        const { results, response } = await this.appendPreparedBatch(prepared, events.length === 0 && scopes.size > 0, scheduledEvents, transportGeneration);
         const concurrencyViolations = (response.ConcurrencyViolations ?? []).map(mapConcurrencyViolation);
         return { results, concurrencyViolations, isSuccess: response.IsSuccess && concurrencyViolations.length === 0 };
     }
 
-    private async appendPreparedBatch(prepared: PreparedBatchAppend, validateOnly = false, schedules?: ReturnType<EventSequence['toScheduledEventContract']>[]) {
+    private async appendPreparedBatch(prepared: PreparedBatchAppend, validateOnly = false, schedules?: ReturnType<EventSequence['toScheduledEventContract']>[],
+        transportGeneration?: number) {
         const { eventsForEventSourceIds, appendOptions, correlationId, concurrencyScopes, eventsToAppend } = prepared;
 
         const wireEvents: WireBatchEvent[] = eventsToAppend;
@@ -320,7 +326,7 @@ export class EventSequence implements IEventSequence {
                     concurrencyScopes.set(eventSourceId, await resolveConcurrencyScope(this._concurrencyScopeStrategy,
                         concurrencyScopes.get(eventSourceId), { eventSourceId, events, options: appendOptions, readTail: this.tailReader }, guard));
                 }
-                const response = await this.sendAppendMany(prepared, wireEvents, schedules);
+                const response = await this.sendAppendMany(prepared, wireEvents, schedules, transportGeneration);
                 const appendManyResponse = this.resolveAppendManyResponse(response, validateOnly);
                 const durationInSeconds = (performance.now() - startTime) / 1000;
                 const result = this.toAppendManyResults(appendManyResponse, prepared);
@@ -378,7 +384,8 @@ export class EventSequence implements IEventSequence {
     private async sendAppendMany(
         { correlationId, batchCausationChain, identity, concurrencyScopes, namedTags }: PreparedBatchAppend,
         wireEvents: WireBatchEvent[],
-        schedules?: ReturnType<EventSequence['toScheduledEventContract']>[]
+        schedules?: ReturnType<EventSequence['toScheduledEventContract']>[],
+        transportGeneration?: number
     ) {
         const request = {
             EventStore: this._eventStoreName,
@@ -394,9 +401,12 @@ export class EventSequence implements IEventSequence {
             })),
             ...(schedules ? { Schedules: schedules } : {})
         };
+        // Checked in the same tick as the client is selected: a reconnect after this point cannot move the call to another channel.
+        if (transportGeneration !== undefined && this._connection.transportGeneration !== transportGeneration) throw new DecisionReadTargetMismatch();
+        const eventSequences = this._connection.eventSequences;
         return namedTags.every(tagsForEvent => tagsForEvent.length === 0)
-            ? await this._connection.eventSequences.appendManyForEventSources(request)
-            : await this._connection.eventSequences.appendManyForEventSourcesWithNamedTags({
+            ? await eventSequences.appendManyForEventSources(request)
+            : await eventSequences.appendManyForEventSourcesWithNamedTags({
                 ...request,
                 Events: wireEvents.map((wireEvent, index) => ({ ...wireEvent, NamedTags: toContractsNamedTags(namedTags[index]) }))
             });

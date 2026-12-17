@@ -131,6 +131,7 @@ export class ChronicleConnection implements ChronicleServices {
     private _warnedAboutSkippedTlsValidation = false;
     private _clientsReady?: Promise<void>;
     private _transportGeneration = 0;
+    private _latestBuild = 0;
 
     constructor(private readonly _options: ChronicleConnectionOptions) {
         if (_options.connectionString) {
@@ -315,6 +316,7 @@ export class ChronicleConnection implements ChronicleServices {
     }
 
     async resetChannel(): Promise<void> {
+        this._transportGeneration++;
         try {
             this._channel?.close();
         } catch {
@@ -349,7 +351,7 @@ export class ChronicleConnection implements ChronicleServices {
     }
 
     private async createClients(): Promise<void> {
-        this._transportGeneration++;
+        const build = ++this._latestBuild;
         const channelOptions: ChannelOptions = {};
 
         if (this._options.maxReceiveMessageSize !== undefined) {
@@ -366,6 +368,8 @@ export class ChronicleConnection implements ChronicleServices {
         const candidates = await this._addressResolver.resolve(this._connectionString);
         this.warnWhenTlsValidationIsSkipped(candidates);
         const selected = await this._loadBalancerStrategy.select(candidates);
+        // A build superseded by a later reset creates no channel and installs nothing; its callers get the newer clients.
+        if (build !== this._latestBuild) return this._clientsReady;
         const serverAddress = formatServerAddress(selected);
         const tokenProvider = this.createTokenProvider(selected);
         const credentials = this._options.credentials ?? this._connectionString.createCredentials(this._tlsMaterial);
@@ -407,6 +411,8 @@ export class ChronicleConnection implements ChronicleServices {
             externalServices: factory.create(ExternalServicesDefinition, this._channel),
             imports: factory.create(ImportsDefinition, this._channel)
         };
+        // Published in the same synchronous step as the channel and clients it identifies.
+        this._transportGeneration++;
     }
 
     /**
