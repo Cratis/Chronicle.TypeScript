@@ -51,6 +51,37 @@ class DeclarativeExternalProjection implements IProjectionFor<DeclarativeExterna
     }
 }
 
+let changingSequence = 'original-sequence';
+
+class ChangingSequenceModel {
+    static readonly readModelId = 'changing-sequence-model';
+    @field(String) id = '';
+}
+
+@projection('changing-sequence', ChangingSequenceModel)
+class ChangingSequenceProjection implements IProjectionFor<ChangingSequenceModel> {
+    define(builder: IProjectionBuilderFor<ChangingSequenceModel>): void {
+        builder.fromEventSequence(changingSequence).from(LocalEvent);
+    }
+}
+
+class RuntimeModel {
+    static readonly readModelId = 'runtime-read-model';
+    @field(String) id = '';
+}
+
+class MisroutedModel {
+    static readonly readModelId = 'misrouted-model';
+    @field(String) id = '';
+}
+
+@eventStore('other')
+@reducer('misrouted-reducer', 'explicit-sequence', MisroutedModel)
+class MisroutedReducer {
+    @handles(ExternalEvent)
+    onExternal(_event: ExternalEvent, current?: MisroutedModel) { return current ?? new MisroutedModel(); }
+}
+
 class ReducedExternalModel {
     static readonly readModelId = 'reduced-external-model';
     @field(String) id = '';
@@ -64,15 +95,16 @@ class ExternalReducer {
 
 describe('when reading a read model whose observer is routed to an inbox by inference', () => {
     let store: EventStore;
+    let getInstanceByKey: ReturnType<typeof vi.fn>;
     afterEach(() => store.disposeObservations());
 
-    async function readSequenceFor(readModelType: new () => unknown): Promise<string> {
+    async function registered(overrides: Partial<IClientArtifactsProvider> = {}, registerArtifacts = true): Promise<void> {
         const observe = vi.fn((_requests: unknown, options: { signal: AbortSignal }) => (async function* () {
             if (!options.signal.aborted) {
                 await new Promise<void>(resolve => options.signal.addEventListener('abort', () => resolve(), { once: true }));
             }
         })());
-        const getInstanceByKey = vi.fn().mockResolvedValue({ ReadModel: '{"id":"key"}' });
+        getInstanceByKey = vi.fn().mockResolvedValue({ ReadModel: '{"id":"key"}' });
         const register = vi.fn().mockResolvedValue({});
         const connection = new Proxy({}, {
             get: (_target, service) => {
@@ -85,13 +117,16 @@ describe('when reading a read model whose observer is routed to an inbox by infe
         const artifacts: IClientArtifactsProvider = {
             eventTypes: [ExternalEvent, LocalEvent], reactors: [], reducers: [ExternalReducer],
             readModels: [PassiveExternalModel, PassiveLocalModel, DeclarativeExternalModel, ReducedExternalModel],
-            projections: [DeclarativeExternalProjection], seeders: [], constraints: [], webhooks: [], eventTypeMigrations: [], globalForHandlers: []
+            projections: [DeclarativeExternalProjection], seeders: [], constraints: [], webhooks: [], eventTypeMigrations: [], globalForHandlers: [],
+            ...overrides
         };
         store = new EventStore(new EventStoreName('store'), EventStoreNamespaceName.default, connection, new ConnectionLifecycle(), 'sink', artifacts);
-        await store.registerArtifacts();
+        if (registerArtifacts) await store.registerArtifacts();
+    }
 
+    async function readSequenceFor(readModelType: new () => unknown): Promise<string> {
         await store.readModels.getInstanceById(readModelType, 'key');
-        return getInstanceByKey.mock.calls[0][0].EventSequenceId;
+        return getInstanceByKey.mock.calls.at(-1)![0].EventSequenceId;
     }
 
     it.each([
@@ -99,10 +134,28 @@ describe('when reading a read model whose observer is routed to an inbox by infe
         ['a passive declarative projection', DeclarativeExternalModel],
         ['a reducer', ReducedExternalModel]
     ])('should read %s from the inbox it observes', async (_name, readModelType) => {
+        await registered();
         expect(await readSequenceFor(readModelType)).toBe('inbox-other');
     });
 
     it('should read a projection of local events from the event log', async () => {
+        await registered();
         expect(await readSequenceFor(PassiveLocalModel)).toBe('event-log');
+    });
+
+    it('should keep reading the sequence a projection was registered with after projections are discovered again', async () => {
+        changingSequence = 'original-sequence';
+        await registered({ projections: [DeclarativeExternalProjection, ChangingSequenceProjection],
+            readModels: [PassiveExternalModel, ChangingSequenceModel] });
+        changingSequence = 'changed-sequence';
+        await store.projections.registerFor(RuntimeModel, builder => builder.from(LocalEvent));
+
+        expect(await readSequenceFor(ChangingSequenceModel)).toBe('original-sequence');
+    });
+
+    it('should register a read model without resolving its observer routing', async () => {
+        await registered({ reducers: [MisroutedReducer], readModels: [MisroutedModel] }, false);
+
+        await expect(store.readModels.register(MisroutedModel)).resolves.toBeUndefined();
     });
 });

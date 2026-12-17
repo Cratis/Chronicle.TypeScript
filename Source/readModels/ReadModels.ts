@@ -56,7 +56,8 @@ export type ProjectionEventSequenceResolver = (projectionId: string, type: Const
 interface ResolvedReadModel {
     readonly type: Constructor;
     readonly identifier: string;
-    readonly eventSequenceId: string;
+    /** Resolved only by reads that send it, so operations without a sequence do not validate observer routing. */
+    readonly resolveEventSequenceId: () => string;
     readonly observerType: ReadModelObserverType;
     readonly observerIdentifier: string;
     readonly schema: string;
@@ -107,7 +108,7 @@ export class ReadModels implements IReadModels {
             EventStore: this._eventStore,
             Namespace: this._namespace,
             ReadModelIdentifier: readModel.identifier,
-            EventSequenceId: readModel.eventSequenceId,
+            EventSequenceId: readModel.resolveEventSequenceId(),
             ReadModelKey: key,
             SessionId: sessionId ?? ''
         });
@@ -128,7 +129,7 @@ export class ReadModels implements IReadModels {
             EventStore: this._eventStore,
             Namespace: this._namespace,
             ReadModelIdentifier: readModel.identifier,
-            EventSequenceId: readModel.eventSequenceId,
+            EventSequenceId: readModel.resolveEventSequenceId(),
             ReadModelKey: key,
             SessionId: sessionId ?? ''
         });
@@ -152,7 +153,7 @@ export class ReadModels implements IReadModels {
             EventStore: this._eventStore,
             Namespace: this._namespace,
             ReadModelIdentifier: readModel.identifier,
-            EventSequenceId: readModel.eventSequenceId,
+            EventSequenceId: readModel.resolveEventSequenceId(),
             EventCount: eventCount
         });
 
@@ -172,7 +173,7 @@ export class ReadModels implements IReadModels {
             EventStore: this._eventStore,
             Namespace: this._namespace,
             ReadModel: readModel.identifier,
-            EventSequenceId: readModel.eventSequenceId,
+            EventSequenceId: readModel.resolveEventSequenceId(),
             ReadModelKey: key,
             Grouping: ''
         }));
@@ -199,7 +200,7 @@ export class ReadModels implements IReadModels {
             EventStore: this._eventStore,
             Namespace: this._namespace,
             ReadModelIdentifier: readModel.identifier,
-            EventSequenceId: readModel.eventSequenceId
+            EventSequenceId: readModel.resolveEventSequenceId()
         })) {
             if (changeset.Subscribed) {
                 continue;
@@ -220,7 +221,7 @@ export class ReadModels implements IReadModels {
                 EventStore: this._eventStore,
                 Namespace: this._namespace,
                 ReadModelIdentifier: readModel.identifier,
-                EventSequenceId: readModel.eventSequenceId
+                EventSequenceId: readModel.resolveEventSequenceId()
             }, { signal: streamSignal }),
             changeset => this.toChangeset(readModelType, readModel, changeset),
             signal,
@@ -241,7 +242,7 @@ export class ReadModels implements IReadModels {
             EventStore: this._eventStore,
             Namespace: this._namespace,
             ReadModelIdentifier: readModel.identifier,
-            EventSequenceId: readModel.eventSequenceId,
+            EventSequenceId: readModel.resolveEventSequenceId(),
             ReadModelKey: key,
             SessionId: sessionId
         });
@@ -442,7 +443,7 @@ export class ReadModels implements IReadModels {
             this.addResolved(resolved, {
                 type: metadata.readModelType,
                 identifier,
-                eventSequenceId: this._projectionEventSequenceFor?.(metadata.id.value, projectionType, false)
+                resolveEventSequenceId: () => this._projectionEventSequenceFor?.(metadata.id.value, projectionType, false)
                     ?? metadata.eventSequenceId ?? EventSequenceId.eventLog.value,
                 observerType: ContractReadModelObserverType.Projection,
                 observerIdentifier: metadata.id.value,
@@ -464,7 +465,7 @@ export class ReadModels implements IReadModels {
             this.addResolved(resolved, {
                 type: modelBoundType,
                 identifier,
-                eventSequenceId: this._projectionEventSequenceFor?.(identifier, modelBoundType, true) ?? EventSequenceId.eventLog.value,
+                resolveEventSequenceId: () => this._projectionEventSequenceFor?.(identifier, modelBoundType, true) ?? EventSequenceId.eventLog.value,
                 observerType: ContractReadModelObserverType.Projection,
                 observerIdentifier: identifier,
                 schema: this.getReadModelSchema(modelBoundType, identifier),
@@ -488,7 +489,7 @@ export class ReadModels implements IReadModels {
                 type: metadata.readModel,
                 identifier,
                 // The same resolution the reducer registers with, so an inferred inbox is read here too.
-                eventSequenceId: reducerTargetEventSequenceFor(reducerType, this._clientArtifacts.eventTypes, this._eventStore),
+                resolveEventSequenceId: () => reducerTargetEventSequenceFor(reducerType, this._clientArtifacts.eventTypes, this._eventStore),
                 observerType: ContractReadModelObserverType.Reducer,
                 observerIdentifier: metadata.id.value,
                 schema: this.getReadModelSchema(metadata.readModel, identifier),

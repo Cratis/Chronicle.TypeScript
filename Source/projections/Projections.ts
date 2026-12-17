@@ -99,7 +99,7 @@ export class Projections implements IProjections {
     async discover(): Promise<void> {
         this._declarative.clear();
         this._modelBound.clear();
-        this._eventSequenceIds.clear();
+        // Sequences stay as last registered, so reads keep agreeing with the kernel when discovery runs again.
 
         const declarativeTypes = this._clientArtifacts.projections;
         const readModelTypes = rootReadModelTypes(this._clientArtifacts);
