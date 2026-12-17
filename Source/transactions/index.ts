@@ -6,6 +6,7 @@ export type { IUnitOfWorkManager } from './IUnitOfWorkManager.js';
 export { NoUnitOfWorkHasBeenStarted } from './NoUnitOfWorkHasBeenStarted.js';
 export { UnitOfWork } from './UnitOfWork.js';
 export { UnitOfWorkManager } from './UnitOfWorkManager.js';
+export type { UnitOfWorkSettings } from './UnitOfWorkSettings.js';
 export type { TransactionalEventRouting } from './TransactionalEventRouting.js';
 export type { TransactionalAppendOptions } from './TransactionalAppendOptions.js';
 export { ConflictingConcurrencyScopesInUnitOfWork } from './ConflictingConcurrencyScopesInUnitOfWork.js';

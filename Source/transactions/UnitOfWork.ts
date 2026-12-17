@@ -18,7 +18,10 @@ import { concurrencyScopesAreEqual } from './concurrencyScopesAreEqual.js';
 import { toEventForEventSourceId } from './toEventForEventSourceId.js';
 import { resolveTransactionalAppendOptions } from './resolveTransactionalAppendOptions.js';
 import { IUnitOfWork } from './IUnitOfWork.js';
-import type { ScheduledEvent } from '../eventSequences/ScheduledAppends.js';
+import { appendWithSchedulesCapability, type ScheduledEvent } from '../eventSequences/ScheduledAppends.js';
+import { ScheduledAppendsNotSupported } from '../eventSequences/ScheduledAppendsNotSupported.js';
+import { ConcurrencyScopeStrategies } from '../eventSequences/ConcurrencyScopeStrategies.js';
+import type { UnitOfWorkSettings } from './UnitOfWorkSettings.js';
 
 interface EventForEventSourceIdWithSequenceNumber {
     readonly sequenceNumber: number;
@@ -41,7 +44,8 @@ export class UnitOfWork implements IUnitOfWork {
     constructor(
         readonly correlationId: Guid,
         onCompleted: (unitOfWork: IUnitOfWork) => void,
-        private readonly _eventStore: IEventStore
+        private readonly _eventStore: IEventStore,
+        private readonly _settings: UnitOfWorkSettings = {}
     ) {
         this._onCompleted = onCompleted;
     }
@@ -188,9 +192,23 @@ export class UnitOfWork implements IUnitOfWork {
             ensureNamedTagBatchIsSupported(true, true, await this._eventStore.eventLog.getKernelVersion?.());
         }
 
-        // Resolve routing and required guards for every group first: a rejection must not follow a written group.
+        // Check every group first: a rejection must not follow a written group.
+        await this.throwIfKernelCannotCommitSchedules();
+        this.planDerivedGuardsForEachSequence(eventsByEventSequence);
+    }
+
+    private async throwIfKernelCannotCommitSchedules(): Promise<void> {
+        const hasKernelCapability = this._settings.hasKernelCapability;
+        const hasSchedules = [...this._schedules.values()].some(schedules => schedules.size > 0);
+        if (!hasSchedules || !hasKernelCapability) return;
+        if (!await hasKernelCapability(appendWithSchedulesCapability)) throw new ScheduledAppendsNotSupported();
+    }
+
+    private planDerivedGuardsForEachSequence(eventsByEventSequence: Map<string, EventForEventSourceIdWithSequenceNumber[]>): void {
+        // Only the optimistic strategy derives guards; the others leave a batch's scopes to the strategy or the caller.
+        const strategy = this._settings.concurrencyScopeStrategy ?? ConcurrencyScopeStrategies.optimistic;
         const eventSources = this._eventStore.eventSources;
-        if (!eventSources) return;
+        if (!eventSources || strategy !== ConcurrencyScopeStrategies.optimistic) return;
         for (const [eventSequenceId, eventsForSequence] of eventsByEventSequence) {
             const events = eventsForSequence.map(_ => _.eventForEventSourceId);
             const explicitIds = new Set(this._concurrencyScopes.get(eventSequenceId)?.keys() ?? []);

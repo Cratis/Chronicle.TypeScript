@@ -8,16 +8,20 @@ import { EventSequenceId } from '../eventSequences/EventSequenceId.js';
 import { EventSequenceNumber } from '../eventSequences/EventSequenceNumber.js';
 import type { IEventSequence } from '../eventSequences/IEventSequence.js';
 import type { IEventStore } from '../IEventStore.js';
+import { appendWithSchedulesCapability } from '../eventSequences/ScheduledAppends.js';
+import { ScheduledAppendsNotSupported } from '../eventSequences/ScheduledAppendsNotSupported.js';
+import { NamedTag } from '../events/index.js';
 import { UnitOfWork } from './UnitOfWork.js';
 
 const result = (): AppendResult => ({ sequenceNumber: EventSequenceNumber.first, constraintViolations: [], errors: [], isSuccess: true, waitForCompletion: vi.fn() });
 
-function createUnitOfWork() {
+function createUnitOfWork(capabilities: string[] = [appendWithSchedulesCapability]) {
     const appendMany = vi.fn().mockResolvedValue([result()]);
     const appendManyWithSchedules = vi.fn().mockResolvedValue({ events: [result()], schedules: [], errors: [], isSuccess: true });
     const eventSequence = { appendMany, appendManyWithSchedules } as unknown as IEventSequence;
     const eventStore = { getEventSequence: vi.fn().mockReturnValue(eventSequence) } as unknown as IEventStore;
-    return { unitOfWork: new UnitOfWork(Guid.create(), vi.fn(), eventStore), appendMany, appendManyWithSchedules };
+    const hasKernelCapability = async (capability: string) => capabilities.includes(capability);
+    return { unitOfWork: new UnitOfWork(Guid.create(), vi.fn(), eventStore, { hasKernelCapability }), appendMany, appendManyWithSchedules };
 }
 
 class TrialGranted {
@@ -53,6 +57,20 @@ describe('UnitOfWork scheduled events', () => {
         });
     });
 
+    describe('when committed with events that carry named tags', () => {
+        const { unitOfWork, appendManyWithSchedules } = createUnitOfWork();
+
+        it('should pass the named tags with the events', async () => {
+            unitOfWork.addEvent(EventSequenceId.eventLog, 'vessel-1', new TrialGranted(14), { namedTags: [new NamedTag('trial', 't-1')] });
+            unitOfWork.addScheduledEvent(EventSequenceId.eventLog, expiry('first'));
+
+            await unitOfWork.commit();
+
+            const [events] = appendManyWithSchedules.mock.calls[0];
+            expect(events[0].namedTags).toEqual([new NamedTag('trial', 't-1')]);
+        });
+    });
+
     describe('when committed without schedules', () => {
         const { unitOfWork, appendMany, appendManyWithSchedules } = createUnitOfWork();
 
@@ -62,6 +80,20 @@ describe('UnitOfWork scheduled events', () => {
             await unitOfWork.commit();
 
             expect(appendMany).toHaveBeenCalledTimes(1);
+            expect(appendManyWithSchedules).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('when a later sequence has schedules the kernel cannot commit with its events', () => {
+        const { unitOfWork, appendMany, appendManyWithSchedules } = createUnitOfWork([]);
+
+        it('should refuse before sending any sequence', async () => {
+            unitOfWork.addEvent(EventSequenceId.eventLog, 'vessel-1', new TrialGranted(14));
+            unitOfWork.addEvent(new EventSequenceId('trials'), 'vessel-1', new TrialGranted(14));
+            unitOfWork.addScheduledEvent(new EventSequenceId('trials'), expiry('later'));
+
+            await expect(unitOfWork.commit()).rejects.toBeInstanceOf(ScheduledAppendsNotSupported);
+            expect(appendMany).not.toHaveBeenCalled();
             expect(appendManyWithSchedules).not.toHaveBeenCalled();
         });
     });
