@@ -108,13 +108,25 @@ describe('when registering a projection at runtime', () => {
             expect(context.add.mock.calls).toEqual([subscriptionTo('other', 'external-event')]);
         });
 
-        it('should remove a subscription nothing else needs', async () => {
+        it('should leave a subscription nothing else needs in place instead of removing it', async () => {
             await registered();
             context.registerProjection.mockRejectedValue(new Error('rejected'));
             await expect(registerAtRuntime(builder => builder.from(ThirdEvent))).rejects.toThrow();
 
             expect(context.add.mock.calls).toEqual([subscriptionTo('third', 'third-event')]);
-            expect(context.remove.mock.calls).toEqual([[{ TargetEventStore: 'store', SubscriptionIds: ['third'] }]]);
+            expect(context.remove).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('and the kernel rejects the subscription', () => {
+        it('should not register the projection or change any subscription again', async () => {
+            await registered();
+            context.add.mockRejectedValueOnce(new Error('rejected'));
+            await expect(registerAtRuntime(builder => builder.from(RuntimeEvent))).rejects.toThrow();
+
+            expect(context.registerProjection).not.toHaveBeenCalled();
+            expect(context.add).toHaveBeenCalledTimes(1);
+            expect(context.remove).not.toHaveBeenCalled();
         });
     });
 });
