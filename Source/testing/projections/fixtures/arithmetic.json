@@ -3,8 +3,8 @@
   "kind": "kernelSemantics",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -169,8 +169,8 @@
       "sequenceNumber": "0",
       "engineState": {
         "record-a": {
-          "id": "record-a",
           "__initialized": true,
+          "id": "record-a",
           "total": 2.5,
           "count": 1,
           "increments": 1,
@@ -190,8 +190,8 @@
       "sequenceNumber": "1",
       "engineState": {
         "record-a": {
-          "id": "record-a",
           "__initialized": true,
+          "id": "record-a",
           "total": 5.5,
           "count": 2,
           "increments": 2,
@@ -211,8 +211,8 @@
       "sequenceNumber": "2",
       "engineState": {
         "record-a": {
-          "id": "record-a",
           "__initialized": true,
+          "id": "record-a",
           "total": 4.5,
           "count": 2,
           "increments": 1,

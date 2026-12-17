@@ -4,8 +4,8 @@
   "oracle": "eventScenario",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -419,6 +419,7 @@
       ]
     },
     {
+      "rejectRefreshedClaim": true,
       "mode": "single",
       "events": [
         {
@@ -5405,10 +5406,10 @@
         "wireViolations": [
           {
             "EventTypeId": "OracleDomainShared",
-            "SequenceNumber": "23",
+            "SequenceNumber": "22",
             "ConstraintType": 1,
             "ConstraintName": "OracleLifecycleKey",
-            "Message": "Event 'OracleDomainShared' on member 'key' violated a unique constraint on sequence number 23",
+            "Message": "Event 'OracleDomainShared' on member 'key' violated a unique constraint on sequence number 22",
             "Details": {
               "PropertyName": "key",
               "PropertyValue": "Theta"

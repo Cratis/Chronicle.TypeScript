@@ -8,10 +8,8 @@ extern alias KernelStorage;
 extern alias KernelInfrastructure;
 
 using System.Collections.Immutable;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
-using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using Cratis.Chronicle.Events;
 using Cratis.Chronicle.Events.Constraints;
@@ -19,16 +17,12 @@ using Cratis.Chronicle.Testing.EventSequences;
 using KernelContracts::Cratis.Chronicle.Contracts.Sequences;
 using KernelKeyExtensions = KernelCore::Cratis.Chronicle.Events.Constraints.UniqueConstraintDefinitionExtensions;
 using KernelPropertyValue = KernelCore::Cratis.Chronicle.Events.Constraints.UniqueConstraintPropertyAndValue;
-using KernelServiceAccessor = KernelContracts::Cratis.Chronicle.Contracts.IChronicleServicesAccessor;
-using KernelStore = KernelStorage::Cratis.Chronicle.Storage.IStorage;
 using KernelEventStoreStorage = KernelStorage::Cratis.Chronicle.Storage.IEventStoreStorage;
 using KernelViolation = KernelContracts::Cratis.Chronicle.Contracts.Events.Constraints.ConstraintViolation;
 using KernelUnique = KernelConcepts::Cratis.Chronicle.Concepts.Events.Constraints.UniqueConstraintDefinition;
 using KernelStoreName = KernelConcepts::Cratis.Chronicle.Concepts.EventStoreName;
 using KernelEventTypeId = KernelConcepts::Cratis.Chronicle.Concepts.Events.EventTypeId;
 using KernelGeneration = KernelConcepts::Cratis.Chronicle.Concepts.Events.EventTypeGeneration;
-using KernelEventType = KernelConcepts::Cratis.Chronicle.Concepts.Events.EventType;
-using KernelEventTypeSchema = KernelConcepts::Cratis.Chronicle.Concepts.EventTypes.EventTypeSchema;
 using KernelSchema = KernelInfrastructure::Cratis.Chronicle.Schemas.JsonSchema;
 
 namespace ProjectionOracle;
@@ -114,7 +108,7 @@ internal static class FieldConstraintOracle
         var definition = new UniqueConstraintDefinition(ConstraintName, _ => "", [new UniqueConstraintEventDefinition(type, ["key"])], [], ignoreCasing);
         using var scenario = new EventScenario(new OracleConstraintProvider(ImmutableArray.Create<IConstraintDefinition>(definition)));
         var sequences = Sequences(scenario);
-        var eventStore = EventStore(sequences);
+        var eventStore = EventStore(scenario);
         var installedProperty = await CheckedInstalledSchema(eventStore, type, expectedSchema);
         await CheckedInstalledConstraint(eventStore, type, ignoreCasing);
         var steps = await RunOperations(scenario, sequences, type, operations);
@@ -125,16 +119,11 @@ internal static class FieldConstraintOracle
 
     static IEventSequences Sequences(EventScenario scenario)
     {
-        var created = (ITuple)typeof(EventScenario).GetField("_created", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(scenario)!;
-        return ((KernelServiceAccessor)created[1]!).Services.Sequences;
+        return ScenarioServices.For(scenario).Services.Sequences;
     }
 
-    static KernelEventStoreStorage EventStore(IEventSequences sequences)
-    {
-        var storage = (KernelStore)sequences.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
-            .Single(field => field.FieldType == typeof(KernelStore)).GetValue(sequences)!;
-        return storage.GetEventStore((KernelStoreName)"test-event-store");
-    }
+    static KernelEventStoreStorage EventStore(EventScenario scenario) =>
+        ScenarioServices.Storage(scenario).GetEventStore((KernelStoreName)"test-event-store");
 
     static async Task<JsonNode> CheckedInstalledSchema(KernelEventStoreStorage eventStore, string type, JsonNode expectedSchema)
     {
@@ -148,13 +137,9 @@ internal static class FieldConstraintOracle
 
     static async Task InstallNumberSchema(KernelEventStoreStorage eventStore, string type, JsonNode expectedSchema)
     {
-        // The packaged testing adapter's Register methods are no-ops. Replace only this scenario's
-        // input schema in its discovered-schema catalog, before any append, leaving kernel conversion
-        // and constraint evaluation untouched. Assert the exact adapter shape and read it back above.
+        // Replace only this scenario's input schema through the kernel storage's ReplaceSchema, before
+        // any append, leaving kernel conversion and constraint evaluation untouched. It is read back above.
         var eventTypes = eventStore.EventTypes;
-        var catalogField = eventTypes.GetType().GetField("_schemas", BindingFlags.Instance | BindingFlags.NonPublic);
-        if (catalogField?.GetValue(eventTypes) is not Lazy<Dictionary<KernelEventType, KernelEventTypeSchema>> catalog)
-            throw new InvalidOperationException("The packaged discovered-schema catalog changed shape.");
         var registered = await eventTypes.GetFor((KernelEventTypeId)type, (KernelGeneration)1);
         var schema = new JsonObject
         {
@@ -162,7 +147,8 @@ internal static class FieldConstraintOracle
             ["properties"] = new JsonObject { ["key"] = expectedSchema.DeepClone() },
             ["required"] = new JsonArray("key"), ["additionalProperties"] = false
         };
-        catalog.Value[registered.Type] = registered with { Schema = KernelSchema.FromJson(schema.ToJsonString()) };
+        if (!await eventTypes.ReplaceSchema(registered.Type.Id, registered.Type.Generation, KernelSchema.FromJson(schema.ToJsonString())))
+            throw new InvalidOperationException("The packaged event type storage did not replace the number schema.");
     }
 
     static async Task CheckedInstalledConstraint(KernelEventStoreStorage eventStore, string type, bool ignoreCasing)

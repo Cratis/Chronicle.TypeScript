@@ -4,8 +4,8 @@
   "oracle": "eventScenario",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -278,6 +278,7 @@
       ]
     },
     {
+      "rejectRefreshedClaim": true,
       "mode": "single",
       "events": [
         {
@@ -298,6 +299,7 @@
       ]
     },
     {
+      "rejectRefreshedClaim": true,
       "mode": "batch",
       "events": [
         {
@@ -323,6 +325,7 @@
       ]
     },
     {
+      "rejectRefreshedClaim": true,
       "mode": "single",
       "events": [
         {
@@ -3063,10 +3066,10 @@
         "wireViolations": [
           {
             "EventTypeId": "OracleDomainFlag",
-            "SequenceNumber": "19",
+            "SequenceNumber": "18",
             "ConstraintType": 1,
             "ConstraintName": "OracleDomainKey",
-            "Message": "Event 'OracleDomainFlag' on member 'key' violated a unique constraint on sequence number 19",
+            "Message": "Event 'OracleDomainFlag' on member 'key' violated a unique constraint on sequence number 18",
             "Details": {
               "PropertyName": "key",
               "PropertyValue": "True"
@@ -3617,10 +3620,10 @@
           },
           {
             "EventTypeId": "OracleDomainText",
-            "SequenceNumber": "19",
+            "SequenceNumber": "18",
             "ConstraintType": 1,
             "ConstraintName": "OracleDomainKey",
-            "Message": "Event 'OracleDomainText' on member 'key' violated a unique constraint on sequence number 19",
+            "Message": "Event 'OracleDomainText' on member 'key' violated a unique constraint on sequence number 18",
             "Details": {
               "PropertyName": "key",
               "PropertyValue": "True"
@@ -4178,10 +4181,10 @@
         "wireViolations": [
           {
             "EventTypeId": "OracleDomainText",
-            "SequenceNumber": "19",
+            "SequenceNumber": "18",
             "ConstraintType": 1,
             "ConstraintName": "OracleDomainKey",
-            "Message": "Event 'OracleDomainText' on member 'key' violated a unique constraint on sequence number 19",
+            "Message": "Event 'OracleDomainText' on member 'key' violated a unique constraint on sequence number 18",
             "Details": {
               "PropertyName": "key",
               "PropertyValue": "True"

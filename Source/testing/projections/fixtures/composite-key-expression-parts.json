@@ -3,8 +3,8 @@
   "kind": "oracleGuard",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -166,20 +166,20 @@
     {
       "sequenceNumber": "0",
       "engineState": {
-        "orders_order-1_source-1_alice": {
+        "~k1:6:orders7:order-18:source-15:alice": {
+          "__initialized": true,
           "id": {
             "orderId": "order-1",
             "subject": "alice",
             "sourceId": "source-1",
             "category": "orders"
           },
-          "__initialized": true,
           "title": "created",
           "__subject": "alice"
         }
       },
       "publicRead": {
-        "orders_order-1_source-1_alice": {
+        "~k1:6:orders7:order-18:source-15:alice": {
           "id": {
             "orderId": "order-1",
             "subject": "alice",
@@ -193,20 +193,20 @@
     {
       "sequenceNumber": "1",
       "engineState": {
-        "orders_order-1_source-1_alice": {
+        "~k1:6:orders7:order-18:source-15:alice": {
+          "__initialized": true,
           "id": {
             "orderId": "order-1",
             "subject": "alice",
             "sourceId": "source-1",
             "category": "orders"
           },
-          "__initialized": true,
           "title": "updated",
           "__subject": "alice"
         }
       },
       "publicRead": {
-        "orders_order-1_source-1_alice": {
+        "~k1:6:orders7:order-18:source-15:alice": {
           "id": {
             "orderId": "order-1",
             "subject": "alice",
@@ -220,40 +220,31 @@
     {
       "sequenceNumber": "2",
       "engineState": {
-        "orders_order-1_source-1_alice": {
-          "id": {
-            "orderId": "order-1",
-            "subject": "alice",
-            "sourceId": "source-1",
-            "category": "orders"
-          },
+        "~k1:6:orders7:order-18:source-13:bob": {
           "__initialized": true,
-          "title": "updated",
-          "__subject": "alice"
-        },
-        "orders_order-1_source-1_bob": {
           "id": {
             "orderId": "order-1",
             "subject": "bob",
             "sourceId": "source-1",
             "category": "orders"
           },
-          "__initialized": true,
           "title": "another subject",
           "__subject": "bob"
-        }
-      },
-      "publicRead": {
-        "orders_order-1_source-1_alice": {
+        },
+        "~k1:6:orders7:order-18:source-15:alice": {
+          "__initialized": true,
           "id": {
             "orderId": "order-1",
             "subject": "alice",
             "sourceId": "source-1",
             "category": "orders"
           },
-          "title": "updated"
-        },
-        "orders_order-1_source-1_bob": {
+          "title": "updated",
+          "__subject": "alice"
+        }
+      },
+      "publicRead": {
+        "~k1:6:orders7:order-18:source-13:bob": {
           "id": {
             "orderId": "order-1",
             "subject": "bob",
@@ -261,57 +252,57 @@
             "category": "orders"
           },
           "title": "another subject"
+        },
+        "~k1:6:orders7:order-18:source-15:alice": {
+          "id": {
+            "orderId": "order-1",
+            "subject": "alice",
+            "sourceId": "source-1",
+            "category": "orders"
+          },
+          "title": "updated"
         }
       }
     },
     {
       "sequenceNumber": "3",
       "engineState": {
-        "orders_order-1_source-1_alice": {
-          "id": {
-            "orderId": "order-1",
-            "subject": "alice",
-            "sourceId": "source-1",
-            "category": "orders"
-          },
+        "~k1:6:orders7:order-18:source-13:bob": {
           "__initialized": true,
-          "title": "updated",
-          "__subject": "alice"
-        },
-        "orders_order-1_source-1_bob": {
           "id": {
             "orderId": "order-1",
             "subject": "bob",
             "sourceId": "source-1",
             "category": "orders"
           },
-          "__initialized": true,
           "title": "another subject",
           "__subject": "bob"
         },
-        "orders_order-1_source-2_alice": {
-          "id": {
-            "orderId": "order-1",
-            "subject": "alice",
-            "sourceId": "source-2",
-            "category": "orders"
-          },
+        "~k1:6:orders7:order-18:source-15:alice": {
           "__initialized": true,
-          "title": "another source",
-          "__subject": "alice"
-        }
-      },
-      "publicRead": {
-        "orders_order-1_source-1_alice": {
           "id": {
             "orderId": "order-1",
             "subject": "alice",
             "sourceId": "source-1",
             "category": "orders"
           },
-          "title": "updated"
+          "title": "updated",
+          "__subject": "alice"
         },
-        "orders_order-1_source-1_bob": {
+        "~k1:6:orders7:order-18:source-25:alice": {
+          "__initialized": true,
+          "id": {
+            "orderId": "order-1",
+            "subject": "alice",
+            "sourceId": "source-2",
+            "category": "orders"
+          },
+          "title": "another source",
+          "__subject": "alice"
+        }
+      },
+      "publicRead": {
+        "~k1:6:orders7:order-18:source-13:bob": {
           "id": {
             "orderId": "order-1",
             "subject": "bob",
@@ -320,7 +311,16 @@
           },
           "title": "another subject"
         },
-        "orders_order-1_source-2_alice": {
+        "~k1:6:orders7:order-18:source-15:alice": {
+          "id": {
+            "orderId": "order-1",
+            "subject": "alice",
+            "sourceId": "source-1",
+            "category": "orders"
+          },
+          "title": "updated"
+        },
+        "~k1:6:orders7:order-18:source-25:alice": {
           "id": {
             "orderId": "order-1",
             "subject": "alice",

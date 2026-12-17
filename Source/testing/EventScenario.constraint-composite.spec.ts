@@ -12,6 +12,7 @@ import type { IConstraint } from '../events/constraints/IConstraint.js';
 import type { IConstraintBuilder } from '../events/constraints/IConstraintBuilder.js';
 import { EventScenario, UnsupportedEventSequenceOperation } from './index.js';
 import { InProcessConstraints } from './InProcessConstraints.js';
+import { expectRefreshedClaimRejection } from './for_EventScenario/refreshed_claim_rejection.fixture.js';
 import { ReactorScenario } from './ReactorScenario.js';
 import { reactor } from '../reactors/reactor.js';
 
@@ -79,7 +80,7 @@ type Outcome = { success: boolean; sequences: string[]; violations: Array<{ id: 
 type Fixture = { eventSchemas: Record<string, { eventTypeId: string; properties: Record<string, string> }>;
     constraintDefinitions: Array<{ kind: string; name: string; events: Array<{ type: string; properties: string[] }>;
         ignoreCasing: boolean; removedWithEventTypeIds: string[]; message: string }>;
-    isolatedConstraintOperations: Array<{ mode: 'single' | 'batch'; events: Input[] }>;
+    isolatedConstraintOperations: Array<{ mode: 'single' | 'batch'; events: Input[]; rejectRefreshedClaim?: true }>;
     expected: { outcomes: Outcome[] } };
 const aliasById = Object.fromEntries(Object.entries(aliases).map(([alias, type]) => [getEventTypeMetadata(type)!.eventType.id.value, alias]));
 const makeEvent = ({ type, value, values }: Input): object => {
@@ -134,10 +135,15 @@ async function matchesFixture(name: string, selected: readonly Function[], const
             const expected = fixture.expected.outcomes[index];
             const before = historyOf(scenario);
             const calls = validate.mock.calls.length;
-            const nextNotification = notifications.next();
-            const results = operation.mode === 'single'
+            const append = async () => operation.mode === 'single'
                 ? [await scenario.append(operation.events[0].source, makeEvent(operation.events[0]))]
                 : await scenario.appendMany(operation.events.map(entry => ({ eventSourceId: entry.source, event: makeEvent(entry) })));
+            if (operation.rejectRefreshedClaim) {
+                await expectRefreshedClaimRejection(scenario, append, expected);
+                continue;
+            }
+            const nextNotification = notifications.next();
+            const results = await append();
             const notification = (await nextNotification).value!;
             validate.mock.calls.length.should.equal(calls + 1);
             const raw = validate.mock.results.at(-1)?.value as ReturnType<InProcessConstraints['validate']>;
