@@ -104,6 +104,19 @@ describe('EventSequence append with schedules', () => {
         });
     });
 
+    describe.each(['', 'All'])('when the options share a stream of a registered event source and a schedule has the unspecified stream type \'%s\'', placeholder => {
+        it('should route the schedule to the shared stream', async () => {
+            const sources = new EventSources('my-event-store', {} as ChronicleConnection, { eventSources: [SubscriptionEventSource] } as unknown as IClientArtifactsProvider);
+            await sources.discover();
+            const { eventSequence, appendManyForEventSources } = createEventSequence(undefined, sources);
+
+            await eventSequence.appendManyWithSchedules(granted, [{ ...expiry(), eventStreamType: placeholder }],
+                { eventSource: SubscriptionEventSource, eventStream: 'Monthly' });
+
+            expect(appendManyForEventSources.mock.calls[0][0].Schedules[0].Event.EventStreamType).toEqual('Monthly');
+        });
+    });
+
     describe('when a schedule is refused', () => {
         const { eventSequence, appendManyForEventSources } = createEventSequence();
         appendManyForEventSources.mockResolvedValue({

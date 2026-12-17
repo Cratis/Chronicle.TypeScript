@@ -119,6 +119,26 @@ describe('UnitOfWork scheduled events', () => {
         });
     });
 
+    describe('when constructed without settings, the event log cannot report capabilities and a later sequence has schedules', () => {
+        const appendMany = vi.fn().mockResolvedValue([result()]);
+        const appendManyWithSchedules = vi.fn().mockResolvedValue({ events: [result()], schedules: [], errors: [], isSuccess: true });
+        const eventStore = {
+            eventLog: {},
+            getEventSequence: vi.fn().mockReturnValue({ appendMany, appendManyWithSchedules })
+        } as unknown as IEventStore;
+        const unitOfWork = new UnitOfWork(Guid.create(), vi.fn(), eventStore);
+
+        it('should refuse before sending any sequence', async () => {
+            unitOfWork.addEvent(EventSequenceId.eventLog, 'vessel-1', new TrialGranted(14));
+            unitOfWork.addEvent(new EventSequenceId('trials'), 'vessel-1', new TrialGranted(14));
+            unitOfWork.addScheduledEvent(new EventSequenceId('trials'), expiry('later'));
+
+            await expect(unitOfWork.commit()).rejects.toBeInstanceOf(ScheduledAppendsNotSupported);
+            expect(appendMany).not.toHaveBeenCalled();
+            expect(appendManyWithSchedules).not.toHaveBeenCalled();
+        });
+    });
+
     describe('when there are schedules but no events', () => {
         const { unitOfWork, appendManyWithSchedules } = createUnitOfWork();
 

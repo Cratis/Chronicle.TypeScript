@@ -187,7 +187,7 @@ export class UnitOfWork implements IUnitOfWork {
 
     private async validateBatches(eventsByEventSequence: Map<string, EventForEventSourceIdWithSequenceNumber[]>): Promise<void> {
         // Check every group first: a rejection must not follow a written group.
-        await this.throwIfKernelCannotCommitSchedules();
+        await this.throwIfKernelCannotCommitSchedules(eventsByEventSequence);
 
         const hasNamedTags = this._events.some(entry => (entry.eventForEventSourceId.namedTags?.length ?? 0) > 0);
         const hasRegisteredEventSource = this._events.some(entry => entry.eventForEventSourceId.eventSource !== undefined);
@@ -198,13 +198,18 @@ export class UnitOfWork implements IUnitOfWork {
         this.resolveRoutingForEachSequence(eventsByEventSequence);
     }
 
-    private async throwIfKernelCannotCommitSchedules(): Promise<void> {
+    private async throwIfKernelCannotCommitSchedules(eventsByEventSequence: Map<string, EventForEventSourceIdWithSequenceNumber[]>): Promise<void> {
         const hasSchedules = [...this._schedules.values()].some(schedules => schedules.size > 0);
         if (!hasSchedules) return;
         const eventLog = this._eventStore.eventLog;
         const hasKernelCapability = this._settings.hasKernelCapability
             ?? (eventLog?.hasKernelCapability ? (capability: string) => eventLog.hasKernelCapability!(capability) : undefined);
-        if (!hasKernelCapability) return;
+        if (!hasKernelCapability) {
+            // A single group is one append whose sequence checks the capability itself; with more groups an earlier
+            // group could be written before a later one is refused, so a commit that cannot be checked is refused.
+            if (eventsByEventSequence.size > 1) throw new ScheduledAppendsNotSupported();
+            return;
+        }
         if (!await hasKernelCapability(appendWithSchedulesCapability)) throw new ScheduledAppendsNotSupported();
     }
 
