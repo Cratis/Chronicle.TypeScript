@@ -14,58 +14,78 @@ type ReadModelDefinition = Awaited<ReturnType<ChronicleConnection['readModels'][
 /** How long a decision read waits for the kernel to apply a registration that has not appeared yet, in milliseconds. */
 export const maxWaitForMissingDefinitions = 10_000;
 
-/** Checks that the kernel folds the admitted projection shape, not a different registration. */
+/**
+ * Checks that the kernel folds the admitted projection shape, not a different registration.
+ *
+ * The kernel accepts a projection registration and applies it in the background, so a definition that is not listed yet
+ * is waited for, with short calls, until one deadline for the whole check. A duplicated or differing definition is
+ * rechecked once, without waiting, in case the first listing caught a registration in flight.
+ */
 export async function checkDecisionReadAgreement(connection: ChronicleConnection, eventStore: string, type: Constructor,
     assessment: Admitted): Promise<void> {
-    try {
-        await checkAgreement(connection, eventStore, type, assessment);
-    } catch (error) {
-        if (!(error instanceof DecisionReadRefused)) throw error;
-        // Definitions may have arrived after the first listing. Recheck without re-registering.
-        await checkAgreement(connection, eventStore, type, assessment);
-    }
-}
-
-async function checkAgreement(connection: ChronicleConnection, eventStore: string, type: Constructor, assessment: Admitted): Promise<void> {
     const { definition: client, eventTypes } = assessment;
-    const { models, projections } = await listDefinitions(connection, eventStore, client);
-    const detail = definitionCountDifference(models.length, projections.length, client);
-    if (detail) throw new DecisionReadRefused(DecisionReadRefusalReason.DefinitionMismatch, type, detail);
-
-    const differences = getAgreementDifferences(models[0], projections[0], client, new Set(eventTypes.map(eventType => eventType.id.value)));
-    if (differences.length > 0) {
-        throw new DecisionReadRefused(DecisionReadRefusalReason.DefinitionMismatch, type, `The kernel definition differs in: ${differences.join(', ')}.`);
-    }
-}
-
-/**
- * Lists the kernel's definitions for the read model. The kernel accepts a projection registration and applies it in the
- * background, so a definition that is not listed yet is waited for, with short calls and a bounded total wait.
- */
-async function listDefinitions(connection: ChronicleConnection, eventStore: string, client: ProjectionDefinition):
-    Promise<{ models: ReadModelDefinition[]; projections: ProjectionDefinition[] }> {
-    const request = { EventStore: eventStore };
+    const eventTypeIds = new Set(eventTypes.map(eventType => eventType.id.value));
+    const deadline = Date.now() + maxWaitForMissingDefinitions;
+    let rechecked = false;
     let delay = 50;
-    let waited = 0;
+    let stillMissing: string | undefined;
     for (;;) {
-        const { ReadModels } = await connection.readModels.getDefinitions(request);
-        const models = ReadModels.filter(model => model.Type?.Identifier === client.ReadModel);
-        const { items } = await connection.projections.getAllDefinitions(request);
-        const projections = items.filter(definition => definition.Identifier === client.Identifier);
-        if ((models.length > 0 && projections.length > 0) || waited >= maxWaitForMissingDefinitions) return { models, projections };
-        await new Promise(resolve => setTimeout(resolve, delay));
-        waited += delay;
-        delay = Math.min(delay * 2, 1000);
+        const remaining = deadline - Date.now();
+        const listed = remaining > 0 ? await listDefinitions(connection, eventStore, client, remaining) : undefined;
+        if (!listed) throw refused(type, stillMissing ?? `The kernel did not list the definitions within ${maxWaitForMissingDefinitions} ms.`);
+        const { models, projections } = listed;
+        const missing = definitionMissing(models.length, projections.length, client);
+        const detail = definitionDuplicated(models.length, projections.length) ?? missing ?? differences(models[0], projections[0], client, eventTypeIds);
+        if (!detail) return;
+        if (missing === detail) {
+            stillMissing = `${detail} The kernel did not list it within ${maxWaitForMissingDefinitions} ms.`;
+            const wait = Math.min(delay, deadline - Date.now());
+            if (wait <= 0) throw refused(type, detail);
+            await new Promise(resolve => setTimeout(resolve, wait));
+            delay = Math.min(delay * 2, 1000);
+            continue;
+        }
+        if (rechecked) throw refused(type, detail);
+        rechecked = true;
     }
 }
 
-function definitionCountDifference(models: number, projections: number, client: ProjectionDefinition): string | undefined {
+function refused(type: Constructor, detail: string): DecisionReadRefused {
+    return new DecisionReadRefused(DecisionReadRefusalReason.DefinitionMismatch, type, detail);
+}
+
+/** Lists the kernel's definitions for the read model; undefined when the listing outlasts the remaining time. */
+async function listDefinitions(connection: ChronicleConnection, eventStore: string, client: ProjectionDefinition, remaining: number):
+    Promise<{ models: ReadModelDefinition[]; projections: ProjectionDefinition[] } | undefined> {
+    const request = { EventStore: eventStore };
+    const signal = AbortSignal.timeout(remaining);
+    try {
+        const { ReadModels } = await connection.readModels.getDefinitions(request, { signal });
+        const { items } = await connection.projections.getAllDefinitions(request, { signal });
+        return {
+            models: ReadModels.filter(model => model.Type?.Identifier === client.ReadModel),
+            projections: items.filter(definition => definition.Identifier === client.Identifier)
+        };
+    } catch (error) {
+        if (signal.aborted) return undefined;
+        throw error;
+    }
+}
+
+function definitionDuplicated(models: number, projections: number): string | undefined {
+    if (models > 1 || projections > 1) return `The kernel lists multiple ${models > 1 ? 'read-model' : 'projection'} definitions.`;
+    return undefined;
+}
+
+function definitionMissing(models: number, projections: number, client: ProjectionDefinition): string | undefined {
     if (models === 0) return `The read-model definition '${client.ReadModel}' is missing on the kernel.`;
     if (projections === 0) return `The projection definition '${client.Identifier}' is missing on the kernel.`;
-    if (models !== 1 || projections !== 1) {
-        return `The kernel lists multiple ${models !== 1 ? 'read-model' : 'projection'} definitions.`;
-    }
     return undefined;
+}
+
+function differences(model: ReadModelDefinition, kernel: ProjectionDefinition, client: ProjectionDefinition, eventTypeIds: Set<string>): string | undefined {
+    const fields = getAgreementDifferences(model, kernel, client, eventTypeIds);
+    return fields.length > 0 ? `The kernel definition differs in: ${fields.join(', ')}.` : undefined;
 }
 
 function getAgreementDifferences(model: ReadModelDefinition, kernel: ProjectionDefinition, client: ProjectionDefinition, eventTypeIds: Set<string>): string[] {
