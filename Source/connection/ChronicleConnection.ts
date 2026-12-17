@@ -383,7 +383,12 @@ export class ChronicleConnection implements ChronicleServices {
 
     private async createClients(signal: AbortSignal): Promise<void> {
         const build = ++this._latestBuild;
-        const channelOptions: ChannelOptions = {};
+        // The client decides every resend itself: a resolver-supplied service config could otherwise enable a
+        // retry policy that resends an append the kernel already committed, storing it twice.
+        const channelOptions: ChannelOptions = {
+            'grpc.service_config_disable_resolution': 1,
+            'grpc.enable_retries': 0
+        };
 
         if (this._options.maxReceiveMessageSize !== undefined) {
             channelOptions['grpc.max_receive_message_length'] = this._options.maxReceiveMessageSize;
