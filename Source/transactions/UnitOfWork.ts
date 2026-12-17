@@ -81,7 +81,7 @@ export class UnitOfWork implements IUnitOfWork {
     /** @inheritdoc */
     addDecisionRead(read: IDecisionRead): void {
         if (this.isCompleted || this._commitsInProgress > 0) throw new DecisionReadAfterCompletion();
-        const scope = getDecisionReadScope(read, this._eventStore.name.value, this._eventStore.namespace.value);
+        const scope = getDecisionReadScope(read, this.getGuardedEventLog());
         this.ensureStagedEventsAllowDecisionRead(read.key);
         const existing = this._decisionScopes.get(read.key);
         this._decisionScopes.set(read.key, existing ? mergeDecisionReadScopes(existing, scope) : scope);
@@ -161,6 +161,8 @@ export class UnitOfWork implements IUnitOfWork {
         try {
             const id = EventSequenceId.eventLog.value;
             const sequence = this.getGuardedEventLog();
+            // The event log can differ from the one each read was enrolled against, so check every guard against the sequence that receives it.
+            for (const read of this._decisionReads) getDecisionReadScope(read, sequence);
             const staged = this._events;
             this.throwIfSchedulesHaveNoEvents(new Set(staged.map(event => event.eventSequenceId.value)));
             await this.validateBatches(staged.length > 0 ? new Map([[id, staged]]) : new Map());

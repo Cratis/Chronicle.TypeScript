@@ -12,12 +12,12 @@ export async function a_unit_of_work_with_decision_reads() {
     const context = decisionReadsContext();
     await context.projections.register();
     const eventLog = context.sequence();
-    const store = {
+    const store: { name: { value: string }; namespace: { value: string }; eventLog: unknown; getEventSequence: (id: EventSequenceId) => unknown } = {
         name: { value: 'store' }, namespace: { value: 'ns' }, eventLog,
         getEventSequence: (id: EventSequenceId) => id.value === EventSequenceId.eventLog.value ? eventLog : context.sequence(id)
-    } as unknown as IEventStore;
+    };
     const completed = vi.fn();
-    const unit = new UnitOfWork(Guid.create(), completed, store);
+    const unit = new UnitOfWork(Guid.create(), completed, store as unknown as IEventStore);
     const reader = context.reader();
-    return { ...context, unit, completed, read: (key = 'key') => reader.getDetached(Account, key) };
+    return { ...context, store, unit, completed, read: (key = 'key') => reader.getDetached(Account, key) };
 }
