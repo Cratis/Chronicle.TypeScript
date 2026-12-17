@@ -12,6 +12,18 @@ Inspect the returned `AppendResult.isSuccess` before doing anything that assumes
 
 An accepted append does not mean a reactor, reducer, or projection has finished processing it. In a script or test, you can wait on that accepted result with `waitForCompletion()`: inspect `completion.isSuccess` and `completion.failedPartitions`, and handle rejection separately. A timeout or cancellation stops the wait, not the append. Do not append the event again just because the wait ended. The [failed-partitions example](./failed-partitions.md#waiting-for-completion-instead-of-polling) shows these branches together. If you then need current state, [read the model and handle absence](./read-models.md); a successful wait does not promise that a particular model/key exists.
 
+## Append an event or batch once
+
+Use `appendOnce(eventSourceId, event, idempotencyKey, options?)` when a caller may retry an append. An identical retry returns the original sequence number with `wasAlreadyAppended: true` and does not write another event. Reusing the key for different content gives an unsuccessful result with `idempotencyConflicts`, including the existing sequence number and the reason for the refusal. If the original event was erased, a successful retry has outcome `AppendOutcome.alreadyAppendedAfterErasure` and does not recreate it.
+
+Use `appendManyOnce(eventSourceId, events, idempotencyKey, options?)` to key a batch for one event source. The client derives a key for each zero-based position, using the same hash as the .NET client. Retry with the same key and event order. The returned array has one result per event; a rejected batch shares its conflicts across those results. Both methods take the usual `AppendOptions`, including tags, named tags, concurrency, and routing, and carry the current causation and identity. Batch tags follow the TypeScript `appendMany` rules: a type’s static tags apply only to events of that type. Choose a stable key of 1–512 characters and do not put personal data in it.
+
+Both methods reject events without `@eventType` before sending an append. Keyed append requires a kernel that advertises `idempotent-appends` on the same transport used to send the append. If support is absent or unknown, or the transport changes during the capability check or before dispatch, the client throws `IdempotentAppendsNotSupported` without sending the append. It never falls back to ordinary append.
+
+## Revise an event
+
+Call `await eventLog.revise(sequenceNumber, revisedEvent)` with the original sequence number and a decorated event of the same event type ID. This requests an audited correction, preserves the original content in revision history, and does not append a new event to the sequence. The promise resolves when the kernel has accepted the request; the revised content becomes visible on reads asynchronously.
+
 ## Enriching event content before append
 
 Use `eventEnrichmentProviders` on `ChronicleOptions` to fill schema-defined content fields from client-side context after serialization, such as the namespace that recorded an event. Providers apply to production `append` and both `appendMany` overloads on every event store and event sequence created by that client, including the event log.
