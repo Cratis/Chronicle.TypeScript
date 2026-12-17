@@ -3,7 +3,6 @@
 
 import type { ReactorMessage } from '@cratis/chronicle.contracts';
 import { createHandlerInstanceValidator } from '../observation/createHandlerInstanceValidator.js';
-import { EventSequenceId } from '../eventSequences/EventSequenceId.js';
 import { toWireGenerationDelivery } from '../observation/EventGenerationDelivery.js';
 import { getEventTypeMetadata } from '../events/eventTypeDecorator.js';
 import { getTagsFor } from '../events/tagDecorator.js';
@@ -17,6 +16,7 @@ import type { ReactorRegistration } from './ReactorRegistration.js';
 import type { IReactorDefinition } from './IReactorDefinition.js';
 import { ReactorRegistrationKind } from './ReactorRegistrationKind.js';
 import { getReactorMetadata } from './reactor.js';
+import { reactorEventSequenceFor } from './reactorEventSequence.js';
 import { isOnceOnly } from './onceOnly.js';
 import { isStartAtTail } from './startAtTail.js';
 import { getReactorBatchMethods, getReactorEventTypes } from './ReactorDispatcher.js';
@@ -31,7 +31,7 @@ function validateRuntimeDefinition(definition: IReactorDefinition, artifacts: IC
 }
 
 /** Resolves handler validation before opening any stream in a registration batch. */
-export function prepareReactor(registration: ReactorRegistration, artifacts: IClientArtifactsProvider) {
+export function prepareReactor(registration: ReactorRegistration, artifacts: IClientArtifactsProvider, currentStore: string) {
     if (registration.kind !== ReactorRegistrationKind.Discovered) {
         const definition = registration.definition;
         validateRuntimeDefinition(definition, artifacts);
@@ -49,7 +49,7 @@ export function prepareReactor(registration: ReactorRegistration, artifacts: ICl
     const batchMethods = getReactorBatchMethods(type, artifacts.eventTypes);
     return {
         id: registration.id, reactorType: type, runtime: undefined,
-        eventSequenceId: getReactorMetadata(type)!.eventSequenceId ?? EventSequenceId.eventLog.value,
+        eventSequenceId: reactorEventSequenceFor(type, artifacts.eventTypes, currentStore),
         entries, batchMethods,
         validateInstance: createHandlerInstanceValidator(type, [
             ...entries.flatMap(entry => [entry.methodName, entry.replayMethodName].filter((name): name is string => !!name)),
