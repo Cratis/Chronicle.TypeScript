@@ -171,6 +171,31 @@ describe('appendReactorSideEffects', () => {
         });
     });
 
+    describe('when a side-effect append reports only a concurrency violation', () => {
+        it('should report failure with the conflicting source and sequence numbers', async () => {
+            const { eventLog } = createEventLog([{
+                sequenceNumber: EventSequenceNumber.unset,
+                constraintViolations: [],
+                errors: [],
+                isSuccess: false,
+                concurrencyViolation: {
+                    eventSourceId: 'triggering-source',
+                    expectedSequenceNumber: new EventSequenceNumber(9007199254740993n),
+                    actualSequenceNumber: new EventSequenceNumber(9007199254740995n)
+                }
+            }]);
+
+            const result = await appendReactorSideEffects(eventLog, new SomethingHappened('a'), 'triggering-source', 'Default', 'triggering-source');
+
+            expect(result.isSuccess).toBe(false);
+            expect(result.errors).toHaveLength(1);
+            expect(result.errors[0]).toMatch(/concurrency/i);
+            expect(result.errors[0]).toContain('triggering-source');
+            expect(result.errors[0]).toContain('9007199254740993');
+            expect(result.errors[0]).toContain('9007199254740995');
+        });
+    });
+
     describe('when the handler returns a plain object that is not a known event type or EventForEventSourceId', () => {
         const { eventLog, appendMany } = createEventLog();
 
