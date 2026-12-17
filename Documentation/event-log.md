@@ -18,7 +18,7 @@ Use `appendOnce(eventSourceId, event, idempotencyKey, options?)` when a caller m
 
 Use `appendManyOnce(eventSourceId, events, idempotencyKey, options?)` to key a batch for one event source. The client derives a key for each zero-based position, using the same hash as the .NET client. Retry with the same key and event order. The returned array has one result per event; a rejected batch shares its conflicts across those results. Both methods take the usual `AppendOptions`, including tags, named tags, concurrency, and routing, and carry the current causation and identity. Batch tags follow the TypeScript `appendMany` rules: a type’s static tags apply only to events of that type. Choose a stable key of 1–512 characters and do not put personal data in it.
 
-Keyed append requires a kernel that advertises `idempotent-appends`. If support is absent or unknown, the client throws `IdempotentAppendsNotSupported` instead of sending an ordinary append.
+Both methods reject events without `@eventType` before sending an append. Keyed append requires a kernel that advertises `idempotent-appends` on the same transport used to send the append. If support is absent or unknown, or the transport changes during the capability check or before dispatch, the client throws `IdempotentAppendsNotSupported` without sending the append. It never falls back to ordinary append.
 
 ## Revise an event
 

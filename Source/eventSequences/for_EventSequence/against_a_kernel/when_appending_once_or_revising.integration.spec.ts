@@ -10,16 +10,16 @@ import { AppendOutcome, ChronicleClient, ChronicleOptions, IdempotencyConflictRe
 const connectionString = process.env.CHRONICLE_INTEGRATION_CONNECTION_STRING;
 
 @eventType()
-class RevisableOrderNote {
+class OrderNoteRecorded {
     @field(String) note = '';
 }
 
 const artifacts: IClientArtifactsProvider = {
-    eventTypes: [RevisableOrderNote], reactors: [], reducers: [], readModels: [], seeders: [],
+    eventTypes: [OrderNoteRecorded], reactors: [], reducers: [], readModels: [], seeders: [],
     constraints: [], projections: [], webhooks: [], eventTypeMigrations: [], globalForHandlers: []
 };
 
-const note = (value: string) => Object.assign(new RevisableOrderNote(), { note: value });
+const note = (value: string) => Object.assign(new OrderNoteRecorded(), { note: value });
 
 describe.skipIf(!connectionString && !process.env.CI)('when appending once or revising against a kernel', () => {
     let client: ChronicleClient;
@@ -46,7 +46,7 @@ describe.skipIf(!connectionString && !process.env.CI)('when appending once or re
         expect(conflict).toMatchObject({ isSuccess: false, idempotencyConflicts: [
             { key, existingSequenceNumber: first.sequenceNumber, reason: IdempotencyConflictReason.content }
         ] });
-        const events = await sequence.getForEventSourceIdAndEventTypes(source, [RevisableOrderNote]);
+        const events = await sequence.getForEventSourceIdAndEventTypes(source, [OrderNoteRecorded]);
         expect(events.map(({ content }) => content)).toEqual([{ note: 'original' }]);
     });
 
@@ -57,7 +57,7 @@ describe.skipIf(!connectionString && !process.env.CI)('when appending once or re
         await sequence.revise(append.sequenceNumber, note('corrected'));
 
         await vi.waitFor(async () => {
-            const events = await sequence.getForEventSourceIdAndEventTypes(source, [RevisableOrderNote]);
+            const events = await sequence.getForEventSourceIdAndEventTypes(source, [OrderNoteRecorded]);
             expect(events).toMatchObject([{ content: { note: 'corrected' }, context: { sequenceNumber: append.sequenceNumber.value } }]);
         }, { timeout: 20_000, interval: 250 });
     }, 30_000);

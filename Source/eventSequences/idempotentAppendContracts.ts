@@ -10,6 +10,7 @@ import { ClientError, Status } from 'nice-grpc-common';
 import { EventType } from '../events/EventType.js';
 import { EventTypeId } from '../events/EventTypeId.js';
 import { EventTypeGeneration } from '../events/EventTypeGeneration.js';
+import { hasEventType } from '../events/eventTypeDecorator.js';
 import { AppendOutcome } from './AppendOutcome.js';
 import { EventSequenceNumber } from './EventSequenceNumber.js';
 import { IdempotencyConflictReason } from './IdempotencyConflictReason.js';
@@ -24,6 +25,13 @@ export function validateIdempotencyKey(key: string): void {
     const length = typeof key === 'string' ? key.length : 0;
     if (length === 0 || length > 512) {
         throw new RangeError('An idempotency key must be a string of 1 to 512 characters.');
+    }
+}
+
+/** Require a decorated event type rather than sending the unknown type on a keyed append. */
+export function validateIdempotentAppendEvent(event: object): void {
+    if (typeof event?.constructor !== 'function' || !hasEventType(event.constructor)) {
+        throw new TypeError('A keyed append requires an event decorated with @eventType.');
     }
 }
 

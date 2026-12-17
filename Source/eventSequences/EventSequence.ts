@@ -41,7 +41,8 @@ import type { IdempotentAppendResult } from './IdempotentAppendResult.js';
 import type { IdempotencyKeyConflict } from './IdempotencyKeyConflict.js';
 import { IdempotentAppendsNotSupported } from './IdempotentAppendsNotSupported.js';
 import {
-    idempotentAppendsCapability, keyForBatchIndex, keyedBatchSequenceNumbers, sendIdempotentAppend, toAppendOutcome, toIdempotencyConflict, validateIdempotencyKey
+    idempotentAppendsCapability, keyForBatchIndex, keyedBatchSequenceNumbers, sendIdempotentAppend, toAppendOutcome,
+    toIdempotencyConflict, validateIdempotencyKey, validateIdempotentAppendEvent
 } from './idempotentAppendContracts.js';
 import type { AppendMetricsContext } from './AppendMetricsContext.js';
 import { createAppendResult } from './createAppendResult.js';
@@ -142,10 +143,11 @@ export class EventSequence implements IEventSequence {
 
     /** @inheritdoc */
     async appendOnce(eventSourceId: string, event: object, idempotencyKey: string, options?: AppendOptions): Promise<IdempotentAppendResult> {
-        await this.requireIdempotentAppends(idempotencyKey);
+        const transportGeneration = await this.requireIdempotentAppends(idempotencyKey);
+        validateIdempotentAppendEvent(event);
         return this.appendSingle(eventSourceId, event, options, async (request, namedTags) => {
-            const sequences = this._connection.eventSequences;
             const keyedRequest = { ...request, IdempotencyKey: idempotencyKey };
+            const sequences = this.getIdempotentAppendClient(transportGeneration);
             const response = await sendIdempotentAppend(() => namedTags.length === 0
                 ? sequences.appendOnce(keyedRequest)
                 : sequences.appendOnceWithNamedTags({ ...keyedRequest, NamedTags: toContractsNamedTags(namedTags) }));
@@ -298,19 +300,42 @@ export class EventSequence implements IEventSequence {
 
     /** @inheritdoc */
     async appendManyOnce(eventSourceId: string, events: object[], idempotencyKey: string, options?: AppendOptions): Promise<IdempotentAppendResult[]> {
-        await this.requireIdempotentAppends(idempotencyKey);
+        const transportGeneration = await this.requireIdempotentAppends(idempotencyKey);
+        for (const event of events) validateIdempotentAppendEvent(event);
         const prepared = prepareBatchAppend(eventSourceId, events, options);
         const { results } = await this.appendBatch(prepared, async wireEvents => {
-            const envelope = await this.sendAppendManyOnce(prepared, wireEvents, idempotencyKey);
+            const envelope = await this.sendAppendManyOnce(prepared, wireEvents, idempotencyKey, transportGeneration);
             const response = ensureCommandResponse('append many events once', envelope);
             return { results: this.toAppendManyOnceResults(response, wireEvents.length) };
         }, result => !result.wasAlreadyAppended);
         return results;
     }
 
-    private async requireIdempotentAppends(key: string): Promise<void> {
+    private async requireIdempotentAppends(key: string): Promise<number> {
         validateIdempotencyKey(key);
-        if (!await this._connection.hasKernelCapability(idempotentAppendsCapability)) throw new IdempotentAppendsNotSupported();
+        // A capability result cannot certify a transport installed while the check was in flight.
+        const transportGeneration = this._connection.transportGeneration;
+        let supported: boolean;
+        try {
+            supported = await this._connection.hasKernelCapability(idempotentAppendsCapability);
+        } finally {
+            this.requireIdempotentAppendTransport(transportGeneration);
+        }
+        if (!supported) throw new IdempotentAppendsNotSupported();
+        return transportGeneration;
+    }
+
+    private getIdempotentAppendClient(transportGeneration: number) {
+        // Check after selecting the client, then dispatch on that client without yielding.
+        const client = this._connection.eventSequences;
+        this.requireIdempotentAppendTransport(transportGeneration);
+        return client;
+    }
+
+    private requireIdempotentAppendTransport(transportGeneration: number): void {
+        if (this._connection.transportGeneration !== transportGeneration) {
+            throw new IdempotentAppendsNotSupported('The Chronicle transport changed before the keyed append was sent.');
+        }
     }
 
     /** @internal Checks that the sequence belongs to the supplied store and namespace. */
@@ -455,10 +480,10 @@ export class EventSequence implements IEventSequence {
             });
     }
 
-    private async sendAppendManyOnce(prepared: PreparedBatchAppend, wireEvents: WireBatchEvent[], idempotencyKey: string) {
+    private async sendAppendManyOnce(prepared: PreparedBatchAppend, wireEvents: WireBatchEvent[], idempotencyKey: string, transportGeneration: number) {
         const keys = wireEvents.map((_, index) => keyForBatchIndex(idempotencyKey, index));
         const request = { ...this.createBatchRequest(prepared), Tags: [] };
-        const eventSequences = this._connection.eventSequences;
+        const eventSequences = this.getIdempotentAppendClient(transportGeneration);
         return sendIdempotentAppend(() => prepared.namedTags.every(tagsForEvent => tagsForEvent.length === 0)
             ? eventSequences.appendManyOnce({ ...request, Events: wireEvents.map((Event, index) => ({ Event, IdempotencyKey: keys[index] })) })
             : eventSequences.appendManyOnceWithNamedTags({

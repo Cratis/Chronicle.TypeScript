@@ -85,11 +85,12 @@ export interface IEventSequence {
     /**
      * Appends a single event once for the given idempotency key.
      * @param eventSourceId - The identifier of the event source.
-     * @param event - The event to append.
+     * @param event - The event to append, decorated with `@eventType`.
      * @param idempotencyKey - A stable key of 1 to 512 characters. Do not include personal data.
      * @param options - Optional append options.
      * @returns The append result, including whether this call wrote the event or reused the key.
-     * @throws {@link IdempotentAppendsNotSupported} when the kernel cannot accept keyed appends.
+     * @throws {@link IdempotentAppendsNotSupported} when keyed appends are unsupported or unverified,
+     * or the transport changes before dispatch.
      */
     appendOnce(eventSourceId: string, event: object, idempotencyKey: string, options?: AppendOptions): Promise<IdempotentAppendResult>;
 
@@ -97,11 +98,12 @@ export interface IEventSequence {
      * Appends a batch once, deriving an idempotency key for each event from its zero-based position.
      * Keep the same event order when retrying.
      * @param eventSourceId - The identifier of the event source.
-     * @param events - The events to append.
+     * @param events - The events to append, each decorated with `@eventType`.
      * @param idempotencyKey - A stable batch key of 1 to 512 characters. Do not include personal data.
      * @param options - Optional append options shared by the events.
      * @returns One result per event, in order, with any key conflicts for the whole batch.
-     * @throws {@link IdempotentAppendsNotSupported} when the kernel cannot accept keyed appends.
+     * @throws {@link IdempotentAppendsNotSupported} when keyed appends are unsupported or unverified,
+     * or the transport changes before dispatch.
      */
     appendManyOnce(eventSourceId: string, events: object[], idempotencyKey: string, options?: AppendOptions): Promise<IdempotentAppendResult[]>;
 

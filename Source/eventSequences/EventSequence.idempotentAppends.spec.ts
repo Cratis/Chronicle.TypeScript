@@ -7,13 +7,22 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ChronicleConnection } from '../connection/index.js';
 import { NamedTag } from '../events/NamedTag.js';
 import { eventType } from '../events/eventTypeDecorator.js';
+import { tag } from '../events/tagDecorator.js';
 import type { IUnitOfWorkManager } from '../transactions/IUnitOfWorkManager.js';
+import type { AppendOptions } from './AppendOptions.js';
+import type { EventEnrichmentProvider } from './EventEnrichmentProvider.js';
 import { EventSequence } from './EventSequence.js';
 import { EventSequenceId } from './EventSequenceId.js';
-import type { AppendOptions } from './AppendOptions.js';
+import { IdempotentAppendsNotSupported } from './IdempotentAppendsNotSupported.js';
 
 @eventType('recorded-once')
 class Recorded {
+    constructor(readonly value: string) {}
+}
+
+@eventType('confirmed-once')
+@tag('confirmed')
+class Confirmed {
     constructor(readonly value: string) {}
 }
 
@@ -24,26 +33,39 @@ const singleResponse = { SequenceNumber: 11n, Outcome: WireOutcome.Committed };
 const batchResponse = { SequenceNumbers: [11n, 12n], Outcomes: [WireOutcome.Committed, WireOutcome.Committed] };
 const source = 'source';
 
-function setup(capabilities: string[] = ['idempotent-appends']) {
-    const eventSequences = {
+function createEventSequenceClient() {
+    return {
         appendOnce: vi.fn().mockResolvedValue({ Response: singleResponse }),
         appendOnceWithNamedTags: vi.fn().mockResolvedValue({ Response: singleResponse }),
         appendManyOnce: vi.fn().mockResolvedValue({ Response: batchResponse }),
         appendManyOnceWithNamedTags: vi.fn().mockResolvedValue({ Response: batchResponse }),
         append: vi.fn(), appendWithNamedTags: vi.fn(), appendManyForEventSources: vi.fn(), appendManyForEventSourcesWithNamedTags: vi.fn()
     };
+}
+
+function setup(capabilities: string[] = ['idempotent-appends'], providers: readonly EventEnrichmentProvider[] = []) {
+    const eventSequences = createEventSequenceClient();
+    let selected = eventSequences;
     const connection = {
-        eventSequences, hasKernelCapability: async (capability: string) => capabilities.includes(capability)
-    } as unknown as ChronicleConnection;
-    const sequence = new EventSequence(new EventSequenceId('outbox'), 'store', 'tenant', connection, {} as IUnitOfWorkManager);
-    return { sequence, eventSequences };
+        transportGeneration: 1,
+        get eventSequences() { return selected; },
+        hasKernelCapability: vi.fn(async (capability: string) => capabilities.includes(capability))
+    };
+    function replaceTransport() {
+        connection.transportGeneration++;
+        selected = createEventSequenceClient();
+        return selected;
+    }
+    const sequence = new EventSequence(new EventSequenceId('outbox'), 'store', 'tenant',
+        connection as unknown as ChronicleConnection, {} as IUnitOfWorkManager, undefined, undefined, undefined, providers);
+    return { sequence, eventSequences, connection, replaceTransport };
 }
 
 const methods = [
-    { method: 'appendOnce', invoke: async (sequence: EventSequence, id = key, options?: AppendOptions) =>
-        [await sequence.appendOnce(source, new Recorded('first'), id, options)] },
-    { method: 'appendManyOnce', invoke: async (sequence: EventSequence, id = key, options?: AppendOptions) =>
-        sequence.appendManyOnce(source, [new Recorded('first'), new Recorded('second')], id, options) }
+    { method: 'appendOnce', invoke: async (sequence: EventSequence, id = key, options?: AppendOptions, event: object = new Recorded('first')) =>
+        [await sequence.appendOnce(source, event, id, options)] },
+    { method: 'appendManyOnce', invoke: async (sequence: EventSequence, id = key, options?: AppendOptions, event: object = new Confirmed('second')) =>
+        sequence.appendManyOnce(source, [new Recorded('first'), event], id, options) }
 ] as const;
 
 for (const { method, invoke } of methods) {
@@ -68,6 +90,7 @@ for (const { method, invoke } of methods) {
                 ...(withNamedTags ? { NamedTags: [{ Name: 'kind', Value: 'order' }] } : {})
             });
             expect(JSON.parse(events[0].Event.Content)).toEqual({ value: 'first' });
+            if (method === 'appendManyOnce') expect(events[1].Event.Tags).toEqual(['confirmed', 'import']);
             expect(method === 'appendOnce' ? request.ConcurrencyScope : request.ConcurrencyScopes[0].Scope).toMatchObject({ SequenceNumber: 10n });
             expect(results.map(({ sequenceNumber, outcome, isSuccess }) => [sequenceNumber.value, outcome, isSuccess])).toEqual(
                 (method === 'appendOnce' ? [11n] : [11n, 12n]).map(number => [number, 'appended', true]));
@@ -76,6 +99,45 @@ for (const { method, invoke } of methods) {
         it('should refuse before sending any append if the connected kernel does not advertise idempotent appends', async () => {
             const { sequence, eventSequences } = setup(['scheduled-appends']);
             await expect(invoke(sequence)).rejects.toHaveProperty('name', 'IdempotentAppendsNotSupported');
+            for (const rpc of Object.values(eventSequences)) expect(rpc).not.toHaveBeenCalled();
+        });
+
+        it.each(['a successful capability check', 'a failed capability check', 'enrichment', 'client selection'] as const)(
+            'should refuse without sending when the transport changes during %s', async stage => {
+                const enrich = vi.fn<EventEnrichmentProvider>();
+                const { sequence, eventSequences, connection, replaceTransport } = setup(undefined, [enrich]);
+                switch (stage) {
+                    case 'a successful capability check':
+                    case 'a failed capability check':
+                        connection.hasKernelCapability.mockImplementationOnce(async () => {
+                            await Promise.resolve();
+                            replaceTransport();
+                            if (stage === 'a failed capability check') throw new Error('Capability check interrupted');
+                            return true;
+                        });
+                        break;
+                    case 'enrichment':
+                        enrich.mockImplementationOnce(async () => {
+                            await Promise.resolve();
+                            replaceTransport();
+                        });
+                        break;
+                    case 'client selection':
+                        vi.spyOn(connection, 'eventSequences', 'get').mockImplementationOnce(replaceTransport);
+                        break;
+                }
+
+                await expect(invoke(sequence)).rejects.toBeInstanceOf(IdempotentAppendsNotSupported);
+                if (stage.endsWith('capability check')) expect(enrich).not.toHaveBeenCalled();
+                for (const client of [eventSequences, connection.eventSequences]) {
+                    for (const rpc of Object.values(client)) expect(rpc).not.toHaveBeenCalled();
+                }
+            }
+        );
+
+        it('should reject an undecorated event without sending an append', async () => {
+            const { sequence, eventSequences } = setup();
+            await expect(invoke(sequence, key, undefined, {})).rejects.toBeInstanceOf(TypeError);
             for (const rpc of Object.values(eventSequences)) expect(rpc).not.toHaveBeenCalled();
         });
 
