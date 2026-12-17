@@ -1,0 +1,1318 @@
+{
+  "formatVersion": 1,
+  "kind": "kernelSemantics",
+  "license": "Copyright (c) Cratis. MIT; see LICENSE.",
+  "chronicle": {
+    "version": "19.251.0",
+    "commit": "7be082c"
+  },
+  "tsContracts": {
+    "version": "19.31.10",
+    "descriptorSha256": "3c7f9abb4dd49c146371442a2ca500d721bcebd6a69a9e9f84c3400cb74d9555"
+  },
+  "definitionSource": "Public fluent compiler output: one typed string-keyed child collection with one typed string-keyed grandchild collection and an explicit content parent key.",
+  "normalization": "Oracle input only: omit definition LastUpdated registration metadata, retained above and asserted against unchanged client output; v19.30.0 ProjectionDefinitionComparer.cs:38,48-53 treats it as nonstructural metadata and projection evaluation does not read it (ProjectionFactory.cs, ProjectionPipeline.cs:121-131). Supply root NoAutoMapProperties [] only when the compiler omits it. Omit Tombstone only when exactly false on event-schema headers (kernel Concepts/Events/EventType.cs:12 defaults false); retain it on wire event keys and in client assertions. Every other field and all schema bodies compare exactly.",
+  "compilerLastUpdated": {
+    "Value": "2076-03-19T15:53:49.000Z"
+  },
+  "wireDefinition": {
+    "EventSequenceId": "event-log",
+    "Identifier": "nested-string-children-fluent",
+    "ReadModel": "Root",
+    "IsActive": true,
+    "IsRewindable": true,
+    "InitialModelState": "{}",
+    "From": [
+      {
+        "Key": {
+          "Id": "NestedChildrenOpened",
+          "Generation": 1,
+          "Tombstone": false
+        },
+        "Value": {
+          "Properties": {
+            "title": "title"
+          },
+          "Key": "$eventSourceId",
+          "ParentKey": ""
+        }
+      }
+    ],
+    "Join": [],
+    "Children": {
+      "children": {
+        "IdentifiedBy": "childId",
+        "From": [
+          {
+            "Key": {
+              "Id": "NestedChildrenChildChanged",
+              "Generation": 1,
+              "Tombstone": false
+            },
+            "Value": {
+              "Properties": {},
+              "Key": "childId",
+              "ParentKey": ""
+            }
+          }
+        ],
+        "Join": [],
+        "Children": {
+          "leaves": {
+            "IdentifiedBy": "leafId",
+            "From": [
+              {
+                "Key": {
+                  "Id": "NestedChildrenLeafChanged",
+                  "Generation": 1,
+                  "Tombstone": false
+                },
+                "Value": {
+                  "Properties": {},
+                  "Key": "leafId",
+                  "ParentKey": "childId"
+                }
+              }
+            ],
+            "Join": [],
+            "Children": {},
+            "All": {
+              "Properties": {},
+              "IncludeChildren": false,
+              "AutoMap": 0
+            },
+            "RemovedWith": [],
+            "RemovedWithJoin": [],
+            "AutoMap": 0,
+            "Nested": {}
+          }
+        },
+        "All": {
+          "Properties": {},
+          "IncludeChildren": false,
+          "AutoMap": 0
+        },
+        "RemovedWith": [],
+        "RemovedWithJoin": [],
+        "AutoMap": 0,
+        "Nested": {}
+      }
+    },
+    "FromEvery": [],
+    "All": {
+      "Properties": {},
+      "IncludeChildren": false,
+      "AutoMap": 0
+    },
+    "RemovedWith": [],
+    "RemovedWithJoin": [],
+    "Tags": [],
+    "AutoMap": 2,
+    "Nested": {},
+    "NoAutoMapProperties": []
+  },
+  "readModel": {
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Root",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "title": "Child",
+            "type": "object",
+            "properties": {
+              "childId": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "leaves": {
+                "type": "array",
+                "items": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "Leaf",
+                  "type": "object",
+                  "properties": {
+                    "leafId": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "leafId",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "childId",
+              "label",
+              "leaves"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "children"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "eventSchemas": [
+    {
+      "eventType": {
+        "Id": "NestedChildrenOpened",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Opened",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "eventType": {
+        "Id": "NestedChildrenChildChanged",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "ChildChanged",
+        "type": "object",
+        "properties": {
+          "childId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "childId",
+          "label"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "eventType": {
+        "Id": "NestedChildrenLeafChanged",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "LeafChanged",
+        "type": "object",
+        "properties": {
+          "childId": {
+            "type": "string"
+          },
+          "leafId": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "childId",
+          "leafId",
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "events": [
+    {
+      "context": {
+        "eventType": {
+          "Id": "NestedChildrenOpened",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "0",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "title": "First root"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "NestedChildrenOpened",
+          "Generation": 1
+        },
+        "eventSourceId": "B",
+        "sequenceNumber": "1",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "title": "Second root"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "NestedChildrenChildChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "2",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "childId": "shared",
+        "label": "A child"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "NestedChildrenChildChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "B",
+        "sequenceNumber": "3",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "childId": "shared",
+        "label": "B child"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "NestedChildrenChildChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "4",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "childId": "sibling",
+        "label": "A sibling"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "NestedChildrenLeafChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "5",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "childId": "shared",
+        "leafId": "leaf-1",
+        "value": "A first"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "NestedChildrenLeafChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "B",
+        "sequenceNumber": "6",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "childId": "shared",
+        "leafId": "leaf-1",
+        "value": "B first"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "NestedChildrenLeafChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "7",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "childId": "shared",
+        "leafId": "leaf-2",
+        "value": "A second"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "NestedChildrenLeafChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "8",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "childId": "sibling",
+        "leafId": "leaf-1",
+        "value": "A sibling first"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "NestedChildrenLeafChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "9",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "childId": "shared",
+        "leafId": "leaf-1",
+        "value": "A updated"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "NestedChildrenLeafChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "B",
+        "sequenceNumber": "10",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "childId": "shared",
+        "leafId": "leaf-1",
+        "value": "B updated"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "NestedChildrenChildChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "11",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "childId": "shared",
+        "label": "A child updated"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "sequenceNumber": "0",
+      "engineState": {
+        "A": {
+          "children": [],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": []
+        }
+      }
+    },
+    {
+      "sequenceNumber": "1",
+      "engineState": {
+        "A": {
+          "children": [],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        },
+        "B": {
+          "children": [],
+          "__initialized": true,
+          "id": "B",
+          "title": "Second root",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": []
+        },
+        "B": {
+          "id": "B",
+          "title": "Second root",
+          "children": []
+        }
+      }
+    },
+    {
+      "sequenceNumber": "2",
+      "engineState": {
+        "A": {
+          "children": [
+            {
+              "leaves": [],
+              "childId": "shared",
+              "label": "A child"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        },
+        "B": {
+          "children": [],
+          "__initialized": true,
+          "id": "B",
+          "title": "Second root",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "leaves": []
+            }
+          ]
+        },
+        "B": {
+          "id": "B",
+          "title": "Second root",
+          "children": []
+        }
+      }
+    },
+    {
+      "sequenceNumber": "3",
+      "engineState": {
+        "A": {
+          "children": [
+            {
+              "leaves": [],
+              "childId": "shared",
+              "label": "A child"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        },
+        "B": {
+          "children": [
+            {
+              "leaves": [],
+              "childId": "shared",
+              "label": "B child"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "title": "Second root",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "leaves": []
+            }
+          ]
+        },
+        "B": {
+          "id": "B",
+          "title": "Second root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "B child",
+              "leaves": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sequenceNumber": "4",
+      "engineState": {
+        "A": {
+          "children": [
+            {
+              "leaves": [],
+              "childId": "shared",
+              "label": "A child"
+            },
+            {
+              "leaves": [],
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        },
+        "B": {
+          "children": [
+            {
+              "leaves": [],
+              "childId": "shared",
+              "label": "B child"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "title": "Second root",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "leaves": []
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling",
+              "leaves": []
+            }
+          ]
+        },
+        "B": {
+          "id": "B",
+          "title": "Second root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "B child",
+              "leaves": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sequenceNumber": "5",
+      "engineState": {
+        "A": {
+          "children": [
+            {
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A first"
+                }
+              ],
+              "childId": "shared",
+              "label": "A child"
+            },
+            {
+              "leaves": [],
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        },
+        "B": {
+          "children": [
+            {
+              "leaves": [],
+              "childId": "shared",
+              "label": "B child"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "title": "Second root",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A first"
+                }
+              ]
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling",
+              "leaves": []
+            }
+          ]
+        },
+        "B": {
+          "id": "B",
+          "title": "Second root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "B child",
+              "leaves": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sequenceNumber": "6",
+      "engineState": {
+        "A": {
+          "children": [
+            {
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A first"
+                }
+              ],
+              "childId": "shared",
+              "label": "A child"
+            },
+            {
+              "leaves": [],
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        },
+        "B": {
+          "children": [
+            {
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "B first"
+                }
+              ],
+              "childId": "shared",
+              "label": "B child"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "title": "Second root",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A first"
+                }
+              ]
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling",
+              "leaves": []
+            }
+          ]
+        },
+        "B": {
+          "id": "B",
+          "title": "Second root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "B child",
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "B first"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sequenceNumber": "7",
+      "engineState": {
+        "A": {
+          "children": [
+            {
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A first"
+                },
+                {
+                  "leafId": "leaf-2",
+                  "value": "A second"
+                }
+              ],
+              "childId": "shared",
+              "label": "A child"
+            },
+            {
+              "leaves": [],
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        },
+        "B": {
+          "children": [
+            {
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "B first"
+                }
+              ],
+              "childId": "shared",
+              "label": "B child"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "title": "Second root",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A first"
+                },
+                {
+                  "leafId": "leaf-2",
+                  "value": "A second"
+                }
+              ]
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling",
+              "leaves": []
+            }
+          ]
+        },
+        "B": {
+          "id": "B",
+          "title": "Second root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "B child",
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "B first"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sequenceNumber": "8",
+      "engineState": {
+        "A": {
+          "children": [
+            {
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A first"
+                },
+                {
+                  "leafId": "leaf-2",
+                  "value": "A second"
+                }
+              ],
+              "childId": "shared",
+              "label": "A child"
+            },
+            {
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A sibling first"
+                }
+              ],
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        },
+        "B": {
+          "children": [
+            {
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "B first"
+                }
+              ],
+              "childId": "shared",
+              "label": "B child"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "title": "Second root",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A first"
+                },
+                {
+                  "leafId": "leaf-2",
+                  "value": "A second"
+                }
+              ]
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling",
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A sibling first"
+                }
+              ]
+            }
+          ]
+        },
+        "B": {
+          "id": "B",
+          "title": "Second root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "B child",
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "B first"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sequenceNumber": "9",
+      "engineState": {
+        "A": {
+          "children": [
+            {
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A updated"
+                },
+                {
+                  "leafId": "leaf-2",
+                  "value": "A second"
+                }
+              ],
+              "childId": "shared",
+              "label": "A child"
+            },
+            {
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A sibling first"
+                }
+              ],
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        },
+        "B": {
+          "children": [
+            {
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "B first"
+                }
+              ],
+              "childId": "shared",
+              "label": "B child"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "title": "Second root",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A updated"
+                },
+                {
+                  "leafId": "leaf-2",
+                  "value": "A second"
+                }
+              ]
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling",
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A sibling first"
+                }
+              ]
+            }
+          ]
+        },
+        "B": {
+          "id": "B",
+          "title": "Second root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "B child",
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "B first"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sequenceNumber": "10",
+      "engineState": {
+        "A": {
+          "children": [
+            {
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A updated"
+                },
+                {
+                  "leafId": "leaf-2",
+                  "value": "A second"
+                }
+              ],
+              "childId": "shared",
+              "label": "A child"
+            },
+            {
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A sibling first"
+                }
+              ],
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        },
+        "B": {
+          "children": [
+            {
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "B updated"
+                }
+              ],
+              "childId": "shared",
+              "label": "B child"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "title": "Second root",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A updated"
+                },
+                {
+                  "leafId": "leaf-2",
+                  "value": "A second"
+                }
+              ]
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling",
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A sibling first"
+                }
+              ]
+            }
+          ]
+        },
+        "B": {
+          "id": "B",
+          "title": "Second root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "B child",
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "B updated"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sequenceNumber": "11",
+      "engineState": {
+        "A": {
+          "children": [
+            {
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A updated"
+                },
+                {
+                  "leafId": "leaf-2",
+                  "value": "A second"
+                }
+              ],
+              "childId": "shared",
+              "label": "A child updated"
+            },
+            {
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A sibling first"
+                }
+              ],
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        },
+        "B": {
+          "children": [
+            {
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "B updated"
+                }
+              ],
+              "childId": "shared",
+              "label": "B child"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "title": "Second root",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child updated",
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A updated"
+                },
+                {
+                  "leafId": "leaf-2",
+                  "value": "A second"
+                }
+              ]
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling",
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "A sibling first"
+                }
+              ]
+            }
+          ]
+        },
+        "B": {
+          "id": "B",
+          "title": "Second root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "B child",
+              "leaves": [
+                {
+                  "leafId": "leaf-1",
+                  "value": "B updated"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

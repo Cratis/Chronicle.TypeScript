@@ -21,7 +21,7 @@ internal static class RequiredFixtures
         "joins-multiple-fluent.json", "joins-multiple-legacy.json", "joins-multiple-standard.json", "joins-multiple-automap.json", "joins-multiple-unrelated-root-update.json",
         "joins-initial-values-fluent.json", "joins-initial-values-missing.json",
         "joins-automap-disabled.json", "joins-root-key-collision.json", "joins-custom-key.json", "joins-initial-state.json", "joins-unrelated-root-update.json",
-        "children-typed-items.json", "children-untyped-items.json", "children-identifier-equals-key.json",
+        "children-typed-items.json", "children-untyped-items.json", "children-identifier-equals-key.json", "nested-string-children-fluent.json",
         "context-child-keys-fluent.json", "context-child-keys-legacy.json", "context-child-keys-standard.json",
         "count-children-root-first.json", "count-children-child-first.json",
         "add-children-lifecycle.json", "add-children-same-property.json", "add-children-leading-underscore.json",
