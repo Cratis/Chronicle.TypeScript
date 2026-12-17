@@ -52,6 +52,7 @@ export function getDecisionReadScope(read: IDecisionRead, sequence: EventSequenc
 }
 
 // Equal store and namespace names on another connection may be another kernel, so the connection must match as well.
+// A connection only reconnects to servers resolved from its own connection string, which serve the same Chronicle deployment.
 function matchesTarget(read: IDecisionRead, guard: Guard, sequence: EventSequence): boolean {
     return read.eventSequenceId === EventSequenceId.eventLog.value && sequence.id.value === EventSequenceId.eventLog.value
         && sequence.matchesTarget(read.eventStore, read.namespace) && sequence.usesConnection(guard.connection);

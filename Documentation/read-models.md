@@ -53,7 +53,7 @@ Pass an empty event array to validate the guards without writing events. The gua
 
 Inside an active unit of work, use `await store.decisionReads!.get(Model, key)` to fold and enroll the read. Commit validates the enrolled reads in the same batch as any buffered event-log appends, or validates the guards alone if there are no events. Do not supply an explicit concurrency scope for an enrolled key or stage appends to another sequence. If the guard is stale, `unitOfWork.isSuccess` is false and `unitOfWork.getDecisionConflicts?.()` identifies the models and keys to read again.
 
-> **Limitation:** a decision-read guard detects events appended after the read, but not a later redaction or revision of events the read already folded. If such a change happens between the read and the append, the append is still accepted, so the decision is based on history that has since changed. The guard cannot detect this until the client can send the kernel's mutation epoch with the guard.
+> **Limitation:** a decision-read guard detects later appends of the read model's event types for the guarded key. It does not detect a later redaction or revision of events the read already folded. Such a change does not by itself make the guard stale, so the decision can rest on history that has since changed. The guard cannot detect this until the client can send the kernel's mutation epoch with it.
 
 ## React to changes
 
