@@ -13,6 +13,7 @@ import { FailedPartition } from '../observation/FailedPartition.js';
 import { FailedPartitions } from '../observation/FailedPartitions.js';
 import { toObserverRunningState } from '../observation/toObserverRunningState.js';
 import type { ReadModelNamingPolicy } from '../readModels/ReadModelNamingPolicy.js';
+import type { ProjectionReadModelBinding } from '../readModels/ReadModels.js';
 import { getReadModelId } from '../readModels/readModel.js';
 import { assertUniqueReadModelIds } from '../readModels/assertUniqueReadModelIds.js';
 import { rootReadModelTypes } from '../readModels/rootReadModelTypes.js';
@@ -49,6 +50,9 @@ export const subscribeForRuntimeProjections = Symbol('subscribeForRuntimeProject
 
 /** Internal hook the read models use to query the event sequence a discovered projection observes. */
 export const eventSequenceIdForProjection = Symbol('eventSequenceIdForProjection');
+
+/** Internal hook the read models use to find the accepted projection of a read model that artifact metadata does not name. */
+export const projectionBindingForReadModel = Symbol('projectionBindingForReadModel');
 
 /**
  * Implements {@link IProjections}, managing discovery and registration of projections
@@ -303,6 +307,33 @@ export class Projections implements IProjections {
      */
     [eventSequenceIdForProjection](projectionId: string, type: Constructor, modelBound: boolean): string {
         return this.resolveEventSequenceIdFor(projectionId, modelBound ? { modelBound: type } : { declarative: type });
+    }
+
+    /**
+     * Finds the projection the kernel accepted for a read model: a runtime registration for its type, or a single
+     * discovered projection whose read model was inferred to it.
+     * @param readModelType - The read model type.
+     * @returns The binding, or undefined when no accepted projection maintains the read model.
+     */
+    [projectionBindingForReadModel](readModelType: Constructor): ProjectionReadModelBinding | undefined {
+        const runtimeId = this._runtime.findForModel(readModelType);
+        const definition = runtimeId !== undefined
+            ? this._runtime.definitionFor(runtimeId)
+            : this.singleAcceptedDefinitionFor(getReadModelId(readModelType));
+        if (!definition) return undefined;
+        const projectionId = String(definition.Identifier);
+        return {
+            projectionId,
+            readModelIdentifier: String(definition.ReadModel),
+            eventSequenceId: this._runtime.eventSequenceIdFor(projectionId) ?? this._eventSequenceIds.get(projectionId) ?? definition.EventSequenceId,
+            isActive: definition.IsActive !== false
+        };
+    }
+
+    private singleAcceptedDefinitionFor(readModelIdentifier: string): ProjectionDefinition | undefined {
+        const accepted = this._compiledDefinitions.filter(definition =>
+            definition.ReadModel === readModelIdentifier && this._eventSequenceIds.has(String(definition.Identifier)));
+        return accepted.length === 1 ? accepted[0] : undefined;
     }
 
     /** @inheritdoc */

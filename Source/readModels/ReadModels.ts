@@ -53,6 +53,20 @@ const unlimitedEventCount = BigInt('18446744073709551615');
  */
 export type ProjectionEventSequenceResolver = (projectionId: string, type: Constructor, modelBound: boolean) => string;
 
+/** The accepted projection maintaining a read model that artifact metadata does not name. */
+export type ProjectionReadModelBinding = {
+    readonly projectionId: string;
+    readonly readModelIdentifier: string;
+    readonly eventSequenceId: string;
+    readonly isActive: boolean;
+};
+
+/**
+ * Finds the accepted projection of a read model registered at runtime or inferred by a discovered projection.
+ * @param readModelType - The read model type.
+ */
+export type ProjectionReadModelBindingResolver = (readModelType: Constructor) => ProjectionReadModelBinding | undefined;
+
 interface ResolvedReadModel {
     readonly type: Constructor;
     readonly identifier: string;
@@ -81,7 +95,8 @@ export class ReadModels implements IReadModels {
         private readonly _isModelBoundProjectionRegistered?: (readModelType: Constructor) => boolean,
         private readonly _readModelNamingPolicy?: ReadModelNamingPolicy,
         private readonly _lifecycle?: ConnectionLifecycle,
-        private readonly _projectionEventSequenceFor?: ProjectionEventSequenceResolver
+        private readonly _projectionEventSequenceFor?: ProjectionEventSequenceResolver,
+        private readonly _projectionBindingFor?: ProjectionReadModelBindingResolver
     ) {
         this.materialized = new MaterializedReadModels(_eventStore, _namespace, _connection);
     }
@@ -510,7 +525,7 @@ export class ReadModels implements IReadModels {
     }
 
     private resolveReadModel<TReadModel>(readModelType: Constructor<TReadModel>): ResolvedReadModel {
-        const [resolved] = this.resolveReadModels(readModelType);
+        const [resolved = this.resolveProjectionBinding(readModelType)] = this.resolveReadModels(readModelType);
         const neverRegistered = resolved?.isModelBound && this._isModelBoundProjectionRegistered && !this._isModelBoundProjectionRegistered(readModelType);
         if (!resolved || neverRegistered) {
             throw new Error(hasModelBoundProperties(readModelType)
@@ -520,6 +535,20 @@ export class ReadModels implements IReadModels {
         return resolved;
     }
 
+
+    private resolveProjectionBinding(readModelType: Constructor): ResolvedReadModel | undefined {
+        const binding = this._projectionBindingFor?.(readModelType);
+        if (!binding) return undefined;
+        return {
+            type: readModelType,
+            identifier: binding.readModelIdentifier,
+            resolveEventSequenceId: () => binding.eventSequenceId,
+            observerType: ContractReadModelObserverType.Projection,
+            observerIdentifier: binding.projectionId,
+            schema: this.getReadModelSchema(readModelType, binding.readModelIdentifier),
+            isActive: binding.isActive
+        };
+    }
 
     private toDefinition(readModel: ResolvedReadModel) {
         return buildReadModelDefinition({
