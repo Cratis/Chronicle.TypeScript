@@ -360,7 +360,8 @@ export class ChronicleConnection implements ChronicleServices {
     disconnect(): void {
         this._transportGeneration++;
         this._isConnected = false;
-        this._clientsReady = undefined;
+        // _clientsReady is kept: a pending build rejects through the abort, and installed clients stay on the closed
+        // channel, so a terminally failed client does not quietly open a new one. resetChannel() replaces it.
         this._disconnectController.abort(new DOMException('Chronicle connection was disconnected.', 'AbortError'));
         if (!this._isDisposed) this._disconnectController = new AbortController();
         this._channel?.close();

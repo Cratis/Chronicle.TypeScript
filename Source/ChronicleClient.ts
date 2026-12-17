@@ -493,7 +493,6 @@ export class ChronicleClient implements IChronicleClient {
         if (this._isDisposed) return;
         this._consecutiveCredentialRejections = 0;
         this._logger.info('Reconnected to Chronicle kernel', { attempt });
-        if (this._isDisposed) return;
         await this.startKernelKeepAlive();
         if (this._isDisposed) return;
         this._sessionEstablishedAt = this._timing.now();
