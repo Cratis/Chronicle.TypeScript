@@ -44,6 +44,9 @@ type PreparedProjectionRegistration = {
 /** Internal registration step shared with the event store's subscription pass. */
 export const prepareProjectionRegistration = Symbol('prepareProjectionRegistration');
 
+/** Internal hook the event store sets to subscribe to source stores before a runtime projection on an inbox is registered. */
+export const subscribeForRuntimeProjections = Symbol('subscribeForRuntimeProjections');
+
 /**
  * Implements {@link IProjections}, managing discovery and registration of projections
  * with the Chronicle Kernel.
@@ -57,6 +60,9 @@ export class Projections implements IProjections {
     private readonly _eventSequenceIds = new Map<string, string>();
     private _compiledDefinitions: ProjectionDefinition[] = [];
     private _registrationVersion = 0;
+
+    /** Subscribes to the source stores a runtime projection reads from through an inbox, before it is registered. */
+    [subscribeForRuntimeProjections]?: (definitions: readonly ProjectionDefinition[]) => Promise<void>;
 
     private readonly _logger: ReturnType<typeof createLogger>;
 
@@ -203,7 +209,11 @@ export class Projections implements IProjections {
             .filter((type): type is Constructor => type !== undefined);
         assertUniqueReadModelIds([...rootReadModelTypes(this._clientArtifacts), ...inferred, ...this._runtime.readModelTypes, readModelType]);
         const compiled = this.compiler().compileFor(readModelType, define, identifier);
-        await this._runtime.register(readModelType, compiled, define ? 'fluent' : 'modelBound', definition => this.registerDefinitions(definition));
+        await this._runtime.register(readModelType, compiled, define ? 'fluent' : 'modelBound', async definition => {
+            // The inbox only receives what the store subscribes to; without this the projection sees no events until the next registration.
+            await this[subscribeForRuntimeProjections]?.(definition.definitions);
+            await this.registerDefinitions(definition);
+        });
         if (discoveredModelBound) {
             this._modelBound.delete(identifier);
             this._compiledDefinitions = this._compiledDefinitions.filter(definition => definition.Identifier !== identifier);

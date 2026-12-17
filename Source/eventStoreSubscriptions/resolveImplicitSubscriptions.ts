@@ -14,17 +14,45 @@ import { getReducerMetadata } from '../reducers/reducer.js';
 import { ReducerEventDispatcher } from '../reducers/ReducerEventDispatcher.js';
 import { handledEventTypes, resolveObserverEventSequence, sourceStoreOf } from './resolveObserverEventSequence.js';
 
+/** An external subscription to plan: the source store and the event types read from its inbox. */
+export type ImplicitSubscription = { readonly sourceEventStore: string; readonly eventTypes: readonly EventTypeId[] };
+
+type Interests = Map<string, Set<string>>;
+
+function addInterests(subscriptions: Interests, source: string, ids: Iterable<string>): void {
+    let types = subscriptions.get(source);
+    if (!types) subscriptions.set(source, types = new Set());
+    for (const id of ids) types.add(id);
+}
+
+function addProjectionInterests(subscriptions: Interests, projections: readonly ProjectionDefinition[]): void {
+    for (const definition of projections) {
+        if (definition.EventSequenceId.startsWith(EventSequenceId.inboxPrefix)) {
+            addInterests(subscriptions, definition.EventSequenceId.slice(EventSequenceId.inboxPrefix.length), projectionSubscriptionEventTypes(definition));
+        }
+    }
+}
+
+function toSubscriptions(subscriptions: Interests): readonly ImplicitSubscription[] {
+    return [...subscriptions.keys()].sort().map(sourceEventStore => ({
+        sourceEventStore,
+        eventTypes: [...subscriptions.get(sourceEventStore)!].sort().map(id => new EventTypeId(id))
+    }));
+}
+
+/** Plans external subscriptions for projections alone, such as those registered at runtime. */
+export function resolveProjectionSubscriptions(projections: readonly ProjectionDefinition[]): readonly ImplicitSubscription[] {
+    const subscriptions: Interests = new Map();
+    addProjectionInterests(subscriptions, projections);
+    return toSubscriptions(subscriptions);
+}
+
 /** Plans external subscriptions for observers and projections, unifying interests by source store and event type id. */
 export function resolveImplicitSubscriptions(artifacts: IClientArtifactsProvider, currentStore: string, projections: readonly ProjectionDefinition[] = []):
-    readonly { sourceEventStore: string; eventTypes: readonly EventTypeId[] }[] {
+    readonly ImplicitSubscription[] {
     const { eventTypes } = artifacts;
-    const subscriptions = new Map<string, Set<string>>();
-
-    function add(source: string, ids: Iterable<string>): void {
-        let types = subscriptions.get(source);
-        if (!types) subscriptions.set(source, types = new Set());
-        for (const id of ids) types.add(id);
-    }
+    const subscriptions: Interests = new Map();
+    const add = (source: string, ids: Iterable<string>) => addInterests(subscriptions, source, ids);
 
     function collect(observer: Constructor, explicitSequence: string | undefined, handledIds: () => readonly string[]): void {
         if (explicitSequence !== undefined) {
@@ -47,14 +75,6 @@ export function resolveImplicitSubscriptions(artifacts: IClientArtifactsProvider
             () => new ReducerEventDispatcher(reducer, eventTypes).eventTypes.map(event => event.id));
     }
 
-    for (const definition of projections) {
-        if (definition.EventSequenceId.startsWith(EventSequenceId.inboxPrefix)) {
-            add(definition.EventSequenceId.slice(EventSequenceId.inboxPrefix.length), projectionSubscriptionEventTypes(definition));
-        }
-    }
-
-    return [...subscriptions.keys()].sort().map(sourceEventStore => ({
-        sourceEventStore,
-        eventTypes: [...subscriptions.get(sourceEventStore)!].sort().map(id => new EventTypeId(id))
-    }));
+    addProjectionInterests(subscriptions, projections);
+    return toSubscriptions(subscriptions);
 }

@@ -27,7 +27,7 @@ import { EventTypes } from './events/EventTypes.js';
 import { IEventTypes } from './events/IEventTypes.js';
 import { Constraints } from './events/constraints/Constraints.js';
 import { IConstraints } from './events/constraints/IConstraints.js';
-import { prepareProjectionRegistration, Projections } from './projections/Projections.js';
+import { prepareProjectionRegistration, Projections, subscribeForRuntimeProjections } from './projections/Projections.js';
 import { IProjections } from './projections/IProjections.js';
 import { Graphs } from './projections/graphs/Graphs.js';
 import type { IGraphs } from './projections/graphs/IGraphs.js';
@@ -65,7 +65,8 @@ import { IWebhooks } from './webhooks/IWebhooks.js';
 import { Webhooks } from './webhooks/Webhooks.js';
 import { EventStoreSubscriptions } from './eventStoreSubscriptions/EventStoreSubscriptions.js';
 import { IEventStoreSubscriptions } from './eventStoreSubscriptions/IEventStoreSubscriptions.js';
-import { resolveImplicitSubscriptions } from './eventStoreSubscriptions/resolveImplicitSubscriptions.js';
+import { resolveImplicitSubscriptions, resolveProjectionSubscriptions } from './eventStoreSubscriptions/resolveImplicitSubscriptions.js';
+import { ImplicitSubscriptions } from './eventStoreSubscriptions/ImplicitSubscriptions.js';
 import { ExternalServices } from './externalServices/ExternalServices.js';
 import { IExternalServices } from './externalServices/IExternalServices.js';
 import { IdentityManager } from './identities/IdentityManager.js';
@@ -119,6 +120,7 @@ export class EventStore implements IEventStore {
     private readonly _sequences: Map<string, IEventSequence> = new Map();
     private readonly _constraints: Constraints;
     private readonly _projections: Projections;
+    private readonly _implicitSubscriptions: ImplicitSubscriptions;
     private _registrationAttempt = new ArtifactRegistrationAttempt();
 
     /** Gets a snapshot of the latest registration attempt, not observer readiness. */
@@ -175,6 +177,9 @@ export class EventStore implements IEventStore {
         this.patterns = new Patterns(name.value, namespace.value, _connection);
         this.webhooks = new Webhooks(name.value, _connection, this.eventTypes, artifacts);
         this.subscriptions = new EventStoreSubscriptions(this.eventTypes, name.value, _connection);
+        this._implicitSubscriptions = new ImplicitSubscriptions(this.subscriptions);
+        this._projections[subscribeForRuntimeProjections] = definitions =>
+            this._implicitSubscriptions.extend(resolveProjectionSubscriptions(definitions));
         this.seeding = new EventSeeding(name.value, _connection, artifacts);
         this.externalServices = new ExternalServices(name.value, _connection);
         this.identities = new IdentityManager(name.value, namespace.value, _connection);
@@ -269,14 +274,7 @@ export class EventStore implements IEventStore {
 
         await this.eventTypes.register();
         await this.eventSources.register();
-        for (const subscription of implicitSubscriptions) {
-            this._logger.debug('Registering implicit event store subscription', {
-                eventStore: this.name.value,
-                sourceEventStore: subscription.sourceEventStore
-            });
-            await this.subscriptions.subscribe(subscription.sourceEventStore, subscription.sourceEventStore,
-                builder => subscription.eventTypes.forEach(type => builder.withEventType(type)));
-        }
+        await this._implicitSubscriptions.subscribeAll(implicitSubscriptions);
         await Promise.all([
             this.constraints.register(),
             this._projections.register(recordProjection),
