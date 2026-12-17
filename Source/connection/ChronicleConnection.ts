@@ -132,6 +132,8 @@ export class ChronicleConnection implements ChronicleServices {
     private _clientsReady?: Promise<void>;
     private _transportGeneration = 0;
     private _latestBuild = 0;
+    private _disconnectController = new AbortController();
+    private _isDisposed = false;
 
     constructor(private readonly _options: ChronicleConnectionOptions) {
         if (_options.connectionString) {
@@ -304,14 +306,29 @@ export class ChronicleConnection implements ChronicleServices {
         return this._compatibility.capabilities.includes(capability);
     }
 
-    private startClientCreation(): Promise<void> {
-        return runInBackgroundContext(() => this.createClients());
+    private async startClientCreation(): Promise<void> {
+        const signal = this._disconnectController.signal;
+        signal.throwIfAborted();
+        let onDisconnect!: () => void;
+        const disconnected = new Promise<never>((_resolve, reject) => {
+            onDisconnect = () => reject(signal.reason);
+            signal.addEventListener('abort', onDisconnect, { once: true });
+        });
+        try {
+            // Reject waiters immediately, even if address resolution or selection is still blocked.
+            await Promise.race([runInBackgroundContext(() => this.createClients(signal)), disconnected]);
+        } finally {
+            signal.removeEventListener('abort', onDisconnect);
+        }
     }
 
     async connect(): Promise<void> {
+        const signal = this._disconnectController.signal;
         await (this._clientsReady ??= this.startClientCreation());
+        signal.throwIfAborted();
         // The bounded compatibility RPC establishes transport readiness and contract support together.
         await this._compatibility.verify();
+        signal.throwIfAborted();
         this._isConnected = true;
     }
 
@@ -343,14 +360,19 @@ export class ChronicleConnection implements ChronicleServices {
     disconnect(): void {
         this._transportGeneration++;
         this._isConnected = false;
+        // _clientsReady is kept: a pending build rejects through the abort, and installed clients stay on the closed
+        // channel, so a terminally failed client does not quietly open a new one. resetChannel() replaces it.
+        this._disconnectController.abort(new DOMException('Chronicle connection was disconnected.', 'AbortError'));
+        if (!this._isDisposed) this._disconnectController = new AbortController();
         this._channel?.close();
     }
 
     dispose(): void {
+        this._isDisposed = true;
         this.disconnect();
     }
 
-    private async createClients(): Promise<void> {
+    private async createClients(signal: AbortSignal): Promise<void> {
         const build = ++this._latestBuild;
         const channelOptions: ChannelOptions = {};
 
@@ -366,8 +388,10 @@ export class ChronicleConnection implements ChronicleServices {
         // on every call, so every connect/reconnect attempt picks up membership and load
         // changes rather than pinning to whatever was selected at startup.
         const candidates = await this._addressResolver.resolve(this._connectionString);
+        signal.throwIfAborted();
         this.warnWhenTlsValidationIsSkipped(candidates);
         const selected = await this._loadBalancerStrategy.select(candidates);
+        signal.throwIfAborted();
         // A build superseded by a later reset creates no channel and installs nothing; its callers get the newer clients.
         if (build !== this._latestBuild) return this._clientsReady;
         const serverAddress = formatServerAddress(selected);
