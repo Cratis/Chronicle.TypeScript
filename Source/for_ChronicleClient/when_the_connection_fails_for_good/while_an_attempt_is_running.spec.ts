@@ -14,6 +14,7 @@ const transport = vi.hoisted(() => ({
     disconnect: vi.fn(),
     getVersionInfo: vi.fn(),
     allEventStores: vi.fn(),
+    keepAliveStart: vi.fn(),
     lost: undefined as ((reason: string, error: unknown) => void) | undefined
 }));
 
@@ -32,7 +33,7 @@ vi.mock('../../connection/KernelKeepAlive', () => ({
         constructor(_connections: unknown, onLost: (reason: string, error: unknown) => void) {
             transport.lost = onLost;
         }
-        async start() {}
+        start = transport.keepAliveStart;
     }
 }));
 
@@ -54,6 +55,7 @@ describe('when a connection fails for good while an attempt is running', () => {
         transport.connect.mockResolvedValue(undefined);
         transport.getVersionInfo.mockResolvedValue({});
         transport.allEventStores.mockResolvedValue({ IsAuthorized: true, Data: [] });
+        transport.keepAliveStart.mockResolvedValue(undefined);
         client = new ChronicleClient(ChronicleOptions.fromConnectionString('chronicle://localhost:35000', { discoveryPatterns: [] }));
         failure = new IncompatibleChronicleServer('The server is incompatible.');
     });
@@ -62,6 +64,11 @@ describe('when a connection fails for good while an attempt is running', () => {
         client.dispose();
         vi.useRealTimers();
     });
+
+    function storeFailure(): void {
+        // A terminal failure stored by another path, such as an in-flight call's third rejected sign-in.
+        (client as unknown as { failConnection(error: Error): void }).failConnection(failure);
+    }
 
     /** Starts a reconnect whose attempt waits on the returned channel, while an earlier call is still in flight. */
     async function reconnectingWithACallInFlight() {
@@ -81,14 +88,23 @@ describe('when a connection fails for good while an attempt is running', () => {
     it('should end a running reconnect with the failure instead of trying again', async () => {
         const { inFlight, inFlightCall, attempt } = await reconnectingWithACallInFlight();
 
+        let settled = false;
+        const waiting = Promise.allSettled([client.getEventStores()]).finally(() => { settled = true; });
+        await vi.advanceTimersByTimeAsync(0);
         inFlight.reject(failure);
         await vi.advanceTimersByTimeAsync(0);
         attempt.reject(new Error('connection unavailable'));
-        await vi.advanceTimersByTimeAsync(60_000);
+        await vi.advanceTimersByTimeAsync(0);
 
-        transport.connect.mock.calls.should.have.lengthOf(2);
-        const [result] = await inFlightCall;
+        // Settled without waiting out a back-off.
+        settled.should.be.true;
+        const [result] = await waiting;
         result.status.should.equal('rejected');
+        if (result.status === 'rejected') result.reason.should.equal(failure);
+        await vi.advanceTimersByTimeAsync(60_000);
+        transport.resetChannel.mock.calls.should.have.lengthOf(2);
+        transport.connect.mock.calls.should.have.lengthOf(2);
+        (await inFlightCall)[0].status.should.equal('rejected');
     });
 
     it('should fail a caller waiting on the reconnect without making its call', async () => {
@@ -105,6 +121,25 @@ describe('when a connection fails for good while an attempt is running', () => {
         result.status.should.equal('rejected');
         if (result.status === 'rejected') result.reason.should.equal(failure);
         transport.allEventStores.mock.calls.should.have.lengthOf(2);
+        transport.getVersionInfo.mock.calls.should.have.lengthOf(1);
+        transport.keepAliveStart.mock.calls.should.have.lengthOf(1);
+    });
+
+    it('should not rebuild the channel when the connection fails for good while waiting to recover a lost session', async () => {
+        await client.getEventStores();
+        transport.lost!('keep-alive-session-lost', new Error('session lost'));
+        await vi.advanceTimersByTimeAsync(0);
+        const waiting = Promise.allSettled([client.getEventStores()]);
+        await vi.advanceTimersByTimeAsync(0);
+
+        storeFailure();
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        const [result] = await waiting;
+        result.status.should.equal('rejected');
+        if (result.status === 'rejected') result.reason.should.equal(failure);
+        transport.resetChannel.mock.calls.should.have.lengthOf(1);
+        transport.connect.mock.calls.should.have.lengthOf(1);
     });
 
     describe.each([
@@ -114,19 +149,24 @@ describe('when a connection fails for good while an attempt is running', () => {
         it('should fail the waiting caller with the failure without trying again or making its call', async () => {
             const attempt = deferred();
             transport.connect.mockReturnValueOnce(attempt.promise);
-            const waiting = Promise.allSettled([client.getEventStores()]);
+            let settled = false;
+            const waiting = Promise.allSettled([client.getEventStores()]).finally(() => { settled = true; });
             await vi.advanceTimersByTimeAsync(0);
             transport.connect.mock.calls.should.have.lengthOf(1);
 
-            // A terminal failure stored by another path, such as an in-flight call's third credential rejection.
-            (client as unknown as { failConnection(error: Error): void }).failConnection(failure);
+            storeFailure();
             finish(attempt);
-            await vi.advanceTimersByTimeAsync(60_000);
+            await vi.advanceTimersByTimeAsync(0);
 
+            // Settled without waiting out a back-off.
+            settled.should.be.true;
             const [result] = await waiting;
             result.status.should.equal('rejected');
             if (result.status === 'rejected') result.reason.should.equal(failure);
+            await vi.advanceTimersByTimeAsync(60_000);
             transport.connect.mock.calls.should.have.lengthOf(1);
+            transport.getVersionInfo.mock.calls.should.have.lengthOf(0);
+            transport.keepAliveStart.mock.calls.should.have.lengthOf(0);
             transport.allEventStores.mock.calls.should.have.lengthOf(0);
         });
     });

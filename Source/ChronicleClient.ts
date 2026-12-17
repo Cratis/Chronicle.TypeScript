@@ -345,29 +345,31 @@ export class ChronicleClient implements IChronicleClient {
                 // including the first — so membership and load changes are picked up. Verify
                 // the new channel's descriptor before registration or append can produce effects.
                 // Disposal can happen during any await; a disposed client starts no keep-alive and runs no callbacks.
+                // A terminal failure stored by another path ends the attempt before its next I/O.
+                if (this.attemptStopped()) break;
                 await this._connection.resetChannel();
-                if (this._isDisposed) break;
+                if (this.attemptStopped()) break;
                 await this._connection.connect();
-                if (this._isDisposed) break;
+                if (this.attemptStopped()) break;
 
                 this._logger.debug('Connecting to Chronicle kernel', { attempt: attempt + 1 });
 
                 // Probe with a real RPC call. gRPC connects lazily on the first call,
                 // so this effectively waits until the channel reaches READY or fails.
                 await this._connection.server.getVersionInfo({}, { signal: AbortSignal.timeout(10_000) });
-                if (this._isDisposed) break;
+                if (this.attemptStopped()) break;
 
                 this._consecutiveCredentialRejections = 0;
                 this._logger.info('Connected to Chronicle kernel');
                 await this.startKernelKeepAlive();
-                if (this._isDisposed) break;
+                if (this.attemptStopped()) break;
                 this._sessionEstablishedAt = this._timing.now();
                 await this._lifecycle.connected(error => {
                     this._logger.error('Connected lifecycle callback failed', {
                         error
                     });
                 });
-                if (this._isDisposed) break;
+                if (this.attemptStopped()) break;
                 return;
 
 
@@ -375,7 +377,7 @@ export class ChronicleClient implements IChronicleClient {
                 // An error caused by disposal is not a failed attempt.
                 if (this._isDisposed) break;
                 // A terminal failure stored meanwhile (for example by an in-flight RPC) ends the loop.
-                if (this._connectionFailure) throw this._connectionFailure;
+                if (this._connectionFailure) this.endWithStoredFailure();
                 const terminal = this.terminalConnectionError(error);
                 if (terminal) {
                     this.failConnection(terminal);
@@ -384,7 +386,6 @@ export class ChronicleClient implements IChronicleClient {
                 attempt++;
                 const delayMs = await this.backOff(attempt, 'Connection attempt failed, retrying', error);
                 this._logger.verbose('Backed off before next connection attempt', { attempt, delayMs });
-                if (this._connectionFailure) throw this._connectionFailure;
             }
         }
 
@@ -461,6 +462,7 @@ export class ChronicleClient implements IChronicleClient {
         if (ChronicleClient.isSessionLost(reason)) {
             await this.waitBeforeSessionReconnect(error);
             if (this._isDisposed) return;
+            if (this._connectionFailure) this.endWithStoredFailure();
         }
 
         await this.reconnectWithRetry();
@@ -495,7 +497,7 @@ export class ChronicleClient implements IChronicleClient {
             } catch (reconnectError) {
                 if (this._isDisposed) return;
                 // A terminal failure stored meanwhile (for example by an in-flight RPC) ends the loop.
-                if (this._connectionFailure) throw this._connectionFailure;
+                if (this._connectionFailure) this.endWithStoredFailure();
                 const terminal = this.terminalConnectionError(reconnectError);
                 if (terminal) {
                     this.failConnection(terminal);
@@ -503,28 +505,45 @@ export class ChronicleClient implements IChronicleClient {
                 }
                 attempt++;
                 await this.backOff(attempt, 'Reconnect attempt failed, retrying', reconnectError);
-                if (this._connectionFailure) throw this._connectionFailure;
             }
         }
     }
 
     private async reconnectOnce(attempt: number): Promise<void> {
+        if (this.attemptStopped()) return;
         await this._connection.resetChannel();
-        if (this._isDisposed) return;
+        if (this.attemptStopped()) return;
         await this._connection.connect();
-        if (this._isDisposed) return;
+        if (this.attemptStopped()) return;
         await this._connection.server.getVersionInfo({}, { signal: AbortSignal.timeout(10_000) });
-        if (this._isDisposed) return;
+        if (this.attemptStopped()) return;
         this._consecutiveCredentialRejections = 0;
         this._logger.info('Reconnected to Chronicle kernel', { attempt });
         await this.startKernelKeepAlive();
-        if (this._isDisposed) return;
+        if (this.attemptStopped()) return;
         this._sessionEstablishedAt = this._timing.now();
         await this._lifecycle.connected(connectedError => {
             this._logger.error('Connected lifecycle callback failed after reconnect', {
                 error: connectedError
             });
         });
+        this.attemptStopped();
+    }
+
+    /**
+     * Tells a running connect or reconnect attempt whether to stop: true when the client was disposed, and a throw of the
+     * stored terminal failure when the connection failed for good meanwhile, so the attempt does no further I/O.
+     */
+    private attemptStopped(): boolean {
+        if (this._isDisposed) return true;
+        if (this._connectionFailure) throw this._connectionFailure;
+        return false;
+    }
+
+    /** Ends a retry loop with the stored terminal failure, releasing any channel or keep-alive its attempt set up meanwhile. */
+    private endWithStoredFailure(): never {
+        this.releaseTransport();
+        throw this._connectionFailure;
     }
 
     /**
@@ -704,6 +723,10 @@ export class ChronicleClient implements IChronicleClient {
         void this._lifecycle.failed(error, failure => {
             this._logger.error('Failed lifecycle callback failed', { error: failure });
         });
+        this.releaseTransport();
+    }
+
+    private releaseTransport(): void {
         this._keepAliveAbortController?.abort();
         this._connection.disconnect();
         if (this._watchdogHandle) {
@@ -713,6 +736,8 @@ export class ChronicleClient implements IChronicleClient {
     }
 
     private backgroundConnectionFailed(reason: string, error: unknown): void {
+        // A disposed client has already released its transport and reports nothing more.
+        if (this._isDisposed) return;
         this.failConnection(error instanceof Error ? error : new Error(String(error)));
         this._logger.error('Background connection recovery failed; create a new client after correcting the server', {
             reason,
