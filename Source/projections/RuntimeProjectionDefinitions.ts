@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { ProjectionDefinition } from '@cratis/chronicle.contracts';
 import type { Constructor } from '@cratis/fundamentals';
 import type { CompiledProjectionDefinitions } from './CompiledProjectionDefinitions.js';
 
@@ -42,6 +43,11 @@ export class RuntimeProjectionDefinitions {
     /** Finds the acknowledged projection maintaining a read model. */
     findForModel(readModelType: Constructor): string | undefined {
         return Array.from(this._registered).find(([, entry]) => entry.readModelType === readModelType)?.[0];
+    }
+
+    /** Gets the definition of an acknowledged runtime projection. */
+    definitionFor(identifier: string): ProjectionDefinition | undefined {
+        return this._registered.get(identifier)?.compiled.definitions[0];
     }
 
     /** Gets the event sequence used by an acknowledged runtime projection. */
