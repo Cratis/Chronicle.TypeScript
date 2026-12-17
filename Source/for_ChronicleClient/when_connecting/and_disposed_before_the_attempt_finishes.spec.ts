@@ -83,3 +83,45 @@ describe.each([
     it('should reject the caller because the client was disposed', () =>
         (outcome as Error).message.should.equal('ChronicleClient was disposed during connection attempt.'));
 });
+
+describe.each([
+    ['a connected callback', 'connected'],
+    ['the log entry for the established connection', 'log']
+] as const)('when %s disposes the client during the initial connect', (_, trigger) => {
+    let client: ChronicleClient;
+    let outcome: unknown;
+
+    beforeEach(async () => {
+        vi.useFakeTimers();
+        vi.clearAllMocks();
+        transport.resetChannel.mockResolvedValue(undefined);
+        transport.connect.mockResolvedValue(undefined);
+        transport.getVersionInfo.mockResolvedValue({});
+        transport.allEventStores.mockResolvedValue({ IsAuthorized: true, Data: [] });
+        transport.startKeepAlive.mockResolvedValue(undefined);
+        const connected = vi.spyOn(ConnectionLifecycle.prototype, 'connected');
+        if (trigger === 'connected') connected.mockImplementation(async () => client.dispose());
+        const log = (entry: ChronicleLogEntry) => {
+            if (trigger === 'log' && entry.message === 'Connected to Chronicle kernel') client.dispose();
+        };
+        client = new ChronicleClient(ChronicleOptions.fromConnectionString('chronicle://localhost:35000', {
+            discoveryPatterns: [], logger: { log }
+        }));
+
+        const call = client.getEventStores().then(() => undefined, error => error);
+        await vi.advanceTimersByTimeAsync(15_000);
+        outcome = await call;
+    });
+
+    afterEach(() => {
+        client.dispose();
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    it('should not call the kernel for the caller', () => transport.allEventStores.mock.calls.should.have.lengthOf(0));
+    it('should not start keep-alive after disposal', () =>
+        transport.startKeepAlive.mock.calls.should.have.lengthOf(trigger === 'connected' ? 1 : 0));
+    it('should reject the caller because the client was disposed', () =>
+        (outcome as Error).message.should.equal('ChronicleClient was disposed during connection attempt.'));
+});

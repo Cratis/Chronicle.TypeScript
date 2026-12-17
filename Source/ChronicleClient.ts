@@ -362,6 +362,7 @@ export class ChronicleClient implements IChronicleClient {
                         error
                     });
                 });
+                if (this._isDisposed) break;
                 return;
 
 
@@ -399,6 +400,7 @@ export class ChronicleClient implements IChronicleClient {
 
         // Callers arriving during recovery must share its verdict, not create a competing channel.
         if (this._reconnectOperation) await this._reconnectOperation;
+        if (this._isDisposed) throw new Error('ChronicleClient was disposed during connection attempt.');
 
         if (this._lifecycle.isConnected) {
             return;
@@ -411,6 +413,7 @@ export class ChronicleClient implements IChronicleClient {
         }
 
         await this._connectOperation;
+        if (this._isDisposed) throw new Error('ChronicleClient was disposed during connection attempt.');
     }
 
     private async reconnect(reason: string, error: unknown): Promise<void> {
@@ -645,7 +648,8 @@ export class ChronicleClient implements IChronicleClient {
     }
 
     private async startKernelKeepAlive(): Promise<void> {
-        if (this.options.skipKeepAlive) return;
+        // dispose() aborts only the controller it sees; one created afterwards would never stop.
+        if (this.options.skipKeepAlive || this._isDisposed) return;
 
         this._keepAliveAbortController?.abort();
         this._keepAliveAbortController = new AbortController();

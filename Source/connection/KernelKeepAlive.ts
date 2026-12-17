@@ -99,6 +99,9 @@ export class KernelKeepAlive {
             'Timed out waiting for the first keep-alive from the kernel'
         );
 
+        // Stopped while waiting: answering now would register a client that is shutting down.
+        if (signal.aborted) return;
+
         if (first.done) {
             throw new Error('Connection service stream ended before sending first keep-alive');
         }
@@ -115,6 +118,9 @@ export class KernelKeepAlive {
                     this._idleTimeoutMs,
                     'No keep-alive received from the kernel within the idle timeout'
                 );
+
+                // A deliberate stop is not a lost connection, even when the stream moved first.
+                if (signal.aborted) return;
 
                 if (result.done) {
                     this.connectionLost('keep-alive-stream-ended', new Error('Keep-alive stream ended'));
