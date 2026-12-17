@@ -43,6 +43,8 @@ interface RegistrationContext {
     readonly store: EventStore;
     readonly add: Mock;
     readonly remove: Mock;
+    /** The subscriptions the kernel lists, which add and remove change as they are acknowledged. */
+    readonly subscriptions: Map<string, unknown>;
     readonly registerEventTypes: Mock;
     readonly observe: Mock;
     readonly registerProjection: Mock;
@@ -56,8 +58,16 @@ export function an_event_store(reactorType = ExternalReactor, overrides: Partial
             await new Promise<void>(resolve => options.signal.addEventListener('abort', () => resolve(), { once: true }));
         }
     })());
-    const add = vi.fn().mockResolvedValue({});
-    const remove = vi.fn().mockResolvedValue({});
+    const subscriptions = new Map<string, unknown>();
+    const add = vi.fn(async (request: { Subscriptions: { Identifier: string }[] }) => {
+        for (const definition of request.Subscriptions) subscriptions.set(definition.Identifier, definition);
+        return {};
+    });
+    const remove = vi.fn(async (request: { SubscriptionIds: string[] }) => {
+        for (const id of request.SubscriptionIds) subscriptions.delete(id);
+        return {};
+    });
+    const getSubscriptions = vi.fn(async () => ({ items: [...subscriptions.values()] }));
     const registerEventTypes = vi.fn().mockResolvedValue({});
     const registerProjection = vi.fn().mockResolvedValue({});
     const getObserverInformation = vi.fn().mockResolvedValue({});
@@ -65,7 +75,7 @@ export function an_event_store(reactorType = ExternalReactor, overrides: Partial
     const connection = new Proxy({}, {
         get: (_target, service) => {
             if (service === 'logger') return undefined;
-            if (service === 'eventStoreSubscriptions') return { add, remove };
+            if (service === 'eventStoreSubscriptions') return { add, remove, getSubscriptions };
             if (service === 'eventTypes') return { registerEventTypes };
             if (service === 'projections') return { register: registerProjection };
             if (service === 'observers') return { getObserverInformation };
@@ -77,7 +87,7 @@ export function an_event_store(reactorType = ExternalReactor, overrides: Partial
         eventTypes: [ExternalEvent, SecondEvent], reactors: [reactorType], reducers: [], readModels: [], projections: [],
         seeders: [], constraints: [], webhooks: [], eventTypeMigrations: [], globalForHandlers: [], ...overrides
     });
-    return { store, add, remove, registerEventTypes, observe, registerProjection, getObserverInformation };
+    return { store, add, remove, subscriptions, registerEventTypes, observe, registerProjection, getObserverInformation };
 }
 
 export { AmbiguousReactor, ExternalEvent, SecondEvent };

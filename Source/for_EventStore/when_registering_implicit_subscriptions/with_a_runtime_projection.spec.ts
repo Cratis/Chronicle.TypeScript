@@ -108,12 +108,23 @@ describe('when registering a projection at runtime', () => {
             expect(context.add.mock.calls).toEqual([subscriptionTo('other', 'external-event')]);
         });
 
-        it('should leave a subscription nothing else needs in place instead of removing it', async () => {
+        it('should remove a subscription only it needed when the store had none before', async () => {
             await registered();
             context.registerProjection.mockRejectedValue(new Error('rejected'));
             await expect(registerAtRuntime(builder => builder.from(ThirdEvent))).rejects.toThrow();
 
             expect(context.add.mock.calls).toEqual([subscriptionTo('third', 'third-event')]);
+            expect(context.remove.mock.calls).toEqual([[{ TargetEventStore: 'store', SubscriptionIds: ['third'] }]]);
+            expect(context.subscriptions.has('third')).toBe(false);
+        });
+
+        it('should put back the subscription its send replaced instead of removing it', async () => {
+            await registered();
+            context.subscriptions.set('third', { Identifier: 'third', SourceEventStore: 'third', EventTypes: [subscribedEvent('earlier-event')] });
+            context.registerProjection.mockRejectedValue(new Error('rejected'));
+            await expect(registerAtRuntime(builder => builder.from(ThirdEvent))).rejects.toThrow();
+
+            expect(context.add.mock.calls).toEqual([subscriptionTo('third', 'third-event'), subscriptionTo('third', 'earlier-event')]);
             expect(context.remove).not.toHaveBeenCalled();
         });
     });
