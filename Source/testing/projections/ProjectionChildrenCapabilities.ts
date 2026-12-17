@@ -8,6 +8,7 @@ import type { ChildrenDefinitionLike } from '../../projections/modelBound/childr
 import type { JsonSchema } from '../../schemas/JsonSchema.js';
 import { ProjectionValueChildrenCapabilities } from './ProjectionValueChildrenCapabilities.js';
 import { ProjectionContextChildKeyCapabilities } from './ProjectionContextChildKeyCapabilities.js';
+import { ProjectionCompositeChildKeyCapabilities } from './ProjectionCompositeChildKeyCapabilities.js';
 import type { ProjectionMappingValidation } from './ProjectionMappingValidation.js';
 
 /** Rejects an operation at a contract path, optionally naming the responsible declaration. */
@@ -38,6 +39,7 @@ export class ProjectionChildrenCapabilities {
             context.reject('InitialModelState', `children with initial model state ${kernelBacked}`);
         }
         ProjectionContextChildKeyCapabilities.validate(children, context);
+        ProjectionCompositeChildKeyCapabilities.validate(children, context);
         const owners = new Map<string, string>();
         for (const [property, child] of Object.entries(children)) {
             new ChildValidation(property, child, context, owners).validate();
@@ -119,6 +121,8 @@ class ChildValidation {
             this.reject(`${this.base}.IdentifiedBy`, `children without a direct identifying property ${kernelBacked}`);
         }
         const identity = items.properties?.[identifiedBy];
+        // ProjectionCompositeChildKeyCapabilities has already validated an object identifier.
+        if (identity?.type === 'object') return;
         if (items.properties !== undefined && !this.plainString(identity)) {
             this.reject(`${this.base}.IdentifiedBy`, `only a string child identifier is fixture-backed; other identifiers ${kernelBacked}`);
         }
@@ -157,7 +161,8 @@ class ChildValidation {
     }
 
     private keys(entry: FromRecord | RemovedWithRecord, eventSchema: JsonSchema, { path }: EntryLocation): void {
-        if (!ProjectionContextChildKeyCapabilities.matches(entry.Value.Key)) this.contentKey(entry, eventSchema, path);
+        const key = entry.Value.Key;
+        if (!ProjectionContextChildKeyCapabilities.matches(key) && !ProjectionCompositeChildKeyCapabilities.matches(key)) this.contentKey(entry, eventSchema, path);
         if (entry.Value.ParentKey && entry.Value.ParentKey !== '$eventSourceId') {
             this.reject(`${path}.ParentKey`, `parent keys other than the event source id ${kernelBacked}`);
         }
@@ -176,6 +181,7 @@ class ChildValidation {
         for (const [destination, expression] of Object.entries(entry.Value.Properties ?? {})) {
             const mappingPath = `${path}.Properties.${destination}`;
             if (destination === this.child.IdentifiedBy) {
+                if (ProjectionCompositeChildKeyCapabilities.matches(key)) this.reject(mappingPath, `explicit composite child identifier mappings ${kernelBacked}`);
                 if (expression !== key) this.reject(mappingPath, `mapping the child identifier from anything but the child key ${kernelBacked}`);
                 continue;
             }
