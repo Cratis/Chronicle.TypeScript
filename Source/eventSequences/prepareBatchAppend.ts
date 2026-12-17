@@ -18,7 +18,8 @@ import type { ConcurrencyScope } from './ConcurrencyScope.js';
 export function prepareBatchAppend(
     eventSourceIdOrEvents: string | EventForEventSourceId[],
     eventsOrOptions?: object[] | AppendOptions,
-    options?: AppendOptions
+    options?: AppendOptions,
+    allowScopeOnly = false
 ) {
     if (typeof eventSourceIdOrEvents !== 'string' && !Array.isArray(eventSourceIdOrEvents)) {
         throw new Error('Invalid arguments: first parameter must be an eventSourceId string or an array of { eventSourceId, event }.');
@@ -34,9 +35,7 @@ export function prepareBatchAppend(
         ? (eventsOrOptions as object[]).map(event => ({ eventSourceId: eventSourceIdOrEvents, event }))
         : eventSourceIdOrEvents;
     const appendOptions = typeof eventSourceIdOrEvents === 'string' ? options : eventsOrOptions as AppendOptions | undefined;
-    if (eventsForEventSourceIds.length === 0 && Object.keys(appendOptions?.concurrencyScopes ?? {}).length > 0) {
-        throw new Error('Chronicle requires at least one event to validate concurrency scopes.');
-    }
+    validateBatchScope(eventsForEventSourceIds.length, appendOptions, allowScopeOnly);
     const correlationId = appendOptions?.correlationId === undefined
         ? Guid.as(correlationIdManager.current.value) : Guid.as(appendOptions.correlationId);
     const batchCausationChain = causationManager.run(CausationType.appendManyEvents, { count: String(eventsForEventSourceIds.length) },
@@ -64,4 +63,11 @@ export function prepareBatchAppend(
         };
     });
     return { eventsForEventSourceIds, appendOptions, correlationId, batchCausationChain, identity, concurrencyScopes, eventsToAppend, namedTags };
+}
+
+function validateBatchScope(eventCount: number, options: AppendOptions | undefined, allowScopeOnly: boolean): void {
+    if (allowScopeOnly || eventCount > 0) return;
+    if (Object.keys(options?.concurrencyScopes ?? {}).length > 0) {
+        throw new Error('Chronicle requires at least one event to validate concurrency scopes.');
+    }
 }

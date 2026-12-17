@@ -9,6 +9,8 @@ import type { ScheduledEvent } from '../eventSequences/ScheduledAppends.js';
 import { EventSequenceId } from '../eventSequences/EventSequenceId.js';
 import type { TransactionalAppendOptions } from './TransactionalAppendOptions.js';
 import { AppendResult } from '../eventSequences/AppendResult.js';
+import type { DecisionConflict } from '../readModels/decisionReads/DecisionConflict.js';
+import type { IDecisionRead } from '../readModels/decisionReads/IDecisionRead.js';
 
 /**
  * Represents a unit of work for buffering event appends and committing them as transactions.
@@ -22,6 +24,15 @@ export interface IUnitOfWork {
 
     /** Whether all append operations in this unit of work succeeded. */
     readonly isSuccess: boolean;
+
+    /** Whether a protected decision read has been enrolled. */
+    readonly hasEnrolledDecisionReads?: boolean;
+
+    /** Enrolls a protected decision read for validation when the unit of work commits. */
+    addDecisionRead?(read: IDecisionRead): void;
+
+    /** Gets the distinct read models and keys made stale by a concurrent write. */
+    getDecisionConflicts?(): ReadonlyArray<DecisionConflict>;
 
     /**
      * Adds an event to the unit of work.

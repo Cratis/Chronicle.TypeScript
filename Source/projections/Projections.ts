@@ -35,6 +35,12 @@ import { RuntimeProjectionDefinitions } from './RuntimeProjectionDefinitions.js'
 
 type RecordProjectionOutcome = (outcome: ProjectionRegistrationOutcome) => void;
 
+/** Definitions one registration attempt sends, and the discovered ones it retains for decision reads. */
+type PreparedProjectionRegistration = {
+    readonly discovered: ProjectionDefinition[];
+    readonly registration: CompiledProjectionDefinitions;
+};
+
 /** Internal registration step shared with the event store's subscription pass. */
 export const prepareProjectionRegistration = Symbol('prepareProjectionRegistration');
 
@@ -47,8 +53,10 @@ export class Projections implements IProjections {
     private readonly _modelBound = new Map<string, Constructor>();
     private readonly _failedPartitions: FailedPartitions;
     private readonly _runtime = new RuntimeProjectionDefinitions();
-    private readonly _prepared = new WeakMap<RecordProjectionOutcome, CompiledProjectionDefinitions>();
+    private readonly _prepared = new WeakMap<RecordProjectionOutcome, PreparedProjectionRegistration>();
     private readonly _eventSequenceIds = new Map<string, string>();
+    private _compiledDefinitions: ProjectionDefinition[] = [];
+    private _registrationVersion = 0;
 
     private readonly _logger: ReturnType<typeof createLogger>;
 
@@ -71,6 +79,17 @@ export class Projections implements IProjections {
     ) {
         this._logger = createLogger('@cratis/chronicle/projections', _connection.logger);
         this._failedPartitions = new FailedPartitions(_eventStore, _namespace, _connection);
+    }
+
+    /** @internal Gets the version of the retained projection definitions. */
+    get registrationVersion(): number {
+        return this._registrationVersion;
+    }
+
+    /** @internal Gets the registered client definitions for the given read model identifier. */
+    getDefinitionsForReadModel(identifier: string): ProjectionDefinition[] {
+        return [...this._compiledDefinitions, ...this._runtime.registrations.flatMap(entry => entry.definitions)]
+            .filter(definition => definition.ReadModel === identifier);
     }
 
     /** @inheritdoc */
@@ -118,20 +137,22 @@ export class Projections implements IProjections {
 
     /** @inheritdoc */
     async register(record: RecordProjectionOutcome = () => {}): Promise<void> {
-        const compiled = this._prepared.get(record) ?? await this.compileRegistration();
+        const prepared = this._prepared.get(record) ?? await this.compileRegistration();
         this._prepared.delete(record);
-        await this.registerDefinitions(compiled, record);
+        await this.registerDefinitions(prepared.registration, record);
+        this._compiledDefinitions = prepared.discovered;
+        this._registrationVersion++;
     }
 
     /** Gives the subscription pass the same definitions that the registration attempt will send. */
     async [prepareProjectionRegistration](record: RecordProjectionOutcome): Promise<readonly ProjectionDefinition[]> {
-        const compiled = await this.compileRegistration();
+        const prepared = await this.compileRegistration();
         // Concurrent attempts have their own outcome recorders and must not consume one another's definitions.
-        this._prepared.set(record, compiled);
-        return compiled.definitions;
+        this._prepared.set(record, prepared);
+        return prepared.registration.definitions;
     }
 
-    private async compileRegistration(): Promise<CompiledProjectionDefinitions> {
+    private async compileRegistration(): Promise<PreparedProjectionRegistration> {
         if (this._declarative.size === 0 && this._modelBound.size === 0) {
             await this.discover();
         }
@@ -148,9 +169,12 @@ export class Projections implements IProjections {
         }
         const retained = this._runtime.registrations;
         return {
-            ...compiled,
-            definitions: [...compiled.definitions, ...retained.flatMap(entry => entry.definitions)],
-            readModels: [...compiled.readModels, ...retained.flatMap(entry => entry.readModels)]
+            discovered: compiled.definitions,
+            registration: {
+                ...compiled,
+                definitions: [...compiled.definitions, ...retained.flatMap(entry => entry.definitions)],
+                readModels: [...compiled.readModels, ...retained.flatMap(entry => entry.readModels)]
+            }
         };
     }
 
@@ -182,7 +206,9 @@ export class Projections implements IProjections {
         await this._runtime.register(readModelType, compiled, define ? 'fluent' : 'modelBound', definition => this.registerDefinitions(definition));
         if (discoveredModelBound) {
             this._modelBound.delete(identifier);
+            this._compiledDefinitions = this._compiledDefinitions.filter(definition => definition.Identifier !== identifier);
         }
+        this._registrationVersion++;
     }
 
     private assertRuntimeRegistrationAvailable(readModelType: Constructor, identifier: string, discoveredModelBound: boolean): void {
