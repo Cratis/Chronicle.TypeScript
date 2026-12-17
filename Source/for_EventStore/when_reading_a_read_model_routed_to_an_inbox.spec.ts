@@ -96,6 +96,7 @@ class ExternalReducer {
 describe('when reading a read model whose observer is routed to an inbox by inference', () => {
     let store: EventStore;
     let getInstanceByKey: ReturnType<typeof vi.fn>;
+    let registerProjection: ReturnType<typeof vi.fn>;
     afterEach(() => store.disposeObservations());
 
     async function registered(overrides: Partial<IClientArtifactsProvider> = {}, registerArtifacts = true): Promise<void> {
@@ -106,11 +107,13 @@ describe('when reading a read model whose observer is routed to an inbox by infe
         })());
         getInstanceByKey = vi.fn().mockResolvedValue({ ReadModel: '{"id":"key"}' });
         const register = vi.fn().mockResolvedValue({});
+        registerProjection = vi.fn().mockResolvedValue({});
         const connection = new Proxy({}, {
             get: (_target, service) => {
                 if (service === 'logger') return undefined;
                 if (service === 'reactors' || service === 'reducers') return { observe };
                 if (service === 'readModels') return { getInstanceByKey, registerMany: register };
+                if (service === 'projections') return { register: registerProjection };
                 return new Proxy({}, { get: () => register });
             }
         }) as ChronicleConnection;
@@ -148,6 +151,19 @@ describe('when reading a read model whose observer is routed to an inbox by infe
         await registered({ projections: [DeclarativeExternalProjection, ChangingSequenceProjection],
             readModels: [PassiveExternalModel, ChangingSequenceModel] });
         changingSequence = 'changed-sequence';
+        await store.projections.registerFor(RuntimeModel, builder => builder.from(LocalEvent));
+
+        expect(await readSequenceFor(ChangingSequenceModel)).toBe('original-sequence');
+    });
+
+    it('should keep reading the sequence the kernel accepted when it rejects a changed registration', async () => {
+        changingSequence = 'original-sequence';
+        await registered({ projections: [DeclarativeExternalProjection, ChangingSequenceProjection],
+            readModels: [PassiveExternalModel, ChangingSequenceModel] });
+        changingSequence = 'rejected-sequence';
+        registerProjection.mockRejectedValue(new Error('rejected'));
+        await store.registerArtifacts('session-lost').catch(() => undefined);
+        registerProjection.mockResolvedValue({});
         await store.projections.registerFor(RuntimeModel, builder => builder.from(LocalEvent));
 
         expect(await readSequenceFor(ChangingSequenceModel)).toBe('original-sequence');

@@ -99,7 +99,7 @@ export class Projections implements IProjections {
     async discover(): Promise<void> {
         this._declarative.clear();
         this._modelBound.clear();
-        // Sequences stay as last registered, so reads keep agreeing with the kernel when discovery runs again.
+        // Sequences stay as last accepted by the kernel, so reads keep agreeing with it when discovery runs again.
 
         const declarativeTypes = this._clientArtifacts.projections;
         const readModelTypes = rootReadModelTypes(this._clientArtifacts);
@@ -167,9 +167,6 @@ export class Projections implements IProjections {
             .filter((type): type is Constructor => type !== undefined);
         assertUniqueReadModelIds([...rootReadModelTypes(this._clientArtifacts), ...inferred]);
         const compiled = this.compiler().compile(this._declarative.values(), this._modelBound.values());
-        for (const definition of compiled.definitions) {
-            this._eventSequenceIds.set(definition.Identifier, definition.EventSequenceId);
-        }
         const retained = this._runtime.registrations;
         return {
             discovered: compiled.definitions,
@@ -264,6 +261,8 @@ export class Projections implements IProjections {
                 );
             }
             await this.registerWithRetry(projection, identifier, record);
+            // Only what the kernel accepted: reads and state queries must use the sequence it observes.
+            this._eventSequenceIds.set(identifier, projection.EventSequenceId);
         }
     }
 
