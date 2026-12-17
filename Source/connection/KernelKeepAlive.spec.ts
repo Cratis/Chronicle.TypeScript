@@ -171,5 +171,35 @@ describe('KernelKeepAlive', () => {
             // A deliberate shutdown is not a lost connection and must not trigger a reconnect.
             expect(onConnectionLost).not.toHaveBeenCalled();
         });
+
+        it('should not report the connection as lost when the stream ends after the abort', async () => {
+            const stream = createStream();
+            const { connections } = createConnections(stream.asIterable());
+            const onConnectionLost = vi.fn();
+            const controller = new AbortController();
+
+            stream.sendKeepAlive();
+            await new KernelKeepAlive(connections, onConnectionLost, timeouts).start(request, controller.signal);
+            await flush();
+
+            controller.abort();
+            stream.end();
+            await flush();
+
+            expect(onConnectionLost).not.toHaveBeenCalled();
+        });
+
+        it('should neither answer nor report itself established when the first keep-alive arrives after the abort', async () => {
+            const stream = createStream();
+            const { connections, answer } = createConnections(stream.asIterable());
+            const controller = new AbortController();
+
+            const started = new KernelKeepAlive(connections, vi.fn(), timeouts).start(request, controller.signal);
+            controller.abort();
+            stream.sendKeepAlive();
+
+            await expect(started).rejects.toMatchObject({ name: 'AbortError' });
+            expect(answer).not.toHaveBeenCalled();
+        });
     });
 });
