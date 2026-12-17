@@ -16,7 +16,7 @@ export interface ReactorSideEffectResult {
     /** Whether every side-effect event appended successfully. */
     readonly isSuccess: boolean;
 
-    /** Constraint violation and error messages, populated when {@link isSuccess} is false. */
+    /** Constraint violation, concurrency violation, and error messages from failed appends. */
     readonly errors: string[];
 }
 
@@ -86,15 +86,21 @@ export async function appendReactorSideEffects(
         return noSideEffects;
     }
 
-    const results = await eventLog.appendMany(events);
-    const errors = results
-        .filter(result => !result.isSuccess)
-        .flatMap(result => [
-            ...result.constraintViolations.map(violation => violation.message),
-            ...result.errors.map(error => error.message)
-        ]);
+    const failedResults = (await eventLog.appendMany(events)).filter(result => !result.isSuccess);
+    const errors = failedResults.flatMap(({ constraintViolations, errors: appendErrors, concurrencyViolation }) => {
+        const messages = [
+            ...constraintViolations.map(violation => violation.message),
+            ...appendErrors.map(error => error.message)
+        ];
+        if (concurrencyViolation) {
+            const { eventSourceId, expectedSequenceNumber, actualSequenceNumber } = concurrencyViolation;
+            messages.push(`Concurrency conflict for event source '${eventSourceId}': ` +
+                `expected sequence number ${expectedSequenceNumber}, actual sequence number ${actualSequenceNumber}.`);
+        }
+        return messages;
+    });
 
-    return { isSuccess: errors.length === 0, errors };
+    return { isSuccess: failedResults.length === 0, errors };
 }
 
 /** Production return-shape normalization; unknown values are ignored by production dispatch. */
