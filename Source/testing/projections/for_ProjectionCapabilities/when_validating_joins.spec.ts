@@ -63,7 +63,11 @@ describe('when validating joins before replay', () => {
         { name: 'unmapped protected join fields', change: value => { value.eventSchemas[1].schema.properties!.ignored.security = [{ metadataType: 'EncryptedSubject', details: '' }]; }, reason: 'protected fields' },
         { name: 'multiple joins', change: value => value.wireDefinition.Join.push(structuredClone(value.wireDefinition.Join[0])), reason: 'multiple join subscriptions' },
         { name: 'join-only projections', change: value => { value.wireDefinition.From = []; }, reason: 'joins require a From mapping' },
-        { name: 'initial values', change: value => { value.wireDefinition.InitialModelState = '{"title":"seed"}'; }, reason: 'joins with initial model state' },
+        { name: 'an initial join target', change: value => { value.wireDefinition.InitialModelState = '{"customerId":"seed"}'; }, reason: 'an initial value for a join target' },
+        { name: 'initial values with children', change: value => {
+            value.wireDefinition.InitialModelState = '{"title":"seed"}';
+            value.wireDefinition.Children = { items: {} as ProjectionDefinition['Children'][string] };
+        }, reason: 'root joins combined with children' },
         { name: 'identifier joins', change: value => { value.wireDefinition.Join[0].Value.On = 'id'; }, reason: 'direct non-identifier' },
         { name: 'nested joins', change: value => { value.wireDefinition.Join[0].Value.On = 'customer.id'; }, reason: 'direct non-identifier' },
         { name: 'unknown join targets', change: value => { value.wireDefinition.Join[0].Value.On = 'missing'; }, reason: 'direct non-identifier' },
