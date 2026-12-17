@@ -37,8 +37,11 @@ export function resolveScheduleRouting(
     schedule: { readonly eventSourceType?: string; readonly eventStreamType?: string },
     options?: AppendOptions
 ): ResolvedEventRouting | undefined {
-    // A schedule's own stream type replaces the shared stream instead of contradicting it.
-    const stream = schedule.eventStreamType !== undefined ? undefined : options?.eventStream;
+    // A schedule's own stream type replaces the shared stream instead of contradicting it; the unspecified
+    // placeholders ('' and 'All') name no stream, so the shared stream still applies.
+    const ownStreamType = schedule.eventStreamType;
+    const namesOwnStream = ownStreamType !== undefined && ownStreamType !== '' && ownStreamType !== 'All';
+    const stream = namesOwnStream ? undefined : options?.eventStream;
     return ResolvedEventRouting.resolve(eventSources, options?.eventSource, stream, {
         sourceType: schedule.eventSourceType ?? options?.sourceType,
         streamType: schedule.eventStreamType ?? options?.streamType
