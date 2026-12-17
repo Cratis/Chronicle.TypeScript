@@ -156,4 +156,50 @@ describe('LeastConnectionsLoadBalancerStrategy', () => {
             expect(selections.size).toBeGreaterThan(1);
         });
     });
+
+    describe('when the selection is aborted', () => {
+        const candidates: ChronicleServerAddress[] = [
+            { host: 'host1', port: 35000 },
+            { host: 'host2', port: 35000 }
+        ];
+        let controller: AbortController;
+
+        beforeEach(() => {
+            controller = new AbortController();
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+        });
+
+        it('should neither probe nor reserve when aborted while waiting out the jitter', async () => {
+            vi.useFakeTimers();
+            vi.spyOn(Math, 'random').mockReturnValue(0.5);
+            const fetchMock = vi.fn(() => Promise.resolve(textResponse('1')));
+            vi.stubGlobal('fetch', fetchMock);
+            const strategy = new LeastConnectionsLoadBalancerStrategy(false, 1000);
+
+            const selection = strategy.select(candidates, controller.signal);
+            const outcome = expect(selection).rejects.toThrow();
+            controller.abort();
+            await vi.advanceTimersByTimeAsync(1000);
+
+            await outcome;
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('should not reserve when aborted while probing', async () => {
+            const fetchMock = vi.fn((_url: string, options?: { method?: string; signal?: AbortSignal }) => {
+                if (options?.method !== 'POST') controller.abort();
+                return Promise.resolve(textResponse('1'));
+            });
+            vi.stubGlobal('fetch', fetchMock);
+            const strategy = new LeastConnectionsLoadBalancerStrategy(false, 0);
+
+            await expect(strategy.select(candidates, controller.signal)).rejects.toThrow();
+            expect(fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(0);
+            expect(fetchMock.mock.calls.every(([, options]) => options?.signal?.aborted)).toBe(true);
+        });
+    });
 });

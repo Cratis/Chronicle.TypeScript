@@ -44,7 +44,7 @@ export class LeastConnectionsLoadBalancerStrategy implements ILoadBalancerStrate
         this._dispatcher = new Agent({ connect: tlsMaterial.connectOptions(this._skipTlsValidation) });
     }
 
-    async select(candidates: ChronicleServerAddress[]): Promise<ChronicleServerAddress> {
+    async select(candidates: ChronicleServerAddress[], signal?: AbortSignal): Promise<ChronicleServerAddress> {
         if (candidates.length === 0) {
             throw new Error('Cannot select a server address from an empty candidate list');
         }
@@ -53,9 +53,12 @@ export class LeastConnectionsLoadBalancerStrategy implements ILoadBalancerStrate
             return candidates[0];
         }
 
-        await this.jitter();
+        // A disconnected or disposed connection probes and reserves nothing more.
+        await this.jitter(signal);
+        signal?.throwIfAborted();
 
-        const connectionCounts = await Promise.all(candidates.map(candidate => this.probeConnectionCount(candidate)));
+        const connectionCounts = await Promise.all(candidates.map(candidate => this.probeConnectionCount(candidate, signal)));
+        signal?.throwIfAborted();
         const minimumCount = Math.min(...connectionCounts);
         const minimumIndices = connectionCounts.reduce<number[]>((indices, count, index) => {
             if (count === minimumCount) {
@@ -66,12 +69,12 @@ export class LeastConnectionsLoadBalancerStrategy implements ILoadBalancerStrate
 
         const selected = candidates[minimumIndices[Math.floor(Math.random() * minimumIndices.length)]];
 
-        await this.reserve(selected);
+        await this.reserve(selected, signal);
 
         return selected;
     }
 
-    private async jitter(): Promise<void> {
+    private async jitter(signal?: AbortSignal): Promise<void> {
         if (this._maxJitterMs <= 0) {
             return;
         }
@@ -81,13 +84,27 @@ export class LeastConnectionsLoadBalancerStrategy implements ILoadBalancerStrate
             return;
         }
 
-        await new Promise(resolve => setTimeout(resolve, delayMs));
+        if (signal?.aborted) return;
+        await new Promise<void>(resolve => {
+            const done = () => {
+                clearTimeout(timer);
+                signal?.removeEventListener('abort', done);
+                resolve();
+            };
+            const timer = setTimeout(done, delayMs);
+            signal?.addEventListener('abort', done, { once: true });
+        });
     }
 
-    private async probeConnectionCount(candidate: ChronicleServerAddress): Promise<number> {
+    private static probeSignal(signal?: AbortSignal): AbortSignal {
+        const timeout = AbortSignal.timeout(PROBE_TIMEOUT_MS);
+        return signal ? AbortSignal.any([signal, timeout]) : timeout;
+    }
+
+    private async probeConnectionCount(candidate: ChronicleServerAddress, signal?: AbortSignal): Promise<number> {
         try {
             const response = await fetch(`https://${formatServerAddress(candidate)}/connections/count`, {
-                signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+                signal: LeastConnectionsLoadBalancerStrategy.probeSignal(signal),
                 dispatcher: this._dispatcher as unknown as FetchDispatcher
             });
 
@@ -105,11 +122,11 @@ export class LeastConnectionsLoadBalancerStrategy implements ILoadBalancerStrate
         }
     }
 
-    private async reserve(candidate: ChronicleServerAddress): Promise<void> {
+    private async reserve(candidate: ChronicleServerAddress, signal?: AbortSignal): Promise<void> {
         try {
             await fetch(`https://${formatServerAddress(candidate)}/connections/reserve`, {
                 method: 'POST',
-                signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+                signal: LeastConnectionsLoadBalancerStrategy.probeSignal(signal),
                 dispatcher: this._dispatcher as unknown as FetchDispatcher
             });
         } catch {
