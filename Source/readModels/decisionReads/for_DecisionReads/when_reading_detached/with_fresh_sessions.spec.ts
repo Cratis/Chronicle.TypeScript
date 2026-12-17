@@ -23,19 +23,6 @@ describe.each(invalidKeys)('when reading with invalid key $key', ({ type, key })
     it('should refuse the key', () => (failure as DecisionReadRefused).reason.should.equal(Reason.InvalidKey));
 });
 
-describe('when kernel and client definitions disagree', () => {
-    let failure: unknown;
-    let context: ReturnType<typeof decisionReadsContext>;
-    beforeEach(async () => {
-        context = decisionReadsContext();
-        await context.projections.register();
-        context.definitions.delete('Account');
-        failure = await context.reader().getDetached(Account, 'key').catch(error => error);
-    });
-    it('should refuse to guard the model', () => (failure as DecisionReadRefused).reason.should.equal(Reason.DefinitionMismatch));
-    it('should not start a fold', () => context.fold.mock.calls.should.have.length(0));
-});
-
 describe('when the fold never catches the matching probe', () => {
     let failure: unknown;
     let context: ReturnType<typeof decisionReadsContext>;

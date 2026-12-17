@@ -39,7 +39,7 @@ const explanations: Record<DecisionReadRefusalReason, string> = {
 
 /** The model, key or fold cannot supply a protected decision read. */
 export class DecisionReadRefused extends Error {
-    constructor(readonly reason: DecisionReadRefusalReason, readonly readModelType: Constructor) {
-        super(`Decision read of '${readModelType.name}' was refused: ${DecisionReadRefusalReason[reason]}. ${explanations[reason]}`);
+    constructor(readonly reason: DecisionReadRefusalReason, readonly readModelType: Constructor, detail?: string) {
+        super(`Decision read of '${readModelType.name}' was refused: ${DecisionReadRefusalReason[reason]}. ${explanations[reason]}${detail ? ` ${detail}` : ''}`);
     }
 }

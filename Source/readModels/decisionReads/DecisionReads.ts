@@ -117,7 +117,7 @@ export class DecisionReads implements IDecisionReads {
         try {
             await agreement;
         } catch (error) {
-            if (!(error instanceof DecisionReadRefused) && this._agreements.get(type) === agreement) this._agreements.delete(type);
+            if (this._agreements.get(type) === agreement) this._agreements.delete(type);
             throw error;
         }
     }
