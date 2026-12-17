@@ -91,7 +91,7 @@ export async function appendReactorSideEffects(
         const messages = [
             ...constraintViolations.map(violation => violation.message),
             ...appendErrors.map(error => error.message)
-        ];
+        ].filter(message => typeof message === 'string' && message.trim() !== '');
         if (concurrencyViolation) {
             const { eventSourceId, expectedSequenceNumber, actualSequenceNumber } = concurrencyViolation;
             messages.push(`Concurrency conflict for event source '${eventSourceId}': ` +
