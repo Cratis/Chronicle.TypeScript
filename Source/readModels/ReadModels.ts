@@ -23,6 +23,7 @@ import { hasFromEventMetadata } from '../projections/modelBound/fromEvent.js';
 import { hasModelBoundProperties } from '../types/TypeDiscoverer.js';
 import { isPassive } from '../projections/modelBound/passive.js';
 import { getReducerMetadata } from '../reducers/reducer.js';
+import { reducerTargetEventSequenceFor } from '../reducers/reducerEventSequence.js';
 import { JsonSchemaGenerator, type JsonSchema } from '../schemas/index.js';
 import { WellKnownSinks } from '../sinks/index.js';
 import { getReadModelMetadata, getReadModelId } from './readModel.js';
@@ -43,6 +44,14 @@ import { ReadModelChangeType } from './ReadModelChangeType.js';
 import type { ReadModelSnapshot } from './ReadModelSnapshot.js';
 
 const unlimitedEventCount = BigInt('18446744073709551615');
+
+/**
+ * Resolves the event sequence a discovered projection observes, including an inbox inferred from its event types.
+ * @param projectionId - The projection identifier.
+ * @param type - The declarative projection type, or the read model type of a model-bound projection.
+ * @param modelBound - Whether the projection is model-bound.
+ */
+export type ProjectionEventSequenceResolver = (projectionId: string, type: Constructor, modelBound: boolean) => string;
 
 interface ResolvedReadModel {
     readonly type: Constructor;
@@ -70,7 +79,8 @@ export class ReadModels implements IReadModels {
         private readonly _defaultSinkTypeId: string,
         private readonly _isModelBoundProjectionRegistered?: (readModelType: Constructor) => boolean,
         private readonly _readModelNamingPolicy?: ReadModelNamingPolicy,
-        private readonly _lifecycle?: ConnectionLifecycle
+        private readonly _lifecycle?: ConnectionLifecycle,
+        private readonly _projectionEventSequenceFor?: ProjectionEventSequenceResolver
     ) {
         this.materialized = new MaterializedReadModels(_eventStore, _namespace, _connection);
     }
@@ -432,7 +442,8 @@ export class ReadModels implements IReadModels {
             this.addResolved(resolved, {
                 type: metadata.readModelType,
                 identifier,
-                eventSequenceId: metadata.eventSequenceId ?? EventSequenceId.eventLog.value,
+                eventSequenceId: this._projectionEventSequenceFor?.(metadata.id.value, projectionType, false)
+                    ?? metadata.eventSequenceId ?? EventSequenceId.eventLog.value,
                 observerType: ContractReadModelObserverType.Projection,
                 observerIdentifier: metadata.id.value,
                 schema: this.getReadModelSchema(metadata.readModelType, identifier),
@@ -453,7 +464,7 @@ export class ReadModels implements IReadModels {
             this.addResolved(resolved, {
                 type: modelBoundType,
                 identifier,
-                eventSequenceId: EventSequenceId.eventLog.value,
+                eventSequenceId: this._projectionEventSequenceFor?.(identifier, modelBoundType, true) ?? EventSequenceId.eventLog.value,
                 observerType: ContractReadModelObserverType.Projection,
                 observerIdentifier: identifier,
                 schema: this.getReadModelSchema(modelBoundType, identifier),
@@ -476,7 +487,8 @@ export class ReadModels implements IReadModels {
             this.addResolved(resolved, {
                 type: metadata.readModel,
                 identifier,
-                eventSequenceId: metadata.eventSequenceId ?? EventSequenceId.eventLog.value,
+                // The same resolution the reducer registers with, so an inferred inbox is read here too.
+                eventSequenceId: reducerTargetEventSequenceFor(reducerType, this._clientArtifacts.eventTypes, this._eventStore),
                 observerType: ContractReadModelObserverType.Reducer,
                 observerIdentifier: metadata.id.value,
                 schema: this.getReadModelSchema(metadata.readModel, identifier),

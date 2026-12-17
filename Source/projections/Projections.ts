@@ -44,6 +44,9 @@ type PreparedProjectionRegistration = {
 /** Internal registration step shared with the event store's subscription pass. */
 export const prepareProjectionRegistration = Symbol('prepareProjectionRegistration');
 
+/** Internal hook the read models use to query the event sequence a discovered projection observes. */
+export const eventSequenceIdForProjection = Symbol('eventSequenceIdForProjection');
+
 /**
  * Implements {@link IProjections}, managing discovery and registration of projections
  * with the Chronicle Kernel.
@@ -280,6 +283,18 @@ export class Projections implements IProjections {
         }
     }
 
+    /**
+     * Gets the event sequence a discovered projection observes: as registered, or as its definition compiles,
+     * so an inferred inbox is honored before the projection has been registered.
+     * @param projectionId - The projection identifier.
+     * @param type - The declarative projection type, or the read model type of a model-bound projection.
+     * @param modelBound - Whether the projection is model-bound.
+     * @returns The event sequence identifier.
+     */
+    [eventSequenceIdForProjection](projectionId: string, type: Constructor, modelBound: boolean): string {
+        return this.resolveEventSequenceIdFor(projectionId, modelBound ? { modelBound: type } : { declarative: type });
+    }
+
     /** @inheritdoc */
     getProjectionIdFor(readModelType: Constructor): ProjectionId {
         return this.resolveProjectionIdForModel(readModelType);
@@ -386,12 +401,12 @@ export class Projections implements IProjections {
      * @param projectionId - The projection identifier to resolve for.
      * @returns The resolved event sequence identifier.
      */
-    private resolveEventSequenceIdFor(projectionId: string): string {
+    private resolveEventSequenceIdFor(projectionId: string, types?: { readonly declarative?: Constructor; readonly modelBound?: Constructor }): string {
         const known = this._runtime.eventSequenceIdFor(projectionId) ?? this._eventSequenceIds.get(projectionId);
         if (known !== undefined) return known;
 
-        const modelBoundType = this._modelBound.get(projectionId);
-        const declarativeType = this._declarative.get(projectionId);
+        const modelBoundType = types ? types.modelBound : this._modelBound.get(projectionId);
+        const declarativeType = types ? types.declarative : this._declarative.get(projectionId);
         if (!modelBoundType && !declarativeType) return EventSequenceId.eventLog.value;
         const compiled = this.compiler().compile(declarativeType ? [declarativeType] : [], modelBoundType ? [modelBoundType] : []);
         const sequence = compiled.definitions.find(definition => definition.Identifier === projectionId)?.EventSequenceId;

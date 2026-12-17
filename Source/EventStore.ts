@@ -27,7 +27,7 @@ import { EventTypes } from './events/EventTypes.js';
 import { IEventTypes } from './events/IEventTypes.js';
 import { Constraints } from './events/constraints/Constraints.js';
 import { IConstraints } from './events/constraints/IConstraints.js';
-import { prepareProjectionRegistration, Projections } from './projections/Projections.js';
+import { eventSequenceIdForProjection, prepareProjectionRegistration, Projections } from './projections/Projections.js';
 import { IProjections } from './projections/IProjections.js';
 import { Graphs } from './projections/graphs/Graphs.js';
 import type { IGraphs } from './projections/graphs/IGraphs.js';
@@ -165,7 +165,8 @@ export class EventStore implements IEventStore {
         this.graphs = new Graphs(name.value, _connection, artifacts, defaultGraphSinkTypeId);
         this.reactors = new Reactors(artifacts, _connection, name.value, namespace.value, lifecycle, this.eventLog, reactorResultHandler, this, artifactActivator, _skipKeepAlive);
         this.reducers = new Reducers(artifacts, _connection, name.value, namespace.value, lifecycle, defaultSinkTypeId, this, artifactActivator, readModelNamingPolicy, _skipKeepAlive);
-        this.readModels = new ReadModels(name.value, namespace.value, _connection, artifacts, defaultSinkTypeId, readModelType => this.projections.hasForModel(readModelType), readModelNamingPolicy, lifecycle);
+        this.readModels = new ReadModels(name.value, namespace.value, _connection, artifacts, defaultSinkTypeId, readModelType => this.projections.hasForModel(readModelType), readModelNamingPolicy, lifecycle,
+            (projectionId, type, modelBound) => this._projections[eventSequenceIdForProjection](projectionId, type, modelBound));
         this.decisionReads = new DecisionReads(name.value, namespace.value, _connection, artifacts, this._projections, this.unitOfWorkManager);
         this.readModelReactors = new ReadModelReactors(artifacts, this,
             targetNamespace => targetNamespace === namespace.value ? this.eventLog : new EventLog(name.value, targetNamespace, _connection,
