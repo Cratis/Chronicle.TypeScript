@@ -49,9 +49,11 @@ if (account.exists) {
 }
 ```
 
-Pass an empty event array to validate the guards without writing events. The guarded batch must target the same event store, namespace and event log as every read. `concurrencyViolations` contains all violations from the kernel; `getConflicts(result, reads)` maps them to distinct model and key pairs. Detached reads do not enroll in a unit of work.
+Pass an empty event array to validate the guards without writing events. The guarded batch must target the same event store, namespace and event log as every read, reached through the same client connection. A read from another connection is refused with `DecisionReadTargetMismatch`, even when the store and namespace names match. `concurrencyViolations` contains all violations from the kernel; `getConflicts(result, reads)` maps them to distinct model and key pairs. Detached reads do not enroll in a unit of work.
 
 Inside an active unit of work, use `await store.decisionReads!.get(Model, key)` to fold and enroll the read. Commit validates the enrolled reads in the same batch as any buffered event-log appends, or validates the guards alone if there are no events. Do not supply an explicit concurrency scope for an enrolled key or stage appends to another sequence. If the guard is stale, `unitOfWork.isSuccess` is false and `unitOfWork.getDecisionConflicts?.()` identifies the models and keys to read again.
+
+> **Limitation:** a decision-read guard detects events appended after the read, but not a later redaction or revision of events the read already folded. If such a change happens between the read and the append, the append is still accepted, so the decision is based on history that has since changed. The guard cannot detect this until the client can send the kernel's mutation epoch with the guard.
 
 ## React to changes
 
