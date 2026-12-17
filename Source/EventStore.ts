@@ -120,7 +120,7 @@ export class EventStore implements IEventStore {
     private readonly _sequences: Map<string, IEventSequence> = new Map();
     private readonly _constraints: Constraints;
     private readonly _projections: Projections;
-    private readonly _implicitSubscriptions: ImplicitSubscriptions;
+    private _implicitSubscriptions: ImplicitSubscriptions;
     private _registrationAttempt = new ArtifactRegistrationAttempt();
 
     /** Gets a snapshot of the latest registration attempt, not observer readiness. */
@@ -178,8 +178,8 @@ export class EventStore implements IEventStore {
         this.webhooks = new Webhooks(name.value, _connection, this.eventTypes, artifacts);
         this.subscriptions = new EventStoreSubscriptions(this.eventTypes, name.value, _connection);
         this._implicitSubscriptions = new ImplicitSubscriptions(this.subscriptions);
-        this._projections[subscribeForRuntimeProjections] = definitions =>
-            this._implicitSubscriptions.extend(resolveProjectionSubscriptions(definitions));
+        this._projections[subscribeForRuntimeProjections] = (definitions, register) => this._implicitSubscriptions.registerWith(
+            `runtime:${namespace.value}/${definitions.map(definition => definition.Identifier).join(',')}`, resolveProjectionSubscriptions(definitions), register);
         this.seeding = new EventSeeding(name.value, _connection, artifacts);
         this.externalServices = new ExternalServices(name.value, _connection);
         this.identities = new IdentityManager(name.value, namespace.value, _connection);
@@ -192,6 +192,15 @@ export class EventStore implements IEventStore {
         if (isBranchNamespace(namespace.value)) {
             (this.reactors as Reactors).admits = () => false;
         }
+    }
+
+    /**
+     * Shares the implicit source store subscriptions with the other namespaces of the same store, since the kernel keeps
+     * one subscription per target store. The Chronicle client sets this when it creates the event store.
+     * @param subscriptions - The {@link ImplicitSubscriptions} for this store.
+     */
+    useImplicitSubscriptions(subscriptions: ImplicitSubscriptions): void {
+        this._implicitSubscriptions = subscriptions;
     }
 
     /**
@@ -274,7 +283,7 @@ export class EventStore implements IEventStore {
 
         await this.eventTypes.register();
         await this.eventSources.register();
-        await this._implicitSubscriptions.subscribeAll(implicitSubscriptions);
+        await this._implicitSubscriptions.replace(`pass:${this.namespace.value}`, implicitSubscriptions);
         await Promise.all([
             this.constraints.register(),
             this._projections.register(recordProjection),

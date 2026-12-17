@@ -6,35 +6,73 @@ import type { IEventStoreSubscriptions } from './IEventStoreSubscriptions.js';
 import type { ImplicitSubscription } from './resolveImplicitSubscriptions.js';
 
 /**
- * Keeps the implicit subscription to each source store covering every event type the client has asked for,
- * so a projection registered at runtime extends the subscription instead of replacing it.
+ * Keeps the implicit subscription from one target store to each source store covering what every contributor
+ * currently needs. The kernel replaces a subscription by identifier, so every send carries the whole union; one
+ * instance is shared by all namespaces of a target store, because the subscription belongs to the store.
  */
 export class ImplicitSubscriptions {
-    private readonly _subscribed = new Map<string, ReadonlySet<string>>();
+    private readonly _contributions = new Map<string, readonly ImplicitSubscription[]>();
     private _sending: Promise<void> = Promise.resolve();
 
     constructor(private readonly _subscriptions: IEventStoreSubscriptions) {}
 
-    /** Sends every planned subscription, each with all event types known for its source store. */
-    subscribeAll(planned: readonly ImplicitSubscription[]): Promise<void> {
-        return this.send(planned, false);
+    /**
+     * Replaces what a registration pass needs and sends the subscription to every source store anyone needs,
+     * so a pass after a reconnect also restores what runtime registrations added.
+     * @param contributor - Identifies the pass, such as its namespace.
+     * @param planned - The subscriptions the pass plans.
+     */
+    replace(contributor: string, planned: readonly ImplicitSubscription[]): Promise<void> {
+        this._contributions.set(contributor, planned);
+        return this.send([...this.union().keys()]);
     }
 
-    /** Sends only the planned subscriptions that add event types the source store subscription does not carry yet. */
-    extend(planned: readonly ImplicitSubscription[]): Promise<void> {
-        return this.send(planned, true);
+    /**
+     * Subscribes to the source stores a runtime registration needs, then registers it. When registration fails,
+     * its needs are withdrawn and the subscriptions it changed are restored.
+     * @param contributor - Identifies the runtime registration.
+     * @param planned - The subscriptions the registration needs.
+     * @param register - Registers the artifact once the subscriptions are acknowledged.
+     */
+    async registerWith(contributor: string, planned: readonly ImplicitSubscription[], register: () => Promise<void>): Promise<void> {
+        if (planned.length === 0) return register();
+        const sources = planned.map(subscription => subscription.sourceEventStore);
+        this._contributions.set(contributor, planned);
+        try {
+            await this.send(sources);
+            await register();
+        } catch (error) {
+            this._contributions.delete(contributor);
+            // Best effort: the registration error is what the caller needs; a later pass resends the union anyway.
+            await this.send(sources).catch(() => undefined);
+            throw error;
+        }
     }
 
-    private send(planned: readonly ImplicitSubscription[], onlyWhenExtended: boolean): Promise<void> {
-        // One at a time, so a smaller set computed earlier never reaches the kernel after a larger one.
-        const sending = this._sending.then(async () => {
+    private union(): Map<string, Set<string>> {
+        const union = new Map<string, Set<string>>();
+        for (const planned of this._contributions.values()) {
             for (const { sourceEventStore, eventTypes } of planned) {
-                const known = this._subscribed.get(sourceEventStore) ?? new Set<string>();
-                const merged = new Set([...known, ...eventTypes.map(type => type.value)]);
-                if (onlyWhenExtended && merged.size === known.size) continue;
-                await this._subscriptions.subscribe(sourceEventStore, sourceEventStore,
-                    builder => [...merged].sort().forEach(type => builder.withEventType(new EventTypeId(type))));
-                this._subscribed.set(sourceEventStore, merged);
+                let types = union.get(sourceEventStore);
+                if (!types) union.set(sourceEventStore, types = new Set());
+                for (const type of eventTypes) types.add(type.value);
+            }
+        }
+        return union;
+    }
+
+    private send(sources: readonly string[]): Promise<void> {
+        // One at a time, each computing the union when it is sent, so an older union never lands after a newer one.
+        const sending = this._sending.then(async () => {
+            const union = this.union();
+            for (const source of [...new Set(sources)].sort()) {
+                const types = union.get(source);
+                if (!types || types.size === 0) {
+                    await this._subscriptions.unsubscribe(source);
+                    continue;
+                }
+                await this._subscriptions.subscribe(source, source,
+                    builder => [...types].sort().forEach(type => builder.withEventType(new EventTypeId(type))));
             }
         });
         this._sending = sending.catch(() => undefined);

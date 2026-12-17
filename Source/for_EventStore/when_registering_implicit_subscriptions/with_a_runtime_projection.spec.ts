@@ -10,6 +10,10 @@ import { an_event_store, ExternalEvent, SecondEvent } from './given/an_event_sto
 @eventStore('other')
 class RuntimeEvent {}
 
+@eventType('third-event')
+@eventStore('third')
+class ThirdEvent {}
+
 @eventType('local-event')
 class LocalEvent {}
 
@@ -30,15 +34,18 @@ describe('when registering a projection at runtime', () => {
     let context: ReturnType<typeof an_event_store>;
     afterEach(() => context.store.disposeObservations());
 
-    async function registerAtRuntime(define: (builder: IProjectionBuilderFor<RuntimeModel>) => void) {
-        context = an_event_store(undefined, { eventTypes: [ExternalEvent, SecondEvent, RuntimeEvent, LocalEvent] });
+    async function registered() {
+        context = an_event_store(undefined, { eventTypes: [ExternalEvent, SecondEvent, RuntimeEvent, ThirdEvent, LocalEvent] });
         await context.store.registerArtifacts();
         context.add.mockClear();
         context.registerProjection.mockClear();
-        await context.store.projections.registerFor(RuntimeModel, define);
     }
 
-    it('should extend the subscription to the source store with its event types before registering it', async () => {
+    const registerAtRuntime = (define: (builder: IProjectionBuilderFor<RuntimeModel>) => void) =>
+        context.store.projections.registerFor(RuntimeModel, define);
+
+    it('should send the source store subscription with every needed event type before registering it', async () => {
+        await registered();
         await registerAtRuntime(builder => builder.from(RuntimeEvent));
 
         expect(context.add.mock.calls).toEqual([subscriptionTo('other', 'external-event', 'runtime-event')]);
@@ -48,7 +55,21 @@ describe('when registering a projection at runtime', () => {
         expect(context.add.mock.invocationCallOrder[0]).toBeLessThan(context.registerProjection.mock.invocationCallOrder[0]);
     });
 
-    it('should keep the extended subscription when artifacts are registered again', async () => {
+    it('should not register it until the kernel acknowledges the subscription', async () => {
+        await registered();
+        let acknowledge!: () => void;
+        context.add.mockImplementationOnce(() => new Promise(resolve => { acknowledge = () => resolve({}); }));
+        const registering = registerAtRuntime(builder => builder.from(RuntimeEvent));
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(context.registerProjection).not.toHaveBeenCalled();
+        acknowledge();
+        await registering;
+        expect(context.registerProjection).toHaveBeenCalled();
+    });
+
+    it('should keep its event types when artifacts are registered again', async () => {
+        await registered();
         await registerAtRuntime(builder => builder.from(RuntimeEvent));
         context.add.mockClear();
         await context.store.registerArtifacts('session-lost');
@@ -56,19 +77,44 @@ describe('when registering a projection at runtime', () => {
         expect(context.add.mock.calls).toEqual([subscriptionTo('other', 'external-event', 'runtime-event')]);
     });
 
-    it('should not subscribe again when the source store subscription already carries its event types', async () => {
+    it('should send the subscription even when its event types are already covered, since the kernel may have lost it', async () => {
+        await registered();
         await registerAtRuntime(builder => builder.from(ExternalEvent));
 
-        expect(context.add).not.toHaveBeenCalled();
+        expect(context.add.mock.calls).toEqual([subscriptionTo('other', 'external-event')]);
         expect(context.registerProjection).toHaveBeenCalled();
     });
 
     it('should not subscribe for a projection on local events', async () => {
+        await registered();
         await registerAtRuntime(builder => builder.from(LocalEvent));
 
         expect(context.add).not.toHaveBeenCalled();
         expect(context.registerProjection).toHaveBeenCalledWith(expect.objectContaining({
             Projections: [expect.objectContaining({ Identifier: 'runtime-model', EventSequenceId: 'event-log' })]
         }), expect.anything());
+    });
+
+    describe('and the kernel rejects the projection', () => {
+        it('should restore the subscription without its event types, also on the next registration', async () => {
+            await registered();
+            context.registerProjection.mockRejectedValue(new Error('rejected'));
+            await expect(registerAtRuntime(builder => builder.from(RuntimeEvent))).rejects.toThrow();
+            expect(context.add.mock.calls.at(-1)).toEqual(subscriptionTo('other', 'external-event'));
+
+            context.registerProjection.mockResolvedValue({});
+            context.add.mockClear();
+            await context.store.registerArtifacts('session-lost');
+            expect(context.add.mock.calls).toEqual([subscriptionTo('other', 'external-event')]);
+        });
+
+        it('should remove a subscription nothing else needs', async () => {
+            await registered();
+            context.registerProjection.mockRejectedValue(new Error('rejected'));
+            await expect(registerAtRuntime(builder => builder.from(ThirdEvent))).rejects.toThrow();
+
+            expect(context.add.mock.calls).toEqual([subscriptionTo('third', 'third-event')]);
+            expect(context.remove.mock.calls).toEqual([[{ TargetEventStore: 'store', SubscriptionIds: ['third'] }]]);
+        });
     });
 });

@@ -42,6 +42,7 @@ export const subscription = {
 interface RegistrationContext {
     readonly store: EventStore;
     readonly add: Mock;
+    readonly remove: Mock;
     readonly registerEventTypes: Mock;
     readonly observe: Mock;
     readonly registerProjection: Mock;
@@ -56,6 +57,7 @@ export function an_event_store(reactorType = ExternalReactor, overrides: Partial
         }
     })());
     const add = vi.fn().mockResolvedValue({});
+    const remove = vi.fn().mockResolvedValue({});
     const registerEventTypes = vi.fn().mockResolvedValue({});
     const registerProjection = vi.fn().mockResolvedValue({});
     const getObserverInformation = vi.fn().mockResolvedValue({});
@@ -63,7 +65,7 @@ export function an_event_store(reactorType = ExternalReactor, overrides: Partial
     const connection = new Proxy({}, {
         get: (_target, service) => {
             if (service === 'logger') return undefined;
-            if (service === 'eventStoreSubscriptions') return { add };
+            if (service === 'eventStoreSubscriptions') return { add, remove };
             if (service === 'eventTypes') return { registerEventTypes };
             if (service === 'projections') return { register: registerProjection };
             if (service === 'observers') return { getObserverInformation };
@@ -75,7 +77,7 @@ export function an_event_store(reactorType = ExternalReactor, overrides: Partial
         eventTypes: [ExternalEvent, SecondEvent], reactors: [reactorType], reducers: [], readModels: [], projections: [],
         seeders: [], constraints: [], webhooks: [], eventTypeMigrations: [], globalForHandlers: [], ...overrides
     });
-    return { store, add, registerEventTypes, observe, registerProjection, getObserverInformation };
+    return { store, add, remove, registerEventTypes, observe, registerProjection, getObserverInformation };
 }
 
 export { AmbiguousReactor, ExternalEvent, SecondEvent };

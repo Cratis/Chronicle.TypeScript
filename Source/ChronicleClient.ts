@@ -17,6 +17,7 @@ import { ConnectionLifecycle } from './connection/ConnectionLifecycle.js';
 import { clientVersion } from './connection/clientVersion.js';
 import { KernelKeepAlive } from './connection/KernelKeepAlive.js';
 import { EventStore } from './EventStore.js';
+import { ImplicitSubscriptions } from './eventStoreSubscriptions/ImplicitSubscriptions.js';
 import type { BranchName } from './branches/BranchName.js';
 import { EventStoreName } from './EventStoreName.js';
 import { EventStoreNamespaceName } from './EventStoreNamespaceName.js';
@@ -86,6 +87,7 @@ export class ChronicleClient implements IChronicleClient {
     private readonly _connection: ChronicleConnection;
     private readonly _stores: Map<string, EventStore> = new Map();
     private readonly _branchNames: Map<string, BranchName> = new Map();
+    private readonly _implicitSubscriptions: Map<string, ImplicitSubscriptions> = new Map();
     private readonly _lifecycle = new ConnectionLifecycle();
 
     private readonly _logger: ReturnType<typeof createLogger>;
@@ -251,6 +253,9 @@ export class ChronicleClient implements IChronicleClient {
         const created = new EventStore(storeName, namespaceName, this._connection, this._lifecycle, this.options.defaultSinkTypeId, this.options.clientArtifactsProvider, this.options.reactorResultHandler, this.options.artifactActivator, this.options.readModelNamingPolicy, this.options.telemetry, this.options.skipKeepAlive, this.options.defaultGraphSinkTypeId, this.options.eventEnrichmentProviders, this.options.concurrencyScopeStrategy, this.options.readModelReactorActivator, this.options.readModelReactorResultHandler, this.options.readModelReactorOnError);
         this._stores.set(key, created);
         created.useScopeOpener((scopedNamespace, branch) => this.openScope(storeName, scopedNamespace, branch));
+        let implicitSubscriptions = this._implicitSubscriptions.get(storeName.value);
+        if (!implicitSubscriptions) this._implicitSubscriptions.set(storeName.value, implicitSubscriptions = new ImplicitSubscriptions(created.subscriptions));
+        created.useImplicitSubscriptions(implicitSubscriptions);
         const branchName = this._branchNames.get(key);
         if (branchName) created.runInBranch(branchName);
 
