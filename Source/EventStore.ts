@@ -43,6 +43,8 @@ import { Reducers } from './reducers/Reducers.js';
 import { IReducers } from './reducers/IReducers.js';
 import { IReadModels } from './readModels/IReadModels.js';
 import { ReadModels } from './readModels/ReadModels.js';
+import { DecisionReads } from './readModels/decisionReads/DecisionReads.js';
+import type { IDecisionReads } from './readModels/decisionReads/IDecisionReads.js';
 import { ReadModelReactors } from './readModels/ReadModelReactors.js';
 import type { ReadModelReactorActivator } from './readModels/ReadModelReactorActivator.js';
 import type { ReadModelReactorResultHandler } from './readModels/ReadModelReactorResultHandler.js';
@@ -63,6 +65,7 @@ import { IWebhooks } from './webhooks/IWebhooks.js';
 import { Webhooks } from './webhooks/Webhooks.js';
 import { EventStoreSubscriptions } from './eventStoreSubscriptions/EventStoreSubscriptions.js';
 import { IEventStoreSubscriptions } from './eventStoreSubscriptions/IEventStoreSubscriptions.js';
+import { resolveImplicitSubscriptions } from './eventStoreSubscriptions/resolveImplicitSubscriptions.js';
 import { ExternalServices } from './externalServices/ExternalServices.js';
 import { IExternalServices } from './externalServices/IExternalServices.js';
 import { IdentityManager } from './identities/IdentityManager.js';
@@ -97,6 +100,7 @@ export class EventStore implements IEventStore {
     readonly reactors: IReactors;
     readonly reducers: IReducers;
     readonly readModels: IReadModels;
+    readonly decisionReads: IDecisionReads;
     readonly readModelReactors: ReadModelReactors;
     readonly unitOfWorkManager: IUnitOfWorkManager;
     readonly jobs: IJobs;
@@ -162,6 +166,7 @@ export class EventStore implements IEventStore {
         this.reactors = new Reactors(artifacts, _connection, name.value, namespace.value, lifecycle, this.eventLog, reactorResultHandler, this, artifactActivator, _skipKeepAlive);
         this.reducers = new Reducers(artifacts, _connection, name.value, namespace.value, lifecycle, defaultSinkTypeId, this, artifactActivator, readModelNamingPolicy, _skipKeepAlive);
         this.readModels = new ReadModels(name.value, namespace.value, _connection, artifacts, defaultSinkTypeId, readModelType => this.projections.hasForModel(readModelType), readModelNamingPolicy, lifecycle);
+        this.decisionReads = new DecisionReads(name.value, namespace.value, _connection, artifacts, this._projections, this.unitOfWorkManager);
         this.readModelReactors = new ReadModelReactors(artifacts, this,
             targetNamespace => targetNamespace === namespace.value ? this.eventLog : new EventLog(name.value, targetNamespace, _connection,
                 this.unitOfWorkManager, resolveConstraintMessage, _telemetry, this.eventSources, _eventEnrichmentProviders, _concurrencyScopeStrategy),
@@ -253,6 +258,7 @@ export class EventStore implements IEventStore {
         for (const type of this._artifacts.reducers) {
             new ReducerEventDispatcher(type, this._artifacts.eventTypes);
         }
+        const implicitSubscriptions = resolveImplicitSubscriptions(this._artifacts, this.name.value);
 
         this._logger.debug('Registering discovered artifacts', {
             eventStore: this.name.value,
@@ -261,6 +267,14 @@ export class EventStore implements IEventStore {
 
         await this.eventTypes.register();
         await this.eventSources.register();
+        for (const subscription of implicitSubscriptions) {
+            this._logger.debug('Registering implicit event store subscription', {
+                eventStore: this.name.value,
+                sourceEventStore: subscription.sourceEventStore
+            });
+            await this.subscriptions.subscribe(subscription.sourceEventStore, subscription.sourceEventStore,
+                builder => subscription.eventTypes.forEach(type => builder.withEventType(type)));
+        }
         await Promise.all([
             this.constraints.register(),
             this._projections.register(outcome => attempt.record(outcome)),

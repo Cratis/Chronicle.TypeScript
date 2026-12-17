@@ -118,7 +118,7 @@ export class Reactors implements IReactors {
         if (this._disposed) return;
         this._registrations.discover(this.admittedReactors);
         const registrations = this._registrations.all.map(registration => ({
-            registration, subscription: prepareReactor(registration, this._clientArtifacts)
+            registration, subscription: prepareReactor(registration, this._clientArtifacts, this._eventStoreName)
         }));
         this._registered = true;
         for (const { registration, subscription } of registrations) {
@@ -170,7 +170,8 @@ export class Reactors implements IReactors {
     }
 
     private targetOf(reactor: ReactorId | string | Constructor) {
-        return resolveReactorTarget(reactor, this._registrations.all, this._clientArtifacts.reactors);
+        return resolveReactorTarget(reactor, this._registrations.all, this._clientArtifacts.reactors,
+            this._clientArtifacts.eventTypes, this._eventStoreName);
     }
 
     private registerRuntime(idOrDefinition: ReactorId | string | IReactorDefinition,
@@ -180,7 +181,7 @@ export class Reactors implements IReactors {
         const definition = this.runtimeDefinition(idOrDefinition, configure, handle);
         this._registrations.discover(this.admittedReactors);
         const registration: ReactorRegistration = { id: definition.id.value, kind: handle ? ReactorRegistrationKind.Delegate : ReactorRegistrationKind.Fluent, definition };
-        const subscription = prepareReactor(registration, this._clientArtifacts);
+        const subscription = prepareReactor(registration, this._clientArtifacts, this._eventStoreName);
         this._registrations.add(registration);
         try {
             this._registered = true;

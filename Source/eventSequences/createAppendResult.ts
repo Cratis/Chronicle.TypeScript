@@ -3,6 +3,7 @@
 
 import type { ConstraintViolation as WireConstraintViolation } from '@cratis/chronicle.contracts';
 import type { AppendResult } from './AppendResult.js';
+import { mapConcurrencyViolation } from './mapConcurrencyViolation.js';
 import type { ConstraintViolation } from './ConstraintViolation.js';
 import type { WaitForCompletionOptions } from './WaitForCompletionOptions.js';
 import type { WaitForCompletionResult } from './WaitForCompletionResult.js';
@@ -26,11 +27,7 @@ export function createAppendResult(
         return resolveMessage?.(mapped) ?? mapped;
     });
     const mappedErrors = errors.map(message => ({ message }));
-    const mappedConcurrencyViolation = concurrencyViolation ? {
-        eventSourceId: concurrencyViolation.EventSourceId ?? '',
-        expectedSequenceNumber: new EventSequenceNumber(concurrencyViolation.ExpectedSequenceNumber ?? 0n),
-        actualSequenceNumber: new EventSequenceNumber(concurrencyViolation.ActualSequenceNumber ?? 0n)
-    } : undefined;
+    const mappedConcurrencyViolation = concurrencyViolation ? mapConcurrencyViolation(concurrencyViolation) : undefined;
     const eventSequenceNumber = new EventSequenceNumber(sequenceNumber === 18446744073709551615n ? 0n : sequenceNumber);
     const isSuccess = mappedViolations.length === 0 && mappedErrors.length === 0 && !mappedConcurrencyViolation;
     return {

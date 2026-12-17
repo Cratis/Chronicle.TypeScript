@@ -22,6 +22,7 @@ import { IEventSeeding } from './seeding/IEventSeeding.js';
 import { IEventStoreSubscriptions } from './eventStoreSubscriptions/IEventStoreSubscriptions.js';
 import type { IReadModelReactors } from './readModels/IReadModelReactors.js';
 import { IReadModels } from './readModels/IReadModels.js';
+import type { IDecisionReads } from './readModels/decisionReads/IDecisionReads.js';
 import { IExternalServices } from './externalServices/IExternalServices.js';
 import { IIdentityManager } from './identities/IIdentityManager.js';
 import { IPIIManager } from './compliance/IPIIManager.js';
@@ -79,6 +80,9 @@ export interface IEventStore {
 
     /** The read-models manager for this event store. */
     readonly readModels: IReadModels;
+
+    /** Projection-backed decision guards. Optional for existing store implementations. */
+    readonly decisionReads?: IDecisionReads;
 
     /** Client-managed read-model change consumers. Optional for existing store implementations. */
     readonly readModelReactors?: IReadModelReactors;

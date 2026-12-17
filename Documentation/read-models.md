@@ -33,6 +33,28 @@ export class OrderSummary {
 }
 ```
 
+## Decision reads
+
+Use `store.decisionReads` to make a decision from a projection and guard an append against changes since the read. `admit(Model)` checks the local definition: it must be a single flat event-log projection keyed by event source ID, with a closed set of event types and a string or GUID key. `getDetached(Model, key)` checks the kernel definition and folds a fresh instance. A protected read can represent an absent model (`exists === false`). Ordinary reads, including those wrapped with `DecisionRead.unprotected`, cannot guard an append.
+
+```typescript
+const decisions = store.decisionReads!;
+const account = await decisions.getDetached(Account, accountId);
+if (account.exists) {
+    const result = await decisions.appendMany(store.eventLog, [{ eventSourceId: accountId, event: withdrawal }], [account]);
+    if (!result.isSuccess) {
+        // Each conflict identifies the read model type and key to read again.
+        return result.conflicts;
+    }
+}
+```
+
+Pass an empty event array to validate the guards without writing events. The guarded batch must target the same event store, namespace and event log as every read, reached through the same client connection. A read from another connection is refused with `DecisionReadTargetMismatch`, even when the store and namespace names match. So is a read made before the client reconnected, because the reconnect may have reached another server; read the model again. `concurrencyViolations` contains all violations from the kernel; `getConflicts(result, reads)` maps them to distinct model and key pairs. Detached reads do not enroll in a unit of work.
+
+Inside an active unit of work, use `await store.decisionReads!.get(Model, key)` to fold and enroll the read. Commit validates the enrolled reads in the same batch as any buffered event-log appends, or validates the guards alone if there are no events. Do not supply an explicit concurrency scope for an enrolled key or stage appends to another sequence. If the guard is stale, `unitOfWork.isSuccess` is false and `unitOfWork.getDecisionConflicts?.()` identifies the models and keys to read again.
+
+> **Limitation:** a decision-read guard detects later appends of the read model's event types for the guarded key. It does not detect a later redaction or revision of events the read already folded. Such a change does not by itself make the guard stale, so the decision can rest on history that has since changed. The guard cannot detect this until the client can send the kernel's mutation epoch with it.
+
 ## React to changes
 
 Use [`@readModelReactor(Model)`](./read-model-reactors.md) for client-managed `added`, `modified`, and `removed` handlers. Registration awaits watcher readiness; each matching change gets its own activation lease. Returned events need explicit destinations, and per-change failures are reported without stopping subsequent changes. These consumers do not replay outage gaps or provide exactly-once delivery.
