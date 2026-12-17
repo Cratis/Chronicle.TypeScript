@@ -339,18 +339,23 @@ export class ChronicleClient implements IChronicleClient {
                 // server address and rebuild the gRPC channel from scratch on every attempt,
                 // including the first — so membership and load changes are picked up. Verify
                 // the new channel's descriptor before registration or append can produce effects.
+                // Disposal can happen during any await; a disposed client starts no keep-alive and runs no callbacks.
                 await this._connection.resetChannel();
+                if (this._isDisposed) break;
                 await this._connection.connect();
+                if (this._isDisposed) break;
 
                 this._logger.debug('Connecting to Chronicle kernel', { attempt: attempt + 1 });
 
                 // Probe with a real RPC call. gRPC connects lazily on the first call,
                 // so this effectively waits until the channel reaches READY or fails.
                 await this._connection.server.getVersionInfo({}, { signal: AbortSignal.timeout(10_000) });
+                if (this._isDisposed) break;
 
                 this._consecutiveCredentialRejections = 0;
                 this._logger.info('Connected to Chronicle kernel');
                 await this.startKernelKeepAlive();
+                if (this._isDisposed) break;
                 this._sessionEstablishedAt = this._timing.now();
                 await this._lifecycle.connected(error => {
                     this._logger.error('Connected lifecycle callback failed', {
@@ -361,6 +366,8 @@ export class ChronicleClient implements IChronicleClient {
 
 
             } catch (error) {
+                // An error caused by disposal is not a failed attempt.
+                if (this._isDisposed) break;
                 const terminal = this.terminalConnectionError(error);
                 if (terminal) {
                     this.failConnection(terminal);
@@ -546,7 +553,8 @@ export class ChronicleClient implements IChronicleClient {
                 this.failConnection(terminal);
                 throw terminal;
             }
-            if (!this.shouldReconnect(error)) throw error;
+            // A disposed client does not recover; the caller gets the disposal error.
+            if (this._isDisposed || !this.shouldReconnect(error)) throw error;
 
             await this.reconnect(operation, error);
             try {
