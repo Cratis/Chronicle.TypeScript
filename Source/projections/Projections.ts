@@ -44,6 +44,12 @@ type PreparedProjectionRegistration = {
 /** Internal registration step shared with the event store's subscription pass. */
 export const prepareProjectionRegistration = Symbol('prepareProjectionRegistration');
 
+/** Internal hook the event store sets to subscribe to source stores around registering a runtime projection on an inbox. */
+export const subscribeForRuntimeProjections = Symbol('subscribeForRuntimeProjections');
+
+/** Internal hook the read models use to query the event sequence a discovered projection observes. */
+export const eventSequenceIdForProjection = Symbol('eventSequenceIdForProjection');
+
 /**
  * Implements {@link IProjections}, managing discovery and registration of projections
  * with the Chronicle Kernel.
@@ -57,6 +63,9 @@ export class Projections implements IProjections {
     private readonly _eventSequenceIds = new Map<string, string>();
     private _compiledDefinitions: ProjectionDefinition[] = [];
     private _registrationVersion = 0;
+
+    /** Subscribes to the source stores a runtime projection reads from through an inbox, then calls register. */
+    [subscribeForRuntimeProjections]?: (definitions: readonly ProjectionDefinition[], register: () => Promise<void>) => Promise<void>;
 
     private readonly _logger: ReturnType<typeof createLogger>;
 
@@ -96,7 +105,7 @@ export class Projections implements IProjections {
     async discover(): Promise<void> {
         this._declarative.clear();
         this._modelBound.clear();
-        this._eventSequenceIds.clear();
+        // Sequences stay as last accepted by the kernel, so reads keep agreeing with it when discovery runs again.
 
         const declarativeTypes = this._clientArtifacts.projections;
         const readModelTypes = rootReadModelTypes(this._clientArtifacts);
@@ -164,9 +173,6 @@ export class Projections implements IProjections {
             .filter((type): type is Constructor => type !== undefined);
         assertUniqueReadModelIds([...rootReadModelTypes(this._clientArtifacts), ...inferred]);
         const compiled = this.compiler().compile(this._declarative.values(), this._modelBound.values());
-        for (const definition of compiled.definitions) {
-            this._eventSequenceIds.set(definition.Identifier, definition.EventSequenceId);
-        }
         const retained = this._runtime.registrations;
         return {
             discovered: compiled.definitions,
@@ -203,7 +209,12 @@ export class Projections implements IProjections {
             .filter((type): type is Constructor => type !== undefined);
         assertUniqueReadModelIds([...rootReadModelTypes(this._clientArtifacts), ...inferred, ...this._runtime.readModelTypes, readModelType]);
         const compiled = this.compiler().compileFor(readModelType, define, identifier);
-        await this._runtime.register(readModelType, compiled, define ? 'fluent' : 'modelBound', definition => this.registerDefinitions(definition));
+        await this._runtime.register(readModelType, compiled, define ? 'fluent' : 'modelBound', definition => {
+            // The inbox only receives what the store subscribes to; without this the projection sees no events until the next registration.
+            const register = () => this.registerDefinitions(definition);
+            const subscribe = this[subscribeForRuntimeProjections];
+            return subscribe ? subscribe(definition.definitions, register) : register();
+        });
         if (discoveredModelBound) {
             this._modelBound.delete(identifier);
             this._compiledDefinitions = this._compiledDefinitions.filter(definition => definition.Identifier !== identifier);
@@ -261,6 +272,8 @@ export class Projections implements IProjections {
                 );
             }
             await this.registerWithRetry(projection, identifier, record);
+            // Only what the kernel accepted: reads and state queries must use the sequence it observes.
+            this._eventSequenceIds.set(identifier, projection.EventSequenceId);
         }
     }
 
@@ -278,6 +291,18 @@ export class Projections implements IProjections {
         } catch {
             return false;
         }
+    }
+
+    /**
+     * Gets the event sequence a discovered projection observes: as registered, or as its definition compiles,
+     * so an inferred inbox is honored before the projection has been registered.
+     * @param projectionId - The projection identifier.
+     * @param type - The declarative projection type, or the read model type of a model-bound projection.
+     * @param modelBound - Whether the projection is model-bound.
+     * @returns The event sequence identifier.
+     */
+    [eventSequenceIdForProjection](projectionId: string, type: Constructor, modelBound: boolean): string {
+        return this.resolveEventSequenceIdFor(projectionId, modelBound ? { modelBound: type } : { declarative: type });
     }
 
     /** @inheritdoc */
@@ -386,12 +411,12 @@ export class Projections implements IProjections {
      * @param projectionId - The projection identifier to resolve for.
      * @returns The resolved event sequence identifier.
      */
-    private resolveEventSequenceIdFor(projectionId: string): string {
+    private resolveEventSequenceIdFor(projectionId: string, types?: { readonly declarative?: Constructor; readonly modelBound?: Constructor }): string {
         const known = this._runtime.eventSequenceIdFor(projectionId) ?? this._eventSequenceIds.get(projectionId);
         if (known !== undefined) return known;
 
-        const modelBoundType = this._modelBound.get(projectionId);
-        const declarativeType = this._declarative.get(projectionId);
+        const modelBoundType = types ? types.modelBound : this._modelBound.get(projectionId);
+        const declarativeType = types ? types.declarative : this._declarative.get(projectionId);
         if (!modelBoundType && !declarativeType) return EventSequenceId.eventLog.value;
         const compiled = this.compiler().compile(declarativeType ? [declarativeType] : [], modelBoundType ? [modelBoundType] : []);
         const sequence = compiled.definitions.find(definition => definition.Identifier === projectionId)?.EventSequenceId;
