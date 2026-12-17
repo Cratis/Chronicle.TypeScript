@@ -51,6 +51,8 @@ if (account.exists) {
 
 Pass an empty event array to validate the guards without writing events. The guarded batch must target the same event store, namespace and event log as every read. `concurrencyViolations` contains all violations from the kernel; `getConflicts(result, reads)` maps them to distinct model and key pairs. Detached reads do not enroll in a unit of work.
 
+Inside an active unit of work, use `await store.decisionReads!.get(Model, key)` to fold and enroll the read. Commit validates the enrolled reads in the same batch as any buffered event-log appends, or validates the guards alone if there are no events. Do not supply an explicit concurrency scope for an enrolled key or stage appends to another sequence. If the guard is stale, `unitOfWork.isSuccess` is false and `unitOfWork.getDecisionConflicts?.()` identifies the models and keys to read again.
+
 ## React to changes
 
 Use [`@readModelReactor(Model)`](./read-model-reactors.md) for client-managed `added`, `modified`, and `removed` handlers. Registration awaits watcher readiness; each matching change gets its own activation lease. Returned events need explicit destinations, and per-change failures are reported without stopping subsequent changes. These consumers do not replay outage gaps or provide exactly-once delivery.

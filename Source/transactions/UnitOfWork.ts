@@ -7,6 +7,7 @@ import { AppendResult } from '../eventSequences/AppendResult.js';
 import { ConcurrencyViolation } from '../eventSequences/ConcurrencyViolation.js';
 import { ConstraintViolation } from '../eventSequences/ConstraintViolation.js';
 import { EventForEventSourceId } from '../eventSequences/EventForEventSourceId.js';
+import { EventSequence } from '../eventSequences/EventSequence.js';
 import { EventSequenceId } from '../eventSequences/EventSequenceId.js';
 import { planDerivedGuards, resolveBatchRouting } from '../eventSequences/resolveEventSourceRouting.js';
 import { ensureNamedTagBatchIsSupported } from '../eventSequences/ensureNamedTagBatchIsSupported.js';
@@ -22,6 +23,14 @@ import { appendWithSchedulesCapability, type ScheduledEvent } from '../eventSequ
 import { ScheduledAppendsNotSupported } from '../eventSequences/ScheduledAppendsNotSupported.js';
 import { ConcurrencyScopeStrategies } from '../eventSequences/ConcurrencyScopeStrategies.js';
 import type { UnitOfWorkSettings } from './UnitOfWorkSettings.js';
+import type { IDecisionRead } from '../readModels/decisionReads/IDecisionRead.js';
+import type { DecisionConflict } from '../readModels/decisionReads/DecisionConflict.js';
+import { DecisionReadAfterCompletion } from '../readModels/decisionReads/DecisionReadAfterCompletion.js';
+import { DecisionReadConflictsWithConcurrencyScope } from '../readModels/decisionReads/DecisionReadConflictsWithConcurrencyScope.js';
+import { DecisionReadSequenceNotSupportedInUnitOfWork } from '../readModels/decisionReads/DecisionReadSequenceNotSupportedInUnitOfWork.js';
+import { DecisionReadTargetMismatch } from '../readModels/decisionReads/DecisionReadTargetMismatch.js';
+import { getDecisionReadScope, mergeDecisionReadScopes, type DecisionScope } from '../readModels/decisionReads/decisionReadScopes.js';
+import { getDecisionConflicts } from '../readModels/decisionReads/getDecisionConflicts.js';
 
 interface EventForEventSourceIdWithSequenceNumber {
     readonly sequenceNumber: number;
@@ -37,6 +46,10 @@ export class UnitOfWork implements IUnitOfWork {
     private _concurrencyScopes = new Map<string, Map<string, ConcurrencyScope>>();
     private _schedules = new Map<string, Map<string, ScheduledEvent>>();
     private _appendResults: AppendResult[] = [];
+    private _decisionReads: IDecisionRead[] = [];
+    private readonly _decisionScopes = new Map<string, DecisionScope>();
+    private _guardedResult?: { isSuccess: boolean; concurrencyViolations: ConcurrencyViolation[] };
+    private _commitsInProgress = 0;
     private _isCommitted = false;
     private _isRolledBack = false;
     private _onCompleted: (unitOfWork: IUnitOfWork) => void;
@@ -57,24 +70,36 @@ export class UnitOfWork implements IUnitOfWork {
 
     /** @inheritdoc */
     get isSuccess(): boolean {
-        return this._appendResults.every(_ => _.isSuccess);
+        return this._guardedResult?.isSuccess ?? this._appendResults.every(_ => _.isSuccess);
+    }
+
+    /** @inheritdoc */
+    get hasEnrolledDecisionReads(): boolean {
+        return this._decisionScopes.size > 0;
+    }
+
+    /** @inheritdoc */
+    addDecisionRead(read: IDecisionRead): void {
+        if (this.isCompleted || this._commitsInProgress > 0) throw new DecisionReadAfterCompletion();
+        const scope = getDecisionReadScope(read, this._eventStore.name.value, this._eventStore.namespace.value);
+        this.ensureStagedEventsAllowDecisionRead(read.key);
+        const existing = this._decisionScopes.get(read.key);
+        this._decisionScopes.set(read.key, existing ? mergeDecisionReadScopes(existing, scope) : scope);
+        this._decisionReads.push(read);
+    }
+
+    /** @inheritdoc */
+    getDecisionConflicts(): ReadonlyArray<DecisionConflict> {
+        return getDecisionConflicts(this._guardedResult?.concurrencyViolations ?? [], this._decisionReads);
     }
 
     /** @inheritdoc */
     addEvent(eventSequenceId: EventSequenceId, eventSourceId: string, event: object, options?: TransactionalAppendOptions): void {
         this.throwIfCompleted();
+        this.ensureDecisionReadSequence(eventSequenceId);
         const resolved = resolveTransactionalAppendOptions(options);
         const eventForEventSourceId = toEventForEventSourceId(eventSourceId, event, resolved);
-        const scope = resolved?.concurrencyScope;
-        const scopesForSequence = this._concurrencyScopes.get(eventSequenceId.value) ?? new Map<string, ConcurrencyScope>();
-        if (scope !== undefined) {
-            const enrolled = scopesForSequence.get(eventSourceId);
-            if (enrolled !== undefined && !concurrencyScopesAreEqual(enrolled, scope)) {
-                throw new ConflictingConcurrencyScopesInUnitOfWork(eventSequenceId.value);
-            }
-            scopesForSequence.set(eventSourceId, { ...scope, ...(scope.eventTypes ? { eventTypes: [...scope.eventTypes] } : {}) });
-            this._concurrencyScopes.set(eventSequenceId.value, scopesForSequence);
-        }
+        if (resolved?.concurrencyScope !== undefined) this.addConcurrencyScope(eventSequenceId, eventSourceId, resolved.concurrencyScope);
         this._events.push({
             sequenceNumber: this._events.length,
             eventSequenceId,
@@ -85,6 +110,7 @@ export class UnitOfWork implements IUnitOfWork {
     /** @inheritdoc */
     addScheduledEvent(eventSequenceId: EventSequenceId, schedule: ScheduledEvent): void {
         this.throwIfCompleted();
+        this.ensureDecisionReadSequence(eventSequenceId);
         const forSequence = this._schedules.get(eventSequenceId.value) ?? new Map<string, ScheduledEvent>();
         forSequence.set(schedule.key, schedule);
         this._schedules.set(eventSequenceId.value, forSequence);
@@ -107,6 +133,7 @@ export class UnitOfWork implements IUnitOfWork {
 
     /** @inheritdoc */
     getConcurrencyViolations(): ReadonlyArray<ConcurrencyViolation> {
+        if (this._guardedResult) return this._guardedResult.concurrencyViolations;
         return this._appendResults
             .map(appendResult => appendResult.concurrencyViolation)
             .filter((violation): violation is ConcurrencyViolation => violation !== undefined);
@@ -120,6 +147,34 @@ export class UnitOfWork implements IUnitOfWork {
     /** @inheritdoc */
     async commit(): Promise<void> {
         this.throwIfCompleted();
+        this._commitsInProgress++;
+        try {
+            if (this.hasEnrolledDecisionReads) await this.commitDecisionReads();
+            else await this.commitEvents();
+        } finally {
+            this._commitsInProgress--;
+        }
+    }
+
+    private async commitDecisionReads(): Promise<void> {
+        this._guardedResult = { isSuccess: false, concurrencyViolations: [] };
+        try {
+            const id = EventSequenceId.eventLog.value;
+            const sequence = this.getGuardedEventLog();
+            const staged = this._events;
+            this.throwIfSchedulesHaveNoEvents(new Set(staged.map(event => event.eventSequenceId.value)));
+            await this.validateBatches(staged.length > 0 ? new Map([[id, staged]]) : new Map());
+            const result = await sequence.appendManyGuarded(staged.map(event => event.eventForEventSourceId), this.getScopes(id),
+                { correlationId: this.correlationId }, [...(this._schedules.get(id)?.values() ?? [])]);
+            this._appendResults = result.results;
+            this._guardedResult = { isSuccess: result.isSuccess, concurrencyViolations: result.concurrencyViolations };
+        } finally {
+            this._isCommitted = true;
+            this._onCompleted(this);
+        }
+    }
+
+    private async commitEvents(): Promise<void> {
         this.throwIfSchedulesHaveNoEvents(new Set(this._events.map(_ => _.eventSequenceId.value)));
 
         if (this._events.length > 0) {
@@ -172,6 +227,8 @@ export class UnitOfWork implements IUnitOfWork {
         this._events = [];
         this._schedules = new Map();
         this._concurrencyScopes = new Map();
+        this._decisionScopes.clear();
+        this._decisionReads = [];
         this._appendResults = [];
         this._onCompleted(this);
     }
@@ -223,8 +280,7 @@ export class UnitOfWork implements IUnitOfWork {
             const events = eventsForSequence.map(_ => _.eventForEventSourceId);
             const routing = events.map(_ => resolveBatchRouting(eventSources, _));
             if (strategy !== ConcurrencyScopeStrategies.optimistic) continue;
-            const explicitIds = new Set(this._concurrencyScopes.get(eventSequenceId)?.keys() ?? []);
-            planDerivedGuards(routing, events, undefined, explicitIds);
+            planDerivedGuards(routing, events, undefined, new Set(this.getScopes(eventSequenceId).keys()));
         }
     }
 
@@ -236,12 +292,51 @@ export class UnitOfWork implements IUnitOfWork {
         }
     }
 
+    private getGuardedEventLog(): EventSequence {
+        const sequence = this._eventStore.eventLog;
+        if (!(sequence instanceof EventSequence) || sequence.id.value !== EventSequenceId.eventLog.value) throw new DecisionReadTargetMismatch();
+        if (!sequence.matchesTarget(this._eventStore.name.value, this._eventStore.namespace.value)) throw new DecisionReadTargetMismatch();
+        return sequence;
+    }
+
+    private getScopes(eventSequenceId: string): Map<string, ConcurrencyScope> {
+        const scopes = new Map(this._concurrencyScopes.get(eventSequenceId));
+        if (eventSequenceId === EventSequenceId.eventLog.value) {
+            for (const [key, scope] of this._decisionScopes) scopes.set(key, scope);
+        }
+        return scopes;
+    }
+
+    private addConcurrencyScope(id: EventSequenceId, key: string, scope: ConcurrencyScope): void {
+        if (this._decisionScopes.has(key)) throw new DecisionReadConflictsWithConcurrencyScope(key);
+        const scopes = this._concurrencyScopes.get(id.value) ?? new Map<string, ConcurrencyScope>();
+        const enrolled = scopes.get(key);
+        if (enrolled !== undefined && !concurrencyScopesAreEqual(enrolled, scope)) throw new ConflictingConcurrencyScopesInUnitOfWork(id.value);
+        scopes.set(key, { ...scope, ...(scope.eventTypes ? { eventTypes: [...scope.eventTypes] } : {}) });
+        this._concurrencyScopes.set(id.value, scopes);
+    }
+
+    private ensureStagedEventsAllowDecisionRead(key: string): void {
+        const eventLogId = EventSequenceId.eventLog.value;
+        if (this._events.some(event => event.eventSequenceId.value !== eventLogId) || [...this._schedules.keys()].some(id => id !== eventLogId)) {
+            throw new DecisionReadSequenceNotSupportedInUnitOfWork();
+        }
+        if (this._concurrencyScopes.get(eventLogId)?.has(key)) throw new DecisionReadConflictsWithConcurrencyScope(key);
+    }
+
+    private ensureDecisionReadSequence(id: EventSequenceId): void {
+        if (this.hasEnrolledDecisionReads && id.value !== EventSequenceId.eventLog.value) throw new DecisionReadSequenceNotSupportedInUnitOfWork();
+    }
+
     private throwIfCompleted(): void {
         if (this._isCommitted) {
             throw new Error(`Unit of work ${this.correlationId} is already committed.`);
         }
         if (this._isRolledBack) {
             throw new Error(`Unit of work ${this.correlationId} is already rolled back.`);
+        }
+        if (this.hasEnrolledDecisionReads && this._commitsInProgress > 0) {
+            throw new Error(`Unit of work ${this.correlationId} is committing its decision reads.`);
         }
     }
 }

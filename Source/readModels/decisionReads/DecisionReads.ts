@@ -9,20 +9,24 @@ import { EventSequence } from '../../eventSequences/EventSequence.js';
 import { EventSequenceId } from '../../eventSequences/EventSequenceId.js';
 import type { IEventSequence } from '../../eventSequences/IEventSequence.js';
 import type { Projections } from '../../projections/Projections.js';
+import type { IUnitOfWorkManager } from '../../transactions/IUnitOfWorkManager.js';
 import { getReadModelId } from '../readModel.js';
 import { assessDecisionRead, type DecisionReadAssessment } from './assessDecisionRead.js';
 import { checkDecisionReadAgreement } from './checkDecisionReadAgreement.js';
 import { collectDecisionReadScopes, protectDecisionRead } from './decisionReadScopes.js';
+import { getDecisionConflicts } from './getDecisionConflicts.js';
 import type { DecisionConflict } from './DecisionConflict.js';
 import type { DecisionRead } from './DecisionRead.js';
 import type { DecisionReadAdmission } from './DecisionReadAdmission.js';
 import { DecisionReadRefusalReason } from './DecisionReadRefusalReason.js';
 import { DecisionReadRefused } from './DecisionReadRefused.js';
+import { DecisionReadRequiresUnitOfWork } from './DecisionReadRequiresUnitOfWork.js';
 import { DecisionReadTargetMismatch } from './DecisionReadTargetMismatch.js';
 import { foldDecisionRead } from './foldDecisionRead.js';
 import type { GuardedAppendResult } from './GuardedAppendResult.js';
 import type { IDecisionRead } from './IDecisionRead.js';
 import type { IDecisionReads } from './IDecisionReads.js';
+import { UnitOfWorkDecisionReadsNotSupported } from './UnitOfWorkDecisionReadsNotSupported.js';
 
 const canonicalGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -37,13 +41,24 @@ export class DecisionReads implements IDecisionReads {
         private readonly _namespace: string,
         private readonly _connection: ChronicleConnection,
         private readonly _artifacts: IClientArtifactsProvider,
-        private readonly _projections: Projections
+        private readonly _projections: Projections,
+        private readonly _unitOfWorkManager?: IUnitOfWorkManager
     ) {}
 
     /** @inheritdoc */
     admit(type: Constructor): DecisionReadAdmission {
         const assessment = this.assess(type);
         return assessment.isAdmitted ? { isAdmitted: true } : { isAdmitted: false, reason: assessment.reason };
+    }
+
+    /** @inheritdoc */
+    async get<T>(type: Constructor<T>, key: string): Promise<DecisionRead<T>> {
+        if (!this._unitOfWorkManager?.hasCurrent) throw new DecisionReadRequiresUnitOfWork();
+        const unitOfWork = this._unitOfWorkManager.current;
+        if (!unitOfWork.addDecisionRead) throw new UnitOfWorkDecisionReadsNotSupported();
+        const read = await this.getDetached(type, key);
+        unitOfWork.addDecisionRead(read);
+        return read;
     }
 
     /** @inheritdoc */
@@ -80,18 +95,7 @@ export class DecisionReads implements IDecisionReads {
 
     /** @inheritdoc */
     getConflicts(result: Pick<GuardedAppendResult, 'concurrencyViolations'>, reads: readonly IDecisionRead[]): DecisionConflict[] {
-        const labels = new Set(result.concurrencyViolations.map(violation => violation.eventSourceId));
-        const seen = new Map<Constructor, Set<string>>();
-        const conflicts: DecisionConflict[] = [];
-        for (const { key, readModelType } of reads) {
-            if (!labels.has(key)) continue;
-            const keys = seen.get(readModelType) ?? new Set<string>();
-            if (keys.has(key)) continue;
-            keys.add(key);
-            seen.set(readModelType, keys);
-            conflicts.push({ readModelType, key });
-        }
-        return conflicts;
+        return getDecisionConflicts(result.concurrencyViolations, reads);
     }
 
     private assess(type: Constructor): DecisionReadAssessment {

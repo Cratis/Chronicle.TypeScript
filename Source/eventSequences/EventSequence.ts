@@ -272,19 +272,21 @@ export class EventSequence implements IEventSequence {
     }
 
     /** @internal Appends a batch or validates guards alone, preserving all concurrency violations. */
-    async appendManyGuarded(events: EventForEventSourceId[], scopes: Map<string, ConcurrencyScope>, options?: AppendOptions): Promise<{
+    async appendManyGuarded(events: EventForEventSourceId[], scopes: Map<string, ConcurrencyScope>, options?: AppendOptions, schedules: ScheduledEvent[] = []): Promise<{
         results: AppendResult[];
         concurrencyViolations: ConcurrencyViolation[];
         isSuccess: boolean;
     }> {
+        if (schedules.length > 0) await this.validateScheduledAppendBatch(events, schedules);
         const prepared = prepareBatchAppend(events, options, undefined, scopes.size > 0);
         for (const [key, scope] of scopes) prepared.concurrencyScopes.set(key, scope);
-        const { results, response } = await this.appendPreparedBatch(prepared, events.length === 0 && scopes.size > 0);
+        const scheduledEvents = schedules.length > 0 ? schedules.map(schedule => this.toScheduledEventContract(schedule, prepared.appendOptions)) : undefined;
+        const { results, response } = await this.appendPreparedBatch(prepared, events.length === 0 && scopes.size > 0, scheduledEvents);
         const concurrencyViolations = (response.ConcurrencyViolations ?? []).map(mapConcurrencyViolation);
         return { results, concurrencyViolations, isSuccess: response.IsSuccess && concurrencyViolations.length === 0 };
     }
 
-    private async appendPreparedBatch(prepared: PreparedBatchAppend, validateOnly = false) {
+    private async appendPreparedBatch(prepared: PreparedBatchAppend, validateOnly = false, schedules?: ReturnType<EventSequence['toScheduledEventContract']>[]) {
         const { eventsForEventSourceIds, appendOptions, correlationId, concurrencyScopes, eventsToAppend } = prepared;
 
         const wireEvents: WireBatchEvent[] = eventsToAppend;
@@ -313,7 +315,7 @@ export class EventSequence implements IEventSequence {
                     concurrencyScopes.set(eventSourceId, await resolveConcurrencyScope(this._concurrencyScopeStrategy,
                         concurrencyScopes.get(eventSourceId), { eventSourceId, events, options: appendOptions, readTail: this.tailReader }, guard));
                 }
-                const response = await this.sendAppendMany(prepared, wireEvents);
+                const response = await this.sendAppendMany(prepared, wireEvents, schedules);
                 const appendManyResponse = this.resolveAppendManyResponse(response, validateOnly);
                 const durationInSeconds = (performance.now() - startTime) / 1000;
                 const result = this.toAppendManyResults(appendManyResponse, prepared);
@@ -725,11 +727,7 @@ export class EventSequence implements IEventSequence {
 
     /** @inheritdoc */
     async appendManyWithSchedules(events: EventForEventSourceId[], schedules: ScheduledEvent[], options?: AppendOptions): Promise<AppendManyWithSchedulesResult> {
-        if (!await this._connection.hasKernelCapability(appendWithSchedulesCapability)) throw new ScheduledAppendsNotSupported();
-        if (events.length === 0) throw new Error('An append that carries scheduled appends needs at least one event');
-        if (schedules.some(schedule => schedule.key.trim() === '')) throw new Error('A schedule key must not be empty or blank');
-        if (new Set(schedules.map(schedule => schedule.key)).size !== schedules.length) throw new Error('A key can be scheduled only once in an append');
-
+        await this.validateScheduledAppendBatch(events, schedules);
         const prepared = prepareBatchAppend(events, options);
         const { eventsForEventSourceIds, appendOptions, correlationId, concurrencyScopes, eventsToAppend } = prepared;
         const wireEvents: WireBatchEvent[] = eventsToAppend;
@@ -765,6 +763,13 @@ export class EventSequence implements IEventSequence {
                 span.end();
             }
         }, correlationId);
+    }
+
+    private async validateScheduledAppendBatch(events: EventForEventSourceId[], schedules: ScheduledEvent[]): Promise<void> {
+        if (!await this._connection.hasKernelCapability(appendWithSchedulesCapability)) throw new ScheduledAppendsNotSupported();
+        if (events.length === 0) throw new Error('An append that carries scheduled appends needs at least one event');
+        if (schedules.some(schedule => schedule.key.trim() === '')) throw new Error('A schedule key must not be empty or blank');
+        if (new Set(schedules.map(schedule => schedule.key)).size !== schedules.length) throw new Error('A key can be scheduled only once in an append');
     }
 
     private toScheduledEventContract(schedule: ScheduledEvent, options: AppendOptions | undefined) {

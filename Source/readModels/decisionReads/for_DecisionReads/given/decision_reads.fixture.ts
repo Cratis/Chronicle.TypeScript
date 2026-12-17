@@ -2,7 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { field, Guid, type Constructor } from '@cratis/fundamentals';
-import type { ProjectionDefinition, ReadModelDefinition } from '@cratis/chronicle.contracts';
+import type { AppendManyResponse, ProjectionDefinition, ReadModelDefinition } from '@cratis/chronicle.contracts';
 import { vi } from 'vitest';
 import type { IClientArtifactsProvider } from '../../../../artifacts/IClientArtifactsProvider.js';
 import type { ChronicleConnection } from '../../../../connection/ChronicleConnection.js';
@@ -54,8 +54,11 @@ export function decisionReadsContext() {
     const tail = vi.fn(async (request: { EventSourceId?: string }) => ({ Data: { SequenceNumber: request.EventSourceId ? last : boundary } }));
     const fold = vi.fn(async (_request: { ReadModelKey: string; SessionId: string }) => ({ LastHandledEventSequenceNumber: last, ReadModel: '{"balance":3}' }));
     const dehydrate = vi.fn(async (_request: { SessionId: string }) => {});
-    const append = vi.fn(async (_request: { Events: object[]; ConcurrencyScopes: object[] }) => ({ Response: { SequenceNumbers: [], IsSuccess: true } }));
+    const append = vi.fn(async (_request: { Events: object[]; ConcurrencyScopes: object[]; Schedules?: object[] }): Promise<{
+        Response: Pick<AppendManyResponse, 'SequenceNumbers' | 'IsSuccess'> & { ConcurrencyViolations?: Partial<AppendManyResponse['ConcurrencyViolations'][number]>[] };
+    }> => ({ Response: { SequenceNumbers: [], IsSuccess: true } }));
     const connection = {
+        hasKernelCapability: vi.fn(async () => true),
         projections: {
             register: async ({ Projections }: { Projections: ProjectionDefinition[] }) => {
                 for (const projection of Projections) definitions.set(projection.Identifier, projection);
@@ -73,7 +76,8 @@ export function decisionReadsContext() {
         eventSequences: { tailSequenceNumber: tail, appendManyForEventSources: append }
     } as unknown as ChronicleConnection;
     const projections = new Projections('store', 'ns', connection, artifacts, 'sink');
-    const reader = (store = 'store', namespace = 'ns') => new DecisionReads(store, namespace, connection, artifacts, projections);
+    const reader = (store = 'store', namespace = 'ns', manager?: IUnitOfWorkManager) =>
+        new DecisionReads(store, namespace, connection, artifacts, projections, manager);
     const sequence = (id = EventSequenceId.eventLog, store = 'store', namespace = 'ns') =>
         new EventSequence(id, store, namespace, connection, {} as IUnitOfWorkManager);
     const registerFor = <T extends { balance: number }>(type: Constructor<T>) => projections.registerFor(type, builder =>

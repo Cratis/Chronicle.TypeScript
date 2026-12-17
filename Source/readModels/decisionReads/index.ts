@@ -12,3 +12,8 @@ export type { GuardedAppendResult } from './GuardedAppendResult.js';
 export type { IDecisionRead } from './IDecisionRead.js';
 export type { IDecisionReads } from './IDecisionReads.js';
 export { UnprotectedDecisionRead } from './UnprotectedDecisionRead.js';
+export { DecisionReadRequiresUnitOfWork } from './DecisionReadRequiresUnitOfWork.js';
+export { UnitOfWorkDecisionReadsNotSupported } from './UnitOfWorkDecisionReadsNotSupported.js';
+export { DecisionReadAfterCompletion } from './DecisionReadAfterCompletion.js';
+export { DecisionReadConflictsWithConcurrencyScope } from './DecisionReadConflictsWithConcurrencyScope.js';
+export { DecisionReadSequenceNotSupportedInUnitOfWork } from './DecisionReadSequenceNotSupportedInUnitOfWork.js';

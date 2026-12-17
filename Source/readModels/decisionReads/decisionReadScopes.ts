@@ -12,7 +12,7 @@ import type { IDecisionRead } from './IDecisionRead.js';
 import { UnprotectedDecisionRead } from './UnprotectedDecisionRead.js';
 
 type DecisionTarget = { eventStore: string; namespace: string };
-type DecisionScope = ConcurrencyScope & { eventTypes: EventType[] };
+export type DecisionScope = ConcurrencyScope & { eventTypes: EventType[] };
 const guards = new WeakMap<IDecisionRead, DecisionScope>();
 
 class ProtectedDecisionRead<T> extends DecisionRead<T> {
@@ -33,20 +33,26 @@ export function protectDecisionRead<T>(type: Constructor<T>, model: { key: strin
 export function collectDecisionReadScopes(reads: readonly IDecisionRead[], eventStore: string, namespace: string): Map<string, ConcurrencyScope> {
     const scopes = new Map<string, DecisionScope>();
     for (const read of reads) {
-        const guard = guards.get(read);
-        if (!guard) throw new UnprotectedDecisionRead();
-        if (!matchesTarget(read, eventStore, namespace)) throw new DecisionReadTargetMismatch();
+        const scope = getDecisionReadScope(read, eventStore, namespace);
         const existing = scopes.get(read.key);
-        scopes.set(read.key, existing ? merge(existing, guard) : { ...guard, eventTypes: [...guard.eventTypes] });
+        scopes.set(read.key, existing ? mergeDecisionReadScopes(existing, scope) : scope);
     }
     return scopes;
+}
+
+/** Copies the guard of an authentic protected read after checking its target. */
+export function getDecisionReadScope(read: IDecisionRead, eventStore: string, namespace: string): DecisionScope {
+    const guard = guards.get(read);
+    if (!guard) throw new UnprotectedDecisionRead();
+    if (!matchesTarget(read, eventStore, namespace)) throw new DecisionReadTargetMismatch();
+    return { ...guard, eventTypes: [...guard.eventTypes] };
 }
 
 function matchesTarget(read: IDecisionRead, eventStore: string, namespace: string): boolean {
     return read.eventStore === eventStore && read.namespace === namespace && read.eventSequenceId === EventSequenceId.eventLog.value;
 }
 
-function merge(first: DecisionScope, second: DecisionScope): DecisionScope {
+export function mergeDecisionReadScopes(first: DecisionScope, second: DecisionScope): DecisionScope {
     const beforeFirst = EventSequenceNumber.beforeFirst.value;
     const a = first.sequenceNumber;
     const b = second.sequenceNumber;

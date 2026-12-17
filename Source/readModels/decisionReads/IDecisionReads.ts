@@ -18,6 +18,9 @@ export interface IDecisionReads {
     /** Folds a model in a fresh session, without enrolling the guard in a unit of work. */
     getDetached<T>(type: Constructor<T>, key: string): Promise<DecisionRead<T>>;
 
+    /** Folds a protected decision read and enrolls it in the current unit of work. */
+    get<T>(type: Constructor<T>, key: string): Promise<DecisionRead<T>>;
+
     /** Appends events if every guard still holds. An empty batch only validates the guards. */
     appendMany(sequence: IEventSequence, events: EventForEventSourceId[], guardedBy: readonly IDecisionRead[]): Promise<GuardedAppendResult>;
 
