@@ -112,6 +112,8 @@ export interface IEventSequence {
      * The kernel applies an accepted revision asynchronously.
      * @param sequenceNumber - The sequence number of the existing event.
      * @param event - The revised content, as a decorated event with the same event type ID.
+     * @remarks Event enrichment providers do not run for a revision; the content is sent as given.
+     * @throws {@link RevisionsNotSupported} when the kernel does not serve event revisions.
      */
     revise(sequenceNumber: EventSequenceNumber, event: object): Promise<void>;
 

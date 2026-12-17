@@ -3,7 +3,6 @@
 
 import { type AutoMap, type ProjectionDefinition } from '@cratis/chronicle.contracts';
 import type { CompiledProjectionDefinitions } from '../../projections/CompiledProjectionDefinitions.js';
-import type { ChildrenDefinitionLike } from '../../projections/modelBound/childrenAndNestedBuilder.js';
 import { ProjectionCapabilityReporter } from './ProjectionCapabilityReporter.js';
 import { ProjectionChildrenCapabilities } from './ProjectionChildrenCapabilities.js';
 import { ProjectionDefinitionCapabilities } from './ProjectionDefinitionCapabilities.js';
@@ -42,7 +41,7 @@ export class ProjectionCapabilities {
         });
         const roots = new ProjectionRootCapabilities(schema, wire, reject);
         roots.validate(resolver);
-        ProjectionChildrenCapabilities.validate(wire.Children as Record<string, ChildrenDefinitionLike> ?? {}, {
+        ProjectionChildrenCapabilities.validate(definition, {
             schema, rootAutoMap: wire.AutoMap as AutoMap, hasInitialModelState: Object.keys(initial).length > 0,
             from: roots.from, removedWith: roots.removedWith, requireEventSchema: resolver.require, reject,
             declarationFor: path => provenance.find(entry => entry.contractPath === path)?.declaration,

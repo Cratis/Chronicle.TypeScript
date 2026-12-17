@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { ClientError, Status } from 'nice-grpc-common';
 import { ChronicleConnection } from '../connection/index.js';
 import { SpanStatusCode, type Span } from '@opentelemetry/api';
 import type {
@@ -40,6 +41,7 @@ import { AppendOutcome } from './AppendOutcome.js';
 import type { IdempotentAppendResult } from './IdempotentAppendResult.js';
 import type { IdempotencyKeyConflict } from './IdempotencyKeyConflict.js';
 import { IdempotentAppendsNotSupported } from './IdempotentAppendsNotSupported.js';
+import { RevisionsNotSupported } from './RevisionsNotSupported.js';
 import {
     idempotentAppendsCapability, keyForBatchIndex, keyedBatchSequenceNumbers, sendIdempotentAppend, toAppendOutcome,
     toIdempotencyConflict, validateIdempotencyKey, validateIdempotentAppendEvent
@@ -963,7 +965,8 @@ export class EventSequence implements IEventSequence {
         const type = event?.constructor ? getEventTypeMetadata(event.constructor)?.eventType : undefined;
         if (!type) throw new Error('A revision requires a known event type.');
         const { id, generation, tombstone } = type;
-        const response = await this._connection.eventSequences.revise({
+        // Like Chronicle for .NET, a revision carries the content as given: event enrichment providers do not run.
+        const request = {
             EventStore: this._eventStoreName,
             Namespace: this._namespace,
             EventSequenceId: this.id.value,
@@ -972,6 +975,10 @@ export class EventSequence implements IEventSequence {
             Content: JsonSerializer.serialize(event),
             Causation: toContractsCausation(causationManager.getCurrentChain()),
             CausedBy: toContractsCausedBy(identityProvider.getCurrent())
+        };
+        const response = await this._connection.eventSequences.revise(request).catch((error: unknown) => {
+            if (error instanceof ClientError && error.code === Status.UNIMPLEMENTED) throw new RevisionsNotSupported();
+            throw error;
         });
         ensureCommandSuccess('revise event', response);
     }

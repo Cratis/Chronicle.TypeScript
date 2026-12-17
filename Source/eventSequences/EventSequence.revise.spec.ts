@@ -11,6 +11,8 @@ import type { IUnitOfWorkManager } from '../transactions/IUnitOfWorkManager.js';
 import { EventSequence } from './EventSequence.js';
 import { EventSequenceId } from './EventSequenceId.js';
 import { EventSequenceNumber } from './EventSequenceNumber.js';
+import { RevisionsNotSupported } from './RevisionsNotSupported.js';
+import { ClientError, Status } from 'nice-grpc-common';
 
 @eventType('revision-event', 2)
 class Revised {
@@ -50,5 +52,18 @@ describe('when revising an event', () => {
         const { revise, sequence } = setup();
         revise.mockResolvedValue({ IsAuthorized: false });
         await expect(sequence.revise(number, new Revised('corrected'))).rejects.toBeInstanceOf(ChronicleCallFailed);
+    });
+
+    it('should report a kernel without revisions as not supported', async () => {
+        const { revise, sequence } = setup();
+        revise.mockRejectedValue(new ClientError('/EventSequences/Revise', Status.UNIMPLEMENTED, 'unknown service'));
+        await expect(sequence.revise(number, new Revised('corrected'))).rejects.toBeInstanceOf(RevisionsNotSupported);
+    });
+
+    it('should pass other transport failures through unchanged', async () => {
+        const { revise, sequence } = setup();
+        const failure = new ClientError('/EventSequences/Revise', Status.UNAVAILABLE, 'down');
+        revise.mockRejectedValue(failure);
+        await expect(sequence.revise(number, new Revised('corrected'))).rejects.toBe(failure);
     });
 });

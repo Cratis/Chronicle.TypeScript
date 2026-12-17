@@ -12,6 +12,7 @@ export { IdempotencyConflictReason } from './IdempotencyConflictReason.js';
 export type { IdempotencyKeyConflict } from './IdempotencyKeyConflict.js';
 export type { IdempotentAppendResult } from './IdempotentAppendResult.js';
 export { IdempotentAppendsNotSupported } from './IdempotentAppendsNotSupported.js';
+export { RevisionsNotSupported } from './RevisionsNotSupported.js';
 export { idempotentAppendsCapability } from './idempotentAppendContracts.js';
 export type { AppendedEventWithResult } from './AppendedEventWithResult.js';
 export type { AppendOptions } from './AppendOptions.js';

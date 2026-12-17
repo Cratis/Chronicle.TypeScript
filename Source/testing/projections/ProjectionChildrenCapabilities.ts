@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { AutoMap } from '@cratis/chronicle.contracts';
+import { AutoMap, type ProjectionDefinition } from '@cratis/chronicle.contracts';
 import { eventContractPath } from '../../projections/eventContractPath.js';
 import type { ContractEventType, FromRecord, RemovedWithRecord } from '../../projections/declarative/ProjectionBuilderCore.js';
 import type { ChildrenDefinitionLike } from '../../projections/modelBound/childrenAndNestedBuilder.js';
@@ -9,6 +9,7 @@ import type { JsonSchema } from '../../schemas/JsonSchema.js';
 import { ProjectionValueChildrenCapabilities } from './ProjectionValueChildrenCapabilities.js';
 import { ProjectionContextChildKeyCapabilities } from './ProjectionContextChildKeyCapabilities.js';
 import { ProjectionCompositeChildKeyCapabilities } from './ProjectionCompositeChildKeyCapabilities.js';
+import { ProjectionNestedChildrenCapabilities } from './ProjectionNestedChildrenCapabilities.js';
 import type { ProjectionMappingValidation } from './ProjectionMappingValidation.js';
 
 /** Rejects an operation at a contract path, optionally naming the responsible declaration. */
@@ -32,12 +33,14 @@ export interface ChildrenValidationContext {
 
 const kernelBacked = 'require a kernel-backed test (ChronicleKernelScenario / live kernel)';
 
-/** Validates one level of fixture-backed keyed-object or plain-string value children. */
+/** Validates the fixture-backed keyed-object and plain-string value children shapes. */
 export class ProjectionChildrenCapabilities {
-    static validate(children: Record<string, ChildrenDefinitionLike>, context: ChildrenValidationContext): void {
+    static validate(definition: ProjectionDefinition, context: ChildrenValidationContext): void {
+        const children = (definition.Children ?? {}) as Record<string, ChildrenDefinitionLike>;
         if (Object.keys(children).length && context.hasInitialModelState) {
             context.reject('InitialModelState', `children with initial model state ${kernelBacked}`);
         }
+        if (ProjectionNestedChildrenCapabilities.supports(definition, children, context)) return;
         ProjectionContextChildKeyCapabilities.validate(children, context);
         ProjectionCompositeChildKeyCapabilities.validate(children, context);
         const owners = new Map<string, string>();

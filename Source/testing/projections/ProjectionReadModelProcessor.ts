@@ -26,6 +26,21 @@ import { ProjectionContextChildKeyCapabilities } from './ProjectionContextChildK
 import { ProjectionCompositeChildKeyCapabilities, type CompositeChildIdentity } from './ProjectionCompositeChildKeyCapabilities.js';
 import { UnsupportedProjectionOperation } from './UnsupportedProjectionOperation.js';
 
+interface ParentChildKey {
+    readonly property: string;
+    readonly identifiedBy: string;
+    readonly key: string;
+}
+
+interface ChildCollection {
+    readonly property: string;
+    readonly definition: ChildrenDefinitionLike;
+    readonly path: string;
+    readonly items: JsonSchema;
+    readonly leafCollection?: string;
+    readonly parent?: ParentChildKey;
+}
+
 interface ChildBinding {
     readonly property: string;
     readonly identifiedBy: string;
@@ -33,6 +48,29 @@ interface ChildBinding {
     readonly from: FromRecord | undefined;
     readonly items: JsonSchema;
     readonly valueProperty?: string;
+    readonly leafCollection?: string;
+    readonly parent?: ParentChildKey;
+}
+
+function* childCollections(schema: JsonSchema, definitions: Record<string, ChildrenDefinitionLike>): Iterable<ChildCollection> {
+    for (const [property, definition] of Object.entries(definitions)) {
+        const items = schema.properties![property].items!;
+        const path = `Children.${property}`;
+        // The capability check admits exactly one leaf collection when there is a second level.
+        const [leaf] = Object.entries(definition.Children ?? {});
+        yield { property, definition, path, items, leafCollection: leaf?.[0] };
+        if (!leaf) continue;
+        const [leafProperty, leafDefinition] = leaf;
+        const parent = { property, identifiedBy: definition.IdentifiedBy, key: leafDefinition.From[0].Value.ParentKey };
+        yield { property: leafProperty, definition: leafDefinition, path: `${path}.Children.${leafProperty}`,
+            items: items.properties![leafProperty].items!, parent };
+    }
+}
+
+interface ChildUpdate {
+    readonly input: ProjectionInput;
+    readonly state: Record<string, unknown>;
+    readonly binding: { path: string; declaration: string };
 }
 
 interface ProjectionInput {
@@ -90,18 +128,17 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
             bindings.push([join.Key.Id, { generation: join.Key.Generation, path, declaration: declarationFor(path) ?? 'contract' }]);
         }
         const children = new Map<string, ChildBinding>();
-        for (const [property, child] of Object.entries(wire.Children ?? {})) {
-            const items = this._schema.properties![property].items!;
+        for (const { property, definition: child, path: collectionPath, items, leafCollection, parent } of childCollections(this._schema, wire.Children ?? {})) {
             const value = ProjectionValueChildrenCapabilities.definition(child);
             if (value) {
                 children.set(value.Event.Id, { property, items, valueProperty: value.PropertyExpression, identifiedBy: '', key: '', from: undefined });
             }
             for (const entry of [...child.From, ...child.RemovedWith]) {
                 const from = child.From.includes(entry as FromRecord) ? entry as FromRecord : undefined;
-                const path = `Children.${property}.${eventContractPath(from ? 'From' : 'RemovedWith', entry.Key)}`;
-                children.set(entry.Key.Id, { property, identifiedBy: child.IdentifiedBy, key: entry.Value.Key, from, items });
+                const path = `${collectionPath}.${eventContractPath(from ? 'From' : 'RemovedWith', entry.Key)}`;
+                children.set(entry.Key.Id, { property, identifiedBy: child.IdentifiedBy, key: entry.Value.Key, from, items, leafCollection, parent });
                 if (!bindings.some(([id]) => id === entry.Key.Id)) {
-                    bindings.push([entry.Key.Id, { generation: entry.Key.Generation, path, declaration: declarationFor(`Children.${property}`) ?? 'contract' }]);
+                    bindings.push([entry.Key.Id, { generation: entry.Key.Generation, path, declaration: declarationFor(collectionPath) ?? 'contract' }]);
                 }
             }
         }
@@ -287,15 +324,16 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
         return canonical;
     }
 
-    private applyChild(child: ChildBinding, update: { input: ProjectionInput; state: Record<string, unknown>; binding: { path: string; declaration: string } }): void {
+    private applyChild(child: ChildBinding, update: ChildUpdate): void {
         const { input, state, binding } = update;
         const { content, schema: eventSchema } = input;
         if (child.valueProperty) {
             this.appendValueChild(child, content, state, binding);
             return;
         }
+        const owner = this.childOwner(child, update);
         const identity = this.childIdentity(child, input, binding);
-        const collection = (state[child.property] ??= []) as Record<string, unknown>[];
+        const collection = (owner[child.property] ??= []) as Record<string, unknown>[];
         const index = collection.findIndex(item => typeof identity === 'string'
             ? item[child.identifiedBy] === identity
             : ProjectionCompositeChildKeyCapabilities.equal(item[child.identifiedBy], identity));
@@ -303,12 +341,41 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
             if (index >= 0) collection.splice(index, 1);
             return;
         }
-        const item = index >= 0 ? collection[index] : { [child.identifiedBy]: identity };
-        if (index < 0) collection.push(item);
+        const item = index >= 0 ? collection[index] : this.addChild(child, identity, collection);
         // Validation admits only the identifier mapping explicitly; other fields come from same-name AutoMap.
         // Kernel AutoMap is schema-driven: an untyped child item schema maps nothing (children-untyped-items).
         const properties = child.items.properties ? this.withAutoMap({}, eventSchema, child.items, [child.identifiedBy]) : {};
         this.apply(properties, input, child.items, item);
+    }
+
+    private addChild(child: ChildBinding, identity: string | CompositeChildIdentity, collection: Record<string, unknown>[]): Record<string, unknown> {
+        const item: Record<string, unknown> = { [child.identifiedBy]: identity };
+        if (child.leafCollection) item[child.leafCollection] = [];
+        collection.push(item);
+        return item;
+    }
+
+    private childOwner(child: ChildBinding, { input, state, binding }: ChildUpdate): Record<string, unknown> {
+        const { parent, leafCollection } = child;
+        if (!parent && !leafCollection) return state;
+        if (state.__initialized !== true) {
+            throw new UnsupportedProjectionOperation(String(this._definition.ReadModel), binding.path, binding.declaration,
+                'two levels of children require an initialized root; use a kernel-backed test for missing parents');
+        }
+        if (!parent) return state;
+        const owner = this.findParent(parent, input.content, state);
+        if (!owner) {
+            throw new UnsupportedProjectionOperation(String(this._definition.ReadModel), binding.path, binding.declaration,
+                `parent key '${parent.key}' does not identify an existing child on the event source; use a kernel-backed test for missing parents`);
+        }
+        return owner;
+    }
+
+    private findParent(parent: ParentChildKey, content: unknown, state: Record<string, unknown>): Record<string, unknown> | undefined {
+        const parentKey = ProjectionExpressionEvaluator.pathValue(content, parent.key);
+        if (typeof parentKey !== 'string') return undefined;
+        const collection = state[parent.property] as Record<string, unknown>[] | undefined;
+        return collection?.find(item => item[parent.identifiedBy] === parentKey);
     }
 
     private childIdentity(child: ChildBinding, input: ProjectionInput, binding: { path: string; declaration: string }): string | CompositeChildIdentity {
