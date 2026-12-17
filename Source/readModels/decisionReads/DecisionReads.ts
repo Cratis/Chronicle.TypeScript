@@ -72,10 +72,13 @@ export class DecisionReads implements IDecisionReads {
         await this.ensureAgreement(type, assessment);
         const { definition, eventTypes } = assessment;
         const target = { eventStore: this._eventStore, namespace: this._namespace };
+        // Captured before the fold: a reconnect during the fold leaves the read bound to the older transport and refused later.
+        const transportGeneration = this._connection.transportGeneration;
         const { boundary, instance } = await foldDecisionRead(this._connection, {
             EventStore: target.eventStore, Namespace: target.namespace, ReadModelIdentifier: definition.ReadModel, ReadModelKey: key
         }, type, eventTypes.map(eventType => eventType.id.value).join(','));
-        return protectDecisionRead(type, { key, instance }, target, { sequenceNumber: boundary, eventSourceId: true, eventTypes }, this._connection);
+        return protectDecisionRead(type, { key, instance }, target, { sequenceNumber: boundary, eventSourceId: true, eventTypes },
+            { connection: this._connection, transportGeneration });
     }
 
     /** @inheritdoc */

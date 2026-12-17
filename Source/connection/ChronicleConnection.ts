@@ -130,6 +130,7 @@ export class ChronicleConnection implements ChronicleServices {
     private _isConnected = false;
     private _warnedAboutSkippedTlsValidation = false;
     private _clientsReady?: Promise<void>;
+    private _transportGeneration = 0;
 
     constructor(private readonly _options: ChronicleConnectionOptions) {
         if (_options.connectionString) {
@@ -330,7 +331,15 @@ export class ChronicleConnection implements ChronicleServices {
         await this.connect();
     }
 
+    /**
+     * @internal Changes whenever the channel is closed or rebuilt, because a rebuilt channel may reach another server.
+     */
+    get transportGeneration(): number {
+        return this._transportGeneration;
+    }
+
     disconnect(): void {
+        this._transportGeneration++;
         this._isConnected = false;
         this._channel?.close();
     }
@@ -340,6 +349,7 @@ export class ChronicleConnection implements ChronicleServices {
     }
 
     private async createClients(): Promise<void> {
+        this._transportGeneration++;
         const channelOptions: ChannelOptions = {};
 
         if (this._options.maxReceiveMessageSize !== undefined) {

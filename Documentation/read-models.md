@@ -49,7 +49,7 @@ if (account.exists) {
 }
 ```
 
-Pass an empty event array to validate the guards without writing events. The guarded batch must target the same event store, namespace and event log as every read, reached through the same client connection. A read from another connection is refused with `DecisionReadTargetMismatch`, even when the store and namespace names match. `concurrencyViolations` contains all violations from the kernel; `getConflicts(result, reads)` maps them to distinct model and key pairs. Detached reads do not enroll in a unit of work.
+Pass an empty event array to validate the guards without writing events. The guarded batch must target the same event store, namespace and event log as every read, reached through the same client connection. A read from another connection is refused with `DecisionReadTargetMismatch`, even when the store and namespace names match. So is a read made before the client reconnected, because the reconnect may have reached another server; read the model again. `concurrencyViolations` contains all violations from the kernel; `getConflicts(result, reads)` maps them to distinct model and key pairs. Detached reads do not enroll in a unit of work.
 
 Inside an active unit of work, use `await store.decisionReads!.get(Model, key)` to fold and enroll the read. Commit validates the enrolled reads in the same batch as any buffered event-log appends, or validates the guards alone if there are no events. Do not supply an explicit concurrency scope for an enrolled key or stage appends to another sequence. If the guard is stale, `unitOfWork.isSuccess` is false and `unitOfWork.getDecisionConflicts?.()` identifies the models and keys to read again.
 

@@ -59,6 +59,15 @@ describe('when deferring client creation', () => {
         select.mock.calls.should.have.lengthOf(2);
         fetch.mock.calls.should.have.lengthOf(6);
     });
+    it('should change the transport generation when the channel is replaced', async () => {
+        connection = new ChronicleConnection({ connectionString: address, deferClientCreation: true });
+        await connection.connect();
+        const connected = connection.transportGeneration;
+        await connection.connect();
+        connection.transportGeneration.should.equal(connected);
+        await connection.reconnect();
+        connection.transportGeneration.should.not.equal(connected);
+    });
     it('should eagerly create clients by default', async () => {
         connection = new ChronicleConnection({ connectionString: address });
         await new Promise(resolve => setTimeout(resolve, 400));

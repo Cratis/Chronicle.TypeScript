@@ -58,6 +58,7 @@ export function decisionReadsContext() {
         Response: Pick<AppendManyResponse, 'SequenceNumbers' | 'IsSuccess'> & { ConcurrencyViolations?: Partial<AppendManyResponse['ConcurrencyViolations'][number]>[] };
     }> => ({ Response: { SequenceNumbers: [], IsSuccess: true } }));
     const connection = {
+        transportGeneration: 1,
         hasKernelCapability: vi.fn(async () => true),
         projections: {
             register: async ({ Projections }: { Projections: ProjectionDefinition[] }) => {
@@ -84,6 +85,7 @@ export function decisionReadsContext() {
         builder.from(AccountClosed, from => from.set(model => model.balance).to(event => event.balance)));
     return {
         artifacts, projections, models, definitions, reader, sequence, registerFor, readModelDefinitions, projectionDefinitions, tail, fold, dehydrate, append,
-        setFoldPosition(log: bigint, matching: bigint) { boundary = log; last = matching; }
+        setFoldPosition(log: bigint, matching: bigint) { boundary = log; last = matching; },
+        reconnect() { (connection as unknown as { transportGeneration: number }).transportGeneration++; }
     };
 }

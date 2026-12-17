@@ -15,7 +15,8 @@ import { UnprotectedDecisionRead } from './UnprotectedDecisionRead.js';
 
 type DecisionTarget = { eventStore: string; namespace: string };
 export type DecisionScope = ConcurrencyScope & { eventTypes: EventType[] };
-type Guard = { scope: DecisionScope; connection: ChronicleConnection };
+type Origin = { connection: ChronicleConnection; transportGeneration: number };
+type Guard = { scope: DecisionScope } & Origin;
 const guards = new WeakMap<IDecisionRead, Guard>();
 
 class ProtectedDecisionRead<T> extends DecisionRead<T> {
@@ -24,11 +25,11 @@ class ProtectedDecisionRead<T> extends DecisionRead<T> {
     }
 }
 
-/** Creates a read with an internal guard bound to the connection it was read through. */
+/** Creates a read with an internal guard bound to the connection and transport it was read through. */
 export function protectDecisionRead<T>(type: Constructor<T>, model: { key: string; instance: T | null }, target: DecisionTarget,
-    scope: DecisionScope, connection: ChronicleConnection): DecisionRead<T> {
+    scope: DecisionScope, origin: Origin): DecisionRead<T> {
     const read = new ProtectedDecisionRead(type, model.key, model.instance, target);
-    guards.set(read, { scope, connection });
+    guards.set(read, { scope, ...origin });
     return read;
 }
 
@@ -52,10 +53,12 @@ export function getDecisionReadScope(read: IDecisionRead, sequence: EventSequenc
 }
 
 // Equal store and namespace names on another connection may be another kernel, so the connection must match as well.
-// A connection only reconnects to servers resolved from its own connection string, which serve the same Chronicle deployment.
+// A reconnect re-resolves and reselects the server, which may belong to another deployment, so the read must also come
+// from the current transport; a read made before a reconnect is refused and has to be read again.
 function matchesTarget(read: IDecisionRead, guard: Guard, sequence: EventSequence): boolean {
     return read.eventSequenceId === EventSequenceId.eventLog.value && sequence.id.value === EventSequenceId.eventLog.value
-        && sequence.matchesTarget(read.eventStore, read.namespace) && sequence.usesConnection(guard.connection);
+        && sequence.matchesTarget(read.eventStore, read.namespace) && sequence.usesConnection(guard.connection)
+        && guard.connection.transportGeneration === guard.transportGeneration;
 }
 
 export function mergeDecisionReadScopes(first: DecisionScope, second: DecisionScope): DecisionScope {

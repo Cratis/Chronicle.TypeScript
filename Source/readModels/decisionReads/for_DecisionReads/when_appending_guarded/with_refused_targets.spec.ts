@@ -61,6 +61,21 @@ describe('when appending to an event log with the same names on another connecti
     it('should not contact either kernel to append', () => [...reading.append.mock.calls, ...writing.append.mock.calls].should.have.length(0));
 });
 
+describe('when appending with a read made before the connection reconnected', () => {
+    let failure: unknown;
+    let context: Context;
+    beforeEach(async () => {
+        context = decisionReadsContext();
+        await context.projections.register();
+        const reader = context.reader();
+        const read = await reader.getDetached(Account, 'key');
+        context.reconnect();
+        failure = await reader.appendMany(context.sequence(), [], [read]).catch(error => error);
+    });
+    it('should refuse the target', () => failure!.should.be.instanceOf(DecisionReadTargetMismatch));
+    it('should not contact the kernel to append', () => context.append.mock.calls.should.have.length(0));
+});
+
 describe.each(['ordinary', 'copied'])('when using a %s read as a guard', kind => {
     let failure: unknown;
     let context: Context;
