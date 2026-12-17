@@ -24,6 +24,8 @@ Both methods reject events without `@eventType` before sending an append. Keyed 
 
 Call `await eventLog.revise(sequenceNumber, revisedEvent)` with the original sequence number and a decorated event of the same event type ID. This requests an audited correction, preserves the original content in revision history, and does not append a new event to the sequence. The promise resolves when the kernel has accepted the request; the revised content becomes visible on reads asynchronously.
 
+A revision carries the content as you pass it: event enrichment providers do not run, as in Chronicle for .NET. A kernel that does not serve revisions rejects the call with `RevisionsNotSupported`.
+
 ## Enriching event content before append
 
 Use `eventEnrichmentProviders` on `ChronicleOptions` to fill schema-defined content fields from client-side context after serialization, such as the namespace that recorded an event. Providers apply to production `append` and both `appendMany` overloads on every event store and event sequence created by that client, including the event log.
