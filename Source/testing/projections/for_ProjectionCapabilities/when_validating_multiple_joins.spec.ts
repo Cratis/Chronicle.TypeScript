@@ -92,7 +92,7 @@ describe('when validating multiple root joins before replay', () => {
         ['removedWithJoin', 'removedWithJoin require', ({ definition, joins }) => {
             definition.RemovedWithJoin = [{ Key: joins[0].Key, Value: { Key: '$eventSourceId' } }] as ProjectionDefinition['RemovedWithJoin'];
         }],
-        ['initial state', 'joins with initial model state', ({ definition }) => { definition.InitialModelState = '{"customerName":"initial"}'; }],
+        ['an initial value for a later join target', 'an initial value for a join target', ({ definition }) => { definition.InitialModelState = '{"productId":"initial"}'; }],
         ['a non-string root member', 'plain string read-model properties', ({ schema }) => { schema.properties!.productName.type = 'integer'; }]
     ];
     for (const [name, reason, mutate] of unsupported) {

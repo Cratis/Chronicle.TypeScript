@@ -64,8 +64,13 @@ export class ProjectionJoinsCapabilities {
         if ([...from, ...joins].some(entry => Object.values(entry.Value.Properties ?? {}).some(ProjectionArithmetic.isArithmetic))) {
             reject(path, 'joins combined with arithmetic require a kernel-backed test');
         }
-        if (Object.keys(JSON.parse(definition.InitialModelState || '{}') as object).length) {
-            reject('InitialModelState', 'joins with initial model state require a kernel-backed test');
+        this.checkInitialState(definition, joins, context);
+    }
+
+    private static checkInitialState(definition: ProjectionDefinition, joins: ProjectionJoinRecord[], context: ProjectionJoinValidationContext): void {
+        const initial = Object.keys(JSON.parse(definition.InitialModelState || '{}') as object);
+        if (joins.some(join => initial.includes(join.Value.On))) {
+            context.reject('InitialModelState', 'an initial value for a join target requires a kernel-backed test');
         }
     }
 
