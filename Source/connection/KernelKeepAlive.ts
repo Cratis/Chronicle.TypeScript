@@ -99,8 +99,9 @@ export class KernelKeepAlive {
             'Timed out waiting for the first keep-alive from the kernel'
         );
 
-        // Stopped while waiting: answering now would register a client that is shutting down.
-        if (signal.aborted) return;
+        // Stopped while waiting: answering now would register a client that is shutting down,
+        // and resolving would tell the caller it is registered when it is not.
+        if (signal.aborted) throw new DOMException('Kernel keep-alive was stopped before it was established.', 'AbortError');
 
         if (first.done) {
             throw new Error('Connection service stream ended before sending first keep-alive');

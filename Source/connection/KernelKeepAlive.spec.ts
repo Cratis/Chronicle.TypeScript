@@ -189,7 +189,7 @@ describe('KernelKeepAlive', () => {
             expect(onConnectionLost).not.toHaveBeenCalled();
         });
 
-        it('should not answer a first keep-alive that arrives after the abort', async () => {
+        it('should neither answer nor report itself established when the first keep-alive arrives after the abort', async () => {
             const stream = createStream();
             const { connections, answer } = createConnections(stream.asIterable());
             const controller = new AbortController();
@@ -197,8 +197,8 @@ describe('KernelKeepAlive', () => {
             const started = new KernelKeepAlive(connections, vi.fn(), timeouts).start(request, controller.signal);
             controller.abort();
             stream.sendKeepAlive();
-            await started;
 
+            await expect(started).rejects.toMatchObject({ name: 'AbortError' });
             expect(answer).not.toHaveBeenCalled();
         });
     });
