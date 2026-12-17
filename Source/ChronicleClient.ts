@@ -469,20 +469,10 @@ export class ChronicleClient implements IChronicleClient {
         let attempt = 0;
         while (!this._isDisposed) {
             try {
-                await this._connection.resetChannel();
-                await this._connection.connect();
-                await this._connection.server.getVersionInfo({}, { signal: AbortSignal.timeout(10_000) });
-                this._consecutiveCredentialRejections = 0;
-                this._logger.info('Reconnected to Chronicle kernel', { attempt: attempt + 1 });
-                await this.startKernelKeepAlive();
-                this._sessionEstablishedAt = this._timing.now();
-                await this._lifecycle.connected(connectedError => {
-                    this._logger.error('Connected lifecycle callback failed after reconnect', {
-                        error: connectedError
-                    });
-                });
+                await this.reconnectOnce(attempt + 1);
                 return;
             } catch (reconnectError) {
+                if (this._isDisposed) return;
                 const terminal = this.terminalConnectionError(reconnectError);
                 if (terminal) {
                     this.failConnection(terminal);
@@ -492,6 +482,26 @@ export class ChronicleClient implements IChronicleClient {
                 await this.backOff(attempt, 'Reconnect attempt failed, retrying', reconnectError);
             }
         }
+    }
+
+    private async reconnectOnce(attempt: number): Promise<void> {
+        await this._connection.resetChannel();
+        if (this._isDisposed) return;
+        await this._connection.connect();
+        if (this._isDisposed) return;
+        await this._connection.server.getVersionInfo({}, { signal: AbortSignal.timeout(10_000) });
+        if (this._isDisposed) return;
+        this._consecutiveCredentialRejections = 0;
+        this._logger.info('Reconnected to Chronicle kernel', { attempt });
+        if (this._isDisposed) return;
+        await this.startKernelKeepAlive();
+        if (this._isDisposed) return;
+        this._sessionEstablishedAt = this._timing.now();
+        await this._lifecycle.connected(connectedError => {
+            this._logger.error('Connected lifecycle callback failed after reconnect', {
+                error: connectedError
+            });
+        });
     }
 
     /**
