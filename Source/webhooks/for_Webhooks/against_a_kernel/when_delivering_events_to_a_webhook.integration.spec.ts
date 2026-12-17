@@ -20,6 +20,9 @@ chai.should();
 // The kernel must reach this process over HTTP; see WebhookReceiver for the address it uses.
 const connectionString = process.env.CHRONICLE_INTEGRATION_CONNECTION_STRING;
 
+// A throwaway value that only the receiver in this process checks.
+const bearerToken = `specs-${randomUUID()}`;
+
 @eventType()
 class ParcelDelivered {
     @field(String) parcelId = '';
@@ -85,7 +88,8 @@ describe.skipIf(!connectionString && !process.env.CI)('when delivering events to
 
         await store.webhooks.register(webhookId, receiver.urlFor('/parcels'), _ => _
             .withEventType(ParcelDelivered)
-            .withHeader('X-Source', 'specs'));
+            .withHeader('X-Source', 'specs')
+            .withBearerToken(bearerToken));
 
         const parcel = new ParcelDelivered();
         parcel.parcelId = parcelId;
@@ -116,9 +120,7 @@ describe.skipIf(!connectionString && !process.env.CI)('when delivering events to
 
     it('should post to the target path', () => `${request.method} ${request.path}`.should.equal('POST /parcels'));
     it('should send json', () => request.headers['content-type']!.should.match(/^application\/json/));
-    // Kernels up to at least 19.30.0 drop basic, bearer and OAuth authorization for webhooks outside the System event store
-    // while reporting the registration as successful, so no Authorization header is ever sent (Cratis/Chronicle#4567).
-    it.todo('should authorize with the configured credentials once Cratis/Chronicle#4567 is fixed');
+    it('should authorize with the configured credentials', () => request.headers.authorization!.should.equal(`Bearer ${bearerToken}`));
     it('should send the configured header', () => request.headers['x-source']!.should.equal('specs'));
     it('should deliver the event source as the partition', () => body.partition.should.equal(eventSourceId));
     it('should deliver the appended event only', () => body.events.length.should.equal(1));
