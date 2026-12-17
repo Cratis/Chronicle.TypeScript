@@ -16,6 +16,7 @@ import { RemovedWithBuilder } from './RemovedWithBuilder.js';
 import { RemovedWithJoinBuilder } from './RemovedWithJoinBuilder.js';
 import { ChildAdditionEntry } from './AddChildBuilder.js';
 import { eventContractPath } from '../eventContractPath.js';
+import { projectionBuilderRouting } from './projectionBuilderRouting.js';
 import { getProjectionBuilderProvenance, recordChildDeclaration, recordFromEveryDeclaration, recordKeyDeclaration } from './projectionBuilderProvenance.js';
 
 /** The contract-level event type identifier shape used across projection definitions. */
@@ -127,6 +128,7 @@ export abstract class ProjectionBuilderCore<TReadModel, TBuilder> {
         }
         for (const child of fromBuilder.entry.children) recordChildDeclaration(this, `Children.${child.targetProperty}`, '.from().addChild');
         this.mergeChildAdditions(contractType, fromBuilder.entry.children);
+        projectionBuilderRouting(this).eventTypes.add(eventType);
         return this as unknown as TBuilder;
     }
 

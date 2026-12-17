@@ -2,7 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { beforeEach, chai, describe, it } from 'vitest';
-import { eventStore, eventType, handles, reactor, reducer, type IClientArtifactsProvider } from '../../index.js';
+import { eventStore, eventType, EventTypeId, handles, reactor, reducer, type IClientArtifactsProvider } from '../../index.js';
 import { resolveImplicitSubscriptions } from '../resolveImplicitSubscriptions.js';
 
 chai.should();
@@ -42,6 +42,6 @@ describe('when a reactor and a reducer handle events from the same external stor
     beforeEach(() => { subscriptions = resolveImplicitSubscriptions(artifacts, 'store'); });
 
     it('should combine their event types into one subscription sorted by event type id', () => {
-        subscriptions.should.deep.equal([{ sourceEventStore: 'other', eventTypes: [FirstEvent, LastEvent] }]);
+        subscriptions.should.deep.equal([{ sourceEventStore: 'other', eventTypes: [new EventTypeId('a-event'), new EventTypeId('z-event')] }]);
     });
 });

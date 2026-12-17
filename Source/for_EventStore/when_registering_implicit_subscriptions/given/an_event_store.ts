@@ -8,6 +8,7 @@ import { EventStoreNamespaceName } from '../../../EventStoreNamespaceName.js';
 import type { ChronicleConnection } from '../../../connection/ChronicleConnection.js';
 import { ConnectionLifecycle } from '../../../connection/ConnectionLifecycle.js';
 import { eventStore, eventType, handles } from '../../../events/index.js';
+import type { IClientArtifactsProvider } from '../../../artifacts/IClientArtifactsProvider.js';
 import { reactor } from '../../../reactors/reactor.js';
 
 @eventType('external-event')
@@ -43,10 +44,12 @@ interface RegistrationContext {
     readonly add: Mock;
     readonly registerEventTypes: Mock;
     readonly observe: Mock;
+    readonly registerProjection: Mock;
+    readonly getObserverInformation: Mock;
 }
 
 /** Creates an event store with in-memory kernel acknowledgments. */
-export function an_event_store(reactorType = ExternalReactor): RegistrationContext {
+export function an_event_store(reactorType = ExternalReactor, overrides: Partial<IClientArtifactsProvider> = {}): RegistrationContext {
     const observe = vi.fn((_requests: unknown, options: { signal: AbortSignal }) => (async function* () {
         if (!options.signal.aborted) {
             await new Promise<void>(resolve => options.signal.addEventListener('abort', () => resolve(), { once: true }));
@@ -54,21 +57,25 @@ export function an_event_store(reactorType = ExternalReactor): RegistrationConte
     })());
     const add = vi.fn().mockResolvedValue({});
     const registerEventTypes = vi.fn().mockResolvedValue({});
+    const registerProjection = vi.fn().mockResolvedValue({});
+    const getObserverInformation = vi.fn().mockResolvedValue({});
     const register = vi.fn().mockResolvedValue({});
     const connection = new Proxy({}, {
         get: (_target, service) => {
             if (service === 'logger') return undefined;
             if (service === 'eventStoreSubscriptions') return { add };
             if (service === 'eventTypes') return { registerEventTypes };
+            if (service === 'projections') return { register: registerProjection };
+            if (service === 'observers') return { getObserverInformation };
             if (service === 'reactors') return { observe };
             return new Proxy({}, { get: () => register });
         }
     }) as ChronicleConnection;
     const store = new EventStore(new EventStoreName('store'), EventStoreNamespaceName.default, connection, new ConnectionLifecycle(), 'sink', {
         eventTypes: [ExternalEvent, SecondEvent], reactors: [reactorType], reducers: [], readModels: [], projections: [],
-        seeders: [], constraints: [], webhooks: [], eventTypeMigrations: [], globalForHandlers: []
+        seeders: [], constraints: [], webhooks: [], eventTypeMigrations: [], globalForHandlers: [], ...overrides
     });
-    return { store, add, registerEventTypes, observe };
+    return { store, add, registerEventTypes, observe, registerProjection, getObserverInformation };
 }
 
-export { AmbiguousReactor };
+export { AmbiguousReactor, ExternalEvent, SecondEvent };

@@ -4,7 +4,7 @@
 import { AutoMap, ReadModelObserverType, type ProjectionDefinition } from '@cratis/chronicle.contracts';
 import { Constructor } from '@cratis/fundamentals';
 import { IClientArtifactsProvider } from '../artifacts/index.js';
-import { EventSequenceId } from '../eventSequences/EventSequenceId.js';
+import { eventSequenceForStore, handledEventTypes, inferSourceStore } from '../eventStoreSubscriptions/resolveObserverEventSequence.js';
 import { getEventTypeFor, getEventTypeJsonSchemaFor } from '../events/eventTypeDecorator.js';
 import { getTagsFor } from '../events/tagDecorator.js';
 import { getReadModelMetadata } from '../readModels/index.js';
@@ -19,6 +19,7 @@ import { canonicalStringify } from './canonicalStringify.js';
 import { CompiledProjectionDefinitions } from './CompiledProjectionDefinitions.js';
 import { captureProjectionProvenance } from './captureProjectionProvenance.js';
 import { eventContractPath } from './eventContractPath.js';
+import { projectionBuilderRouting } from './declarative/projectionBuilderRouting.js';
 import { getProjectionBuilderProvenance } from './declarative/projectionBuilderProvenance.js';
 import type { ProjectionCapabilityProvenance } from './ProjectionCapabilityProvenance.js';
 import type { ProjectionEventSchema } from './ProjectionEventSchema.js';
@@ -65,16 +66,28 @@ import { BuiltProjection, crossWireGroups, mergeGlobalHandlers, reclassify, Vari
 
 /** Compiles discovered projection types into the contracts sent to the kernel, without a connection. */
 export class ProjectionDefinitionCompiler {
+    private readonly _latestEventTypes = new Map<string, Constructor>();
+
     /**
      * @param _clientArtifacts - Discovered artifact types used to resolve schemas, variants, and read models.
      * @param _defaultSinkTypeId - Sink identifier for active read models.
      * @param _readModelNamingPolicy - Optional policy naming the container of each read model.
+     * @param _currentStore - The store hosting these projections, when known.
      */
     constructor(
         private readonly _clientArtifacts: IClientArtifactsProvider,
         private readonly _defaultSinkTypeId: string,
-        private readonly _readModelNamingPolicy?: ReadModelNamingPolicy
-    ) {}
+        private readonly _readModelNamingPolicy?: ReadModelNamingPolicy,
+        private readonly _currentStore?: string
+    ) {
+        for (const type of _clientArtifacts.eventTypes) {
+            const event = getEventTypeFor(type);
+            const existing = this._latestEventTypes.get(event.id.value);
+            if (!existing || getEventTypeFor(existing).generation.value < event.generation.value) {
+                this._latestEventTypes.set(event.id.value, type);
+            }
+        }
+    }
 
     /**
      * Builds all definitions together so variant cross-wiring precedes the final hash.
@@ -220,13 +233,18 @@ export class ProjectionDefinitionCompiler {
         const builder = new ProjectionBuilderFor<unknown>();
         const instance = new type() as IProjectionFor<unknown>;
         instance.define(builder);
-        const built = this.buildFluentDefinition(type.name, metadata.id.value, builder, metadata.readModelType);
+        const built = this.buildFluentDefinition(type.name, metadata.id.value, builder, metadata.readModelType,
+            getEventSequenceMetadata(type) ?? metadata.eventSequenceId);
         built.definition.Tags = getTagsFor(type).map(tag => tag.value).sort();
         return built;
     }
 
-    private buildFluentDefinition<TReadModel>(typeName: string, identifier: string, builder: ProjectionBuilderFor<TReadModel>, readModelType?: Constructor): BuiltProjection {
+    private buildFluentDefinition<TReadModel>(typeName: string, identifier: string, builder: ProjectionBuilderFor<TReadModel>,
+        readModelType?: Constructor, explicitSequence?: string): BuiltProjection {
         const definition = builder.build(identifier, typeName);
+        const variantDeclaration = builder.getVariantDeclaration();
+        const routing = projectionBuilderRouting(builder);
+        definition.EventSequenceId = routing.explicitSequence ?? explicitSequence ?? this.inferFluentEventSequence(typeName, routing.eventTypes);
         if (definition.ReadModel === typeName) {
             definition.ReadModel = readModelType
                 ? getReadModelId(readModelType)
@@ -240,7 +258,6 @@ export class ProjectionDefinitionCompiler {
             provenance.push({ contractPath: 'All', declaration: '.fromEvery' });
         }
         let variant: VariantDeclaration | undefined;
-        const variantDeclaration = builder.getVariantDeclaration();
         if (variantDeclaration) {
             const reclassified = reclassify(
                 typeName, definition.From as FromRecord[], definition.Join as JoinRecord[],
@@ -253,6 +270,12 @@ export class ProjectionDefinitionCompiler {
             for (const entering of variant.enteringEventTypes) provenance.push({ contractPath: eventContractPath('EntersOn', entering), declaration: '.entersOn' });
         }
         return { typeName, definition, variant, provenance };
+    }
+
+    private inferFluentEventSequence(typeName: string, declarations: ReadonlySet<Function>): string {
+        const ids = Array.from(declarations, type => getEventTypeFor(type).id.value);
+        const registeredTypes = handledEventTypes(ids, this._clientArtifacts.eventTypes);
+        return eventSequenceForStore(inferSourceStore(typeName, [...declarations, ...registeredTypes]), this._currentStore);
     }
 
     private inferReadModelIdentifier(mappedProperties: string[]): string | undefined {
@@ -289,7 +312,7 @@ export class ProjectionDefinitionCompiler {
 
         const lowering = this.lowerVariant(type, collection);
         const definition: Record<string, unknown> = {
-            EventSequenceId: eventSequenceId ?? EventSequenceId.eventLog.value,
+            EventSequenceId: eventSequenceId ?? this.inferModelBoundEventSequence(type.name, lowering.from),
             Identifier: readModelIdentifier,
             ReadModel: readModelIdentifier,
             IsActive: !isPassive(type),
@@ -315,6 +338,12 @@ export class ProjectionDefinitionCompiler {
         promoteFromAllProvenance(provenance, prototype, collection.all);
         if (lowering.variant) appendVariantProvenance(provenance, lowering.variant);
         return { typeName: type.name, definition, variant: lowering.variant, provenance };
+    }
+
+    private inferModelBoundEventSequence(typeName: string, from: readonly FromRecord[]): string {
+        // Model-bound projections take source ownership from the latest generation of each remaining From clause.
+        const eventTypes = from.flatMap(({ Key }) => this._latestEventTypes.get(Key.Id) ?? []);
+        return eventSequenceForStore(inferSourceStore(typeName, eventTypes), this._currentStore);
     }
 
     /**
