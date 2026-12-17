@@ -23,6 +23,7 @@ import { ProjectionRootKeyCapabilities } from './ProjectionRootKeyCapabilities.j
 import { ProjectionValueConverter } from './ProjectionValueConverter.js';
 import { ProjectionValueChildrenCapabilities } from './ProjectionValueChildrenCapabilities.js';
 import { ProjectionContextChildKeyCapabilities } from './ProjectionContextChildKeyCapabilities.js';
+import { ProjectionCompositeChildKeyCapabilities, type CompositeChildIdentity } from './ProjectionCompositeChildKeyCapabilities.js';
 import { UnsupportedProjectionOperation } from './UnsupportedProjectionOperation.js';
 
 interface ChildBinding {
@@ -118,7 +119,7 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
     get publicRead(): Record<string, Record<string, unknown>> { return structuredClone(this._publicRead); }
 
     async process(events: readonly ScenarioEvent[]): Promise<Map<string, ReadModelState<TReadModel>>> {
-        this.validateContextChildHistory(events);
+        this.validateParentFirstChildHistory(events);
         ProjectionJoinChildrenCapabilities.validateHistory(this._definition, events, (path, reason) => {
             throw new UnsupportedProjectionOperation(String(this._definition.ReadModel), path, 'contract', reason);
         });
@@ -133,15 +134,16 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
         return states;
     }
 
-    private validateContextChildHistory(events: readonly ScenarioEvent[]): void {
-        const contextChildren = new Map([...this._children].filter(([, child]) => ProjectionContextChildKeyCapabilities.matches(child.key)));
-        if (!contextChildren.size) return;
+    private validateParentFirstChildHistory(events: readonly ScenarioEvent[]): void {
+        const parentFirstChildren = new Map([...this._children].filter(([, child]) =>
+            ProjectionContextChildKeyCapabilities.matches(child.key) || ProjectionCompositeChildKeyCapabilities.matches(child.key)));
+        if (!parentFirstChildren.size) return;
         const initialized = new Set<string>();
         for (const event of events) {
             const typeId = event.context.eventType.id.value;
             if (this._removed.has(typeId)) initialized.delete(event.sourceId);
             else if (this._from.has(typeId)) initialized.add(event.sourceId);
-            const child = contextChildren.get(typeId);
+            const child = parentFirstChildren.get(typeId);
             if (child && !initialized.has(event.sourceId)) {
                 this.rejectUninitializedParent(event, child);
             }
@@ -152,7 +154,7 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
         const binding = this.bindingFor(event);
         const operation = child.from ? 'creation' : 'removal';
         throw new UnsupportedProjectionOperation(String(this._definition.ReadModel), binding.path, binding.declaration,
-            `event-context child ${operation} before parent '${event.sourceId}' is initialized is not fixture-backed; use a kernel-backed test`);
+            `${ProjectionCompositeChildKeyCapabilities.matches(child.key) ? 'composite-key' : 'event-context'} child ${operation} before parent '${event.sourceId}' is initialized is not fixture-backed; use a kernel-backed test`);
     }
 
     private processEvent(event: ScenarioEvent, replay: ProjectionReplay<TReadModel>): void {
@@ -294,7 +296,9 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
         }
         const identity = this.childIdentity(child, input, binding);
         const collection = (state[child.property] ??= []) as Record<string, unknown>[];
-        const index = collection.findIndex(item => item[child.identifiedBy] === identity);
+        const index = collection.findIndex(item => typeof identity === 'string'
+            ? item[child.identifiedBy] === identity
+            : ProjectionCompositeChildKeyCapabilities.equal(item[child.identifiedBy], identity));
         if (!child.from) {
             if (index >= 0) collection.splice(index, 1);
             return;
@@ -307,13 +311,19 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
         this.apply(properties, input, child.items, item);
     }
 
-    private childIdentity(child: ChildBinding, input: ProjectionInput, binding: { path: string; declaration: string }): string {
-        const identity = ProjectionContextChildKeyCapabilities.value(child.key, input.content, input.event.context);
-        if (typeof identity !== 'string') {
-            throw new UnsupportedProjectionOperation(String(this._definition.ReadModel), binding.path, binding.declaration,
-                `child key '${child.key}' has no string value in the seeded event; missing child keys require a kernel-backed test`);
+    private childIdentity(child: ChildBinding, input: ProjectionInput, binding: { path: string; declaration: string }): string | CompositeChildIdentity {
+        const composite = ProjectionCompositeChildKeyCapabilities.matches(child.key);
+        if (composite) {
+            const identity = ProjectionCompositeChildKeyCapabilities.value(child.key, input.content);
+            if (identity) return identity;
+        } else {
+            const identity = ProjectionContextChildKeyCapabilities.value(child.key, input.content, input.event.context);
+            if (typeof identity === 'string') return identity;
         }
-        return identity;
+        const reason = composite
+            ? 'does not provide two supported plain-string parts in the seeded event; unsupported or missing child keys require a kernel-backed test'
+            : 'has no string value in the seeded event; missing child keys require a kernel-backed test';
+        throw new UnsupportedProjectionOperation(String(this._definition.ReadModel), binding.path, binding.declaration, `child key '${child.key}' ${reason}`);
     }
 
     private appendValueChild(child: ChildBinding, content: unknown, state: Record<string, unknown>, binding: { path: string; declaration: string }): void {

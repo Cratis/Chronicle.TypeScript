@@ -1,0 +1,1565 @@
+{
+  "formatVersion": 1,
+  "kind": "kernelSemantics",
+  "license": "Copyright (c) Cratis. MIT; see LICENSE.",
+  "chronicle": {
+    "version": "19.251.0",
+    "commit": "7be082c"
+  },
+  "tsContracts": {
+    "version": "19.31.10",
+    "descriptorSha256": "3c7f9abb4dd49c146371442a2ca500d721bcebd6a69a9e9f84c3400cb74d9555"
+  },
+  "definitionSource": "Public legacy compiler output: one typed collection with a two-part content key under an event-source-ID root. Child RemovedWith uses the same two-part key.",
+  "compilerLastUpdated": {
+    "Value": "1988-02-23T08:09:54.000Z"
+  },
+  "normalization": "Oracle input only: omit definition LastUpdated registration metadata, retained above and asserted against unchanged client output; v19.30.0 ProjectionDefinitionComparer.cs:38,48-53 treats it as nonstructural metadata and projection evaluation does not read it (ProjectionFactory.cs, ProjectionPipeline.cs:121-131). Supply root NoAutoMapProperties [] only when the compiler omits it. Omit Tombstone only when exactly false on event-schema headers (kernel Concepts/Events/EventType.cs:12 defaults false); retain it on wire event keys and in client assertions. Every other field and all schema bodies compare exactly.",
+  "wireDefinition": {
+    "EventSequenceId": "event-log",
+    "Identifier": "Model",
+    "ReadModel": "Model",
+    "IsActive": true,
+    "IsRewindable": true,
+    "InitialModelState": "{}",
+    "From": [
+      {
+        "Key": {
+          "Id": "CompositeKeysParentOpened",
+          "Generation": 1,
+          "Tombstone": false
+        },
+        "Value": {
+          "Properties": {
+            "name": "title"
+          },
+          "Key": "$eventSourceId",
+          "ParentKey": ""
+        }
+      }
+    ],
+    "Join": [],
+    "Children": {
+      "items": {
+        "IdentifiedBy": "id",
+        "From": [
+          {
+            "Key": {
+              "Id": "CompositeKeysItemChanged",
+              "Generation": 1,
+              "Tombstone": false
+            },
+            "Value": {
+              "Key": "$composite(tenant=tenant,code=code)",
+              "ParentKey": "$eventSourceId",
+              "Properties": {}
+            }
+          }
+        ],
+        "Join": [],
+        "Children": {},
+        "All": {
+          "Properties": {},
+          "IncludeChildren": false,
+          "AutoMap": 0
+        },
+        "RemovedWith": [
+          {
+            "Key": {
+              "Id": "CompositeKeysItemRemoved",
+              "Generation": 1,
+              "Tombstone": false
+            },
+            "Value": {
+              "Key": "$composite(tenant=tenant,code=code)",
+              "ParentKey": ""
+            }
+          }
+        ],
+        "RemovedWithJoin": [],
+        "AutoMap": 2,
+        "Nested": {},
+        "NoAutoMapProperties": []
+      }
+    },
+    "FromEvery": [],
+    "All": {
+      "Properties": {},
+      "IncludeChildren": false,
+      "AutoMap": 0
+    },
+    "RemovedWith": [
+      {
+        "Key": {
+          "Id": "CompositeKeysParentClosed",
+          "Generation": 1,
+          "Tombstone": false
+        },
+        "Value": {
+          "Key": "$eventSourceId",
+          "ParentKey": ""
+        }
+      }
+    ],
+    "RemovedWithJoin": [],
+    "Tags": [],
+    "AutoMap": 2,
+    "NoAutoMapProperties": [],
+    "Nested": {}
+  },
+  "readModel": {
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Model",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "title": "Item",
+            "type": "object",
+            "properties": {
+              "id": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "title": "ItemKey",
+                "type": "object",
+                "properties": {
+                  "tenant": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "tenant",
+                  "code"
+                ],
+                "additionalProperties": false
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "items",
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "eventSchemas": [
+    {
+      "eventType": {
+        "Id": "CompositeKeysParentOpened",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Opened",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "eventType": {
+        "Id": "CompositeKeysParentClosed",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Closed",
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "eventType": {
+        "Id": "CompositeKeysItemChanged",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "ItemChanged",
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenant",
+          "code",
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "eventType": {
+        "Id": "CompositeKeysItemRemoved",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "ItemRemoved",
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenant",
+          "code"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "events": [
+    {
+      "context": {
+        "eventType": {
+          "Id": "CompositeKeysParentOpened",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "0",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "title": "first"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "CompositeKeysItemChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "1",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "tenant": "t1",
+        "code": "c1",
+        "name": "one"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "CompositeKeysItemChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "2",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "tenant": "t1",
+        "code": "c2",
+        "name": "code differs"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "CompositeKeysItemChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "3",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "tenant": "t2",
+        "code": "c1",
+        "name": "tenant differs"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "CompositeKeysItemChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "4",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "tenant": "t1",
+        "code": "c1",
+        "name": "one updated"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "CompositeKeysParentOpened",
+          "Generation": 1
+        },
+        "eventSourceId": "B",
+        "sequenceNumber": "5",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "title": "independent"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "CompositeKeysItemChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "B",
+        "sequenceNumber": "6",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "tenant": "t1",
+        "code": "c1",
+        "name": "other root"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "CompositeKeysItemRemoved",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "7",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "tenant": "t1",
+        "code": "c1"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "CompositeKeysItemRemoved",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "8",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "tenant": "t1",
+        "code": "c1"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "CompositeKeysItemRemoved",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "9",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "tenant": "t1",
+        "code": "c9"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "CompositeKeysItemRemoved",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "10",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "tenant": "c2",
+        "code": "t1"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "CompositeKeysItemChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "11",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "tenant": "t1",
+        "code": "c1",
+        "name": "re-added"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "CompositeKeysParentClosed",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "12",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {}
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "CompositeKeysParentOpened",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "13",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "title": "recreated"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "CompositeKeysItemChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "14",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "tenant": "t2",
+        "code": "c1",
+        "name": "after recreation"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "CompositeKeysItemRemoved",
+          "Generation": 1
+        },
+        "eventSourceId": "B",
+        "sequenceNumber": "15",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "tenant": "t1",
+        "code": "c1"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "CompositeKeysItemChanged",
+          "Generation": 1
+        },
+        "eventSourceId": "B",
+        "sequenceNumber": "16",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "tenant": "t1",
+        "code": "c1",
+        "name": "other root again"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "sequenceNumber": "0",
+      "engineState": {
+        "A": {
+          "items": [],
+          "__initialized": true,
+          "id": "A",
+          "name": "first",
+          "__subject": "A"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "name": "first",
+          "items": [],
+          "id": "A"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "1",
+      "engineState": {
+        "A": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "one"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "name": "first",
+          "__subject": "A"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "name": "first",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "one"
+            }
+          ],
+          "id": "A"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "2",
+      "engineState": {
+        "A": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "one"
+            },
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "name": "first",
+          "__subject": "A"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "name": "first",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "one"
+            },
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            }
+          ],
+          "id": "A"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "3",
+      "engineState": {
+        "A": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "one"
+            },
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "name": "first",
+          "__subject": "A"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "name": "first",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "one"
+            },
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            }
+          ],
+          "id": "A"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "4",
+      "engineState": {
+        "A": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "one updated"
+            },
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "name": "first",
+          "__subject": "A"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "name": "first",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "one updated"
+            },
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            }
+          ],
+          "id": "A"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "5",
+      "engineState": {
+        "A": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "one updated"
+            },
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "name": "first",
+          "__subject": "A"
+        },
+        "B": {
+          "items": [],
+          "__initialized": true,
+          "id": "B",
+          "name": "independent",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "name": "first",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "one updated"
+            },
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            }
+          ],
+          "id": "A"
+        },
+        "B": {
+          "name": "independent",
+          "items": [],
+          "id": "B"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "6",
+      "engineState": {
+        "A": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "one updated"
+            },
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "name": "first",
+          "__subject": "A"
+        },
+        "B": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "name": "independent",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "name": "first",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "one updated"
+            },
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            }
+          ],
+          "id": "A"
+        },
+        "B": {
+          "name": "independent",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "id": "B"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "7",
+      "engineState": {
+        "A": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "name": "first",
+          "__subject": "A"
+        },
+        "B": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "name": "independent",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "name": "first",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            }
+          ],
+          "id": "A"
+        },
+        "B": {
+          "name": "independent",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "id": "B"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "8",
+      "engineState": {
+        "A": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "name": "first",
+          "__subject": "A"
+        },
+        "B": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "name": "independent",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "name": "first",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            }
+          ],
+          "id": "A"
+        },
+        "B": {
+          "name": "independent",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "id": "B"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "9",
+      "engineState": {
+        "A": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "name": "first",
+          "__subject": "A"
+        },
+        "B": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "name": "independent",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "name": "first",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            }
+          ],
+          "id": "A"
+        },
+        "B": {
+          "name": "independent",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "id": "B"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "10",
+      "engineState": {
+        "A": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "name": "first",
+          "__subject": "A"
+        },
+        "B": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "name": "independent",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "name": "first",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            }
+          ],
+          "id": "A"
+        },
+        "B": {
+          "name": "independent",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "id": "B"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "11",
+      "engineState": {
+        "A": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            },
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "re-added"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "name": "first",
+          "__subject": "A"
+        },
+        "B": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "name": "independent",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "name": "first",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c2"
+              },
+              "name": "code differs"
+            },
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "tenant differs"
+            },
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "re-added"
+            }
+          ],
+          "id": "A"
+        },
+        "B": {
+          "name": "independent",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "id": "B"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "12",
+      "engineState": {
+        "B": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "name": "independent",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "B": {
+          "name": "independent",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "id": "B"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "13",
+      "engineState": {
+        "A": {
+          "items": [],
+          "__initialized": true,
+          "id": "A",
+          "name": "recreated",
+          "__subject": "A"
+        },
+        "B": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "name": "independent",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "name": "recreated",
+          "items": [],
+          "id": "A"
+        },
+        "B": {
+          "name": "independent",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "id": "B"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "14",
+      "engineState": {
+        "A": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "after recreation"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "name": "recreated",
+          "__subject": "A"
+        },
+        "B": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "name": "independent",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "name": "recreated",
+          "items": [
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "after recreation"
+            }
+          ],
+          "id": "A"
+        },
+        "B": {
+          "name": "independent",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root"
+            }
+          ],
+          "id": "B"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "15",
+      "engineState": {
+        "A": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "after recreation"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "name": "recreated",
+          "__subject": "A"
+        },
+        "B": {
+          "items": [],
+          "__initialized": true,
+          "id": "B",
+          "name": "independent",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "name": "recreated",
+          "items": [
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "after recreation"
+            }
+          ],
+          "id": "A"
+        },
+        "B": {
+          "name": "independent",
+          "items": [],
+          "id": "B"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "16",
+      "engineState": {
+        "A": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "after recreation"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "name": "recreated",
+          "__subject": "A"
+        },
+        "B": {
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root again"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "name": "independent",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "name": "recreated",
+          "items": [
+            {
+              "id": {
+                "tenant": "t2",
+                "code": "c1"
+              },
+              "name": "after recreation"
+            }
+          ],
+          "id": "A"
+        },
+        "B": {
+          "name": "independent",
+          "items": [
+            {
+              "id": {
+                "tenant": "t1",
+                "code": "c1"
+              },
+              "name": "other root again"
+            }
+          ],
+          "id": "B"
+        }
+      }
+    }
+  ]
+}
