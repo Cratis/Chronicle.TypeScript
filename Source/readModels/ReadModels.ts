@@ -547,8 +547,13 @@ export class ReadModels implements IReadModels {
         return {
             type: readModelType,
             identifier: binding.readModelIdentifier,
-            // Resolved again on each request, so a watcher reopening its stream follows a newly accepted registration.
-            resolveEventSequenceId: () => this._projectionBindingFor?.(readModelType)?.eventSequenceId ?? binding.eventSequenceId,
+            // Resolved again on each request, so a watcher reopening its stream follows a newly accepted registration
+            // of the same projection; a different projection taking over never pairs its sequence with this identity.
+            resolveEventSequenceId: () => {
+                const current = this._projectionBindingFor?.(readModelType);
+                const sameProjection = current?.projectionId === binding.projectionId && current.readModelIdentifier === binding.readModelIdentifier;
+                return sameProjection ? current.eventSequenceId : binding.eventSequenceId;
+            },
             observerType: ContractReadModelObserverType.Projection,
             observerIdentifier: binding.projectionId,
             schema: this.getReadModelSchema(readModelType, binding.readModelIdentifier),
