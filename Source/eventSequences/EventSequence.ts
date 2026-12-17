@@ -5,7 +5,9 @@ import { ChronicleConnection } from '../connection/index.js';
 import { SpanStatusCode, type Span } from '@opentelemetry/api';
 import type {
     AppendedEventResponse as ContractsAppendedEvent,
+    AppendManyOnceResponse as ContractsAppendManyOnceResponse,
     AppendManyResponse as ContractsAppendManyResponse,
+    AppendOnceResponse as ContractsAppendOnceResponse,
     AppendResponse as ContractsAppendResponse
 } from '@cratis/chronicle.contracts';
 import { Constructor, JsonSerializer } from '@cratis/fundamentals';
@@ -23,7 +25,7 @@ import type { PreparedSingleAppend } from './PreparedSingleAppend.js';
 import type { WireBatchEvent } from './WireBatchEvent.js';
 import { toContractsCausation } from './toContractsCausation.js';
 import { createAppendNotification, mapAppendNotificationCausation } from './createAppendNotification.js';
-import { getEventTypeFor } from '../events/eventTypeDecorator.js';
+import { getEventTypeFor, getEventTypeMetadata } from '../events/eventTypeDecorator.js';
 import type { AppendedEvent } from '../events/AppendedEvent.js';
 import type { NamedTag } from '../events/NamedTag.js';
 import { toClientEventContext } from '../events/toClientEventContext.js';
@@ -34,6 +36,13 @@ import { AppendedEventWithResult } from './AppendedEventWithResult.js';
 import { AppendOperationsBroadcaster } from './AppendOperationsBroadcaster.js';
 import { AppendOptions } from './AppendOptions.js';
 import { AppendResult } from './AppendResult.js';
+import { AppendOutcome } from './AppendOutcome.js';
+import type { IdempotentAppendResult } from './IdempotentAppendResult.js';
+import type { IdempotencyKeyConflict } from './IdempotencyKeyConflict.js';
+import { IdempotentAppendsNotSupported } from './IdempotentAppendsNotSupported.js';
+import {
+    idempotentAppendsCapability, keyForBatchIndex, keyedBatchSequenceNumbers, sendIdempotentAppend, toAppendOutcome, toIdempotencyConflict, validateIdempotencyKey
+} from './idempotentAppendContracts.js';
 import type { AppendMetricsContext } from './AppendMetricsContext.js';
 import { createAppendResult } from './createAppendResult.js';
 import type { ConcurrencyViolation } from './ConcurrencyViolation.js';
@@ -121,6 +130,37 @@ export class EventSequence implements IEventSequence {
 
     /** @inheritdoc */
     async append(eventSourceId: string, event: object, options?: AppendOptions): Promise<AppendResult> {
+        return this.appendSingle(eventSourceId, event, options, async (request, namedTags) => {
+            const sequences = this._connection.eventSequences;
+            const response = namedTags.length === 0
+                ? await sequences.append(request)
+                : await sequences.appendWithNamedTags({ ...request, NamedTags: toContractsNamedTags(namedTags) });
+            const result = ensureCommandResponse('append event', response);
+            return this.mapAppendResponse(result.SequenceNumber, result.ConstraintViolations ?? [], result.Errors ?? [], result.ConcurrencyViolation);
+        });
+    }
+
+    /** @inheritdoc */
+    async appendOnce(eventSourceId: string, event: object, idempotencyKey: string, options?: AppendOptions): Promise<IdempotentAppendResult> {
+        await this.requireIdempotentAppends(idempotencyKey);
+        return this.appendSingle(eventSourceId, event, options, async (request, namedTags) => {
+            const sequences = this._connection.eventSequences;
+            const keyedRequest = { ...request, IdempotencyKey: idempotencyKey };
+            const response = await sendIdempotentAppend(() => namedTags.length === 0
+                ? sequences.appendOnce(keyedRequest)
+                : sequences.appendOnceWithNamedTags({ ...keyedRequest, NamedTags: toContractsNamedTags(namedTags) }));
+            const result = ensureCommandResponse('append event once', response);
+            return this.mapIdempotentAppendResult(result, (result.IdempotencyConflicts ?? []).map(toIdempotencyConflict));
+        }, result => !result.wasAlreadyAppended);
+    }
+
+    private async appendSingle<TResult extends AppendResult>(
+        eventSourceId: string,
+        event: object,
+        options: AppendOptions | undefined,
+        commit: (request: ReturnType<EventSequence['createAppendRequest']>, namedTags: readonly NamedTag[]) => Promise<TResult>,
+        shouldPublish: (result: TResult) => boolean = () => true
+    ): Promise<TResult> {
         const routing = resolveSingleRouting(this._eventSources, options);
         const prepared: PreparedSourceAppend = { ...prepareSingleAppend(event, options), eventSourceId, event };
         if (this._eventEnrichmentProviders.length > 0) {
@@ -139,22 +179,15 @@ export class EventSequence implements IEventSequence {
             if (options?.sourceType) span.setAttribute(names.attributes.eventSourceType, options.sourceType);
             const startTime = performance.now();
             try {
-                const response = await this.sendAppend(prepared, routing, options);
-
-                const appendResponse = ensureCommandResponse('append event', response);
+                const request = await this.prepareAppendRequest(prepared, routing, options);
+                const result = await commit(request, namedTags);
                 const durationInSeconds = (performance.now() - startTime) / 1000;
-                const result = this.mapAppendResponse(
-                    appendResponse.SequenceNumber,
-                    appendResponse.ConstraintViolations ?? [],
-                    appendResponse.Errors ?? [],
-                    appendResponse.ConcurrencyViolation
-                );
                 setSequenceNumber(span, result.sequenceNumber.value);
                 span.setStatus({ code: SpanStatusCode.OK });
 
                 this.recordAppendMetrics(result, { eventCount: 1, durationInSeconds, attributes: metricAttributes }, sequenceMetricAttributes);
 
-                if (this.appendOperations.hasSubscribers) {
+                if (this.appendOperations.hasSubscribers && shouldPublish(result)) {
                     this.appendOperations.publish([createAppendNotification(eventSourceId, event, result,
                         correlationId.toString(), mapAppendNotificationCausation(causationChain), tags, undefined, namedTags)]);
                 }
@@ -178,7 +211,7 @@ export class EventSequence implements IEventSequence {
         };
     }
 
-    private async sendAppend(
+    private async prepareAppendRequest(
         prepared: PreparedSourceAppend,
         routing: ReturnType<typeof resolveSingleRouting>,
         options?: AppendOptions
@@ -187,11 +220,7 @@ export class EventSequence implements IEventSequence {
         const concurrencyScope = await resolveConcurrencyScope(this._concurrencyScopeStrategy, options?.concurrencyScope, {
             eventSourceId, events: [{ eventSourceId, event: prepared.event }], options, readTail: this.tailReader
         }, routing ? { routing, streamId: options?.streamId } : undefined);
-        const request = this.createAppendRequest(prepared, concurrencyScope, this.toAppendRouteFields(routing, options));
-        // Named tags travel on the dedicated call so a kernel without support rejects them instead of dropping them.
-        return prepared.namedTags.length === 0
-            ? await this._connection.eventSequences.append(request)
-            : await this._connection.eventSequences.appendWithNamedTags({ ...request, NamedTags: toContractsNamedTags(prepared.namedTags) });
+        return this.createAppendRequest(prepared, concurrencyScope, this.toAppendRouteFields(routing, options));
     }
 
     private toAppendRouteFields(routing: ReturnType<typeof resolveSingleRouting>, options?: AppendOptions) {
@@ -267,6 +296,23 @@ export class EventSequence implements IEventSequence {
         return (await this.appendPreparedBatch(prepared)).results;
     }
 
+    /** @inheritdoc */
+    async appendManyOnce(eventSourceId: string, events: object[], idempotencyKey: string, options?: AppendOptions): Promise<IdempotentAppendResult[]> {
+        await this.requireIdempotentAppends(idempotencyKey);
+        const prepared = prepareBatchAppend(eventSourceId, events, options);
+        const { results } = await this.appendBatch(prepared, async wireEvents => {
+            const envelope = await this.sendAppendManyOnce(prepared, wireEvents, idempotencyKey);
+            const response = ensureCommandResponse('append many events once', envelope);
+            return { results: this.toAppendManyOnceResults(response, wireEvents.length) };
+        }, result => !result.wasAlreadyAppended);
+        return results;
+    }
+
+    private async requireIdempotentAppends(key: string): Promise<void> {
+        validateIdempotencyKey(key);
+        if (!await this._connection.hasKernelCapability(idempotentAppendsCapability)) throw new IdempotentAppendsNotSupported();
+    }
+
     /** @internal Checks that the sequence belongs to the supplied store and namespace. */
     matchesTarget(eventStore: string, namespace: string): boolean {
         return this._eventStoreName === eventStore && this._namespace === namespace;
@@ -298,6 +344,18 @@ export class EventSequence implements IEventSequence {
 
     private async appendPreparedBatch(prepared: PreparedBatchAppend, validateOnly = false, schedules?: ReturnType<EventSequence['toScheduledEventContract']>[],
         transportGeneration?: number) {
+        return this.appendBatch(prepared, async wireEvents => {
+            const envelope = await this.sendAppendMany(prepared, wireEvents, schedules, transportGeneration);
+            const response = this.resolveAppendManyResponse(envelope, validateOnly);
+            return { results: this.toAppendManyResults(response, prepared), response };
+        });
+    }
+
+    private async appendBatch<TResult extends AppendResult, TBatch extends { results: TResult[] }>(
+        prepared: PreparedBatchAppend,
+        commit: (wireEvents: WireBatchEvent[]) => Promise<TBatch>,
+        shouldPublish?: (result: TBatch['results'][number]) => boolean
+    ): Promise<TBatch> {
         const { eventsForEventSourceIds, appendOptions, correlationId, concurrencyScopes, eventsToAppend } = prepared;
 
         const wireEvents: WireBatchEvent[] = eventsToAppend;
@@ -326,16 +384,14 @@ export class EventSequence implements IEventSequence {
                     concurrencyScopes.set(eventSourceId, await resolveConcurrencyScope(this._concurrencyScopeStrategy,
                         concurrencyScopes.get(eventSourceId), { eventSourceId, events, options: appendOptions, readTail: this.tailReader }, guard));
                 }
-                const response = await this.sendAppendMany(prepared, wireEvents, schedules, transportGeneration);
-                const appendManyResponse = this.resolveAppendManyResponse(response, validateOnly);
+                const result = await commit(wireEvents);
                 const durationInSeconds = (performance.now() - startTime) / 1000;
-                const result = this.toAppendManyResults(appendManyResponse, prepared);
                 span.setStatus({ code: SpanStatusCode.OK });
 
-                this.recordAppendManyMetrics(result, { eventCount: eventsForEventSourceIds.length, durationInSeconds, attributes: batchMetricAttributes });
-                this.publishAppendMany(prepared, result);
+                this.recordAppendManyMetrics(result.results, { eventCount: eventsForEventSourceIds.length, durationInSeconds, attributes: batchMetricAttributes });
+                this.publishAppendMany(prepared, result.results, shouldPublish);
 
-                return { results: result, response: appendManyResponse };
+                return result;
             } catch (error) {
                 recordSafeException(span, error);
                 ChronicleConventionMetrics.appendErrors.add(1, batchMetricAttributes);
@@ -382,34 +438,50 @@ export class EventSequence implements IEventSequence {
     }
 
     private async sendAppendMany(
-        { correlationId, batchCausationChain, identity, concurrencyScopes, namedTags }: PreparedBatchAppend,
+        prepared: PreparedBatchAppend,
         wireEvents: WireBatchEvent[],
         schedules?: ReturnType<EventSequence['toScheduledEventContract']>[],
         transportGeneration?: number
     ) {
-        const request = {
+        const request = { ...this.createBatchRequest(prepared), Events: wireEvents, ...(schedules ? { Schedules: schedules } : {}) };
+        // Checked in the same tick as the client is selected: a reconnect after this point cannot move the call to another channel.
+        if (transportGeneration !== undefined && this._connection.transportGeneration !== transportGeneration) throw new DecisionReadTargetMismatch();
+        const eventSequences = this._connection.eventSequences;
+        return prepared.namedTags.every(tagsForEvent => tagsForEvent.length === 0)
+            ? await eventSequences.appendManyForEventSources(request)
+            : await eventSequences.appendManyForEventSourcesWithNamedTags({
+                ...request,
+                Events: wireEvents.map((wireEvent, index) => ({ ...wireEvent, NamedTags: toContractsNamedTags(prepared.namedTags[index]) }))
+            });
+    }
+
+    private async sendAppendManyOnce(prepared: PreparedBatchAppend, wireEvents: WireBatchEvent[], idempotencyKey: string) {
+        const keys = wireEvents.map((_, index) => keyForBatchIndex(idempotencyKey, index));
+        const request = { ...this.createBatchRequest(prepared), Tags: [] };
+        const eventSequences = this._connection.eventSequences;
+        return sendIdempotentAppend(() => prepared.namedTags.every(tagsForEvent => tagsForEvent.length === 0)
+            ? eventSequences.appendManyOnce({ ...request, Events: wireEvents.map((Event, index) => ({ Event, IdempotencyKey: keys[index] })) })
+            : eventSequences.appendManyOnceWithNamedTags({
+                ...request,
+                Events: wireEvents.map((event, index) => ({
+                    Event: { ...event, NamedTags: toContractsNamedTags(prepared.namedTags[index]) }, IdempotencyKey: keys[index]
+                }))
+            }));
+    }
+
+    private createBatchRequest({ correlationId, batchCausationChain, identity, concurrencyScopes }: PreparedBatchAppend) {
+        return {
             EventStore: this._eventStoreName,
             Namespace: this._namespace,
             EventSequenceId: this.id.value,
             CorrelationId: toContractsGuid(correlationId),
-            Events: wireEvents,
             Causation: toContractsCausation(batchCausationChain),
             CausedBy: toContractsCausedBy(identity),
             ConcurrencyScopes: [...concurrencyScopes].map(([eventSourceId, scope]) => ({
                 EventSourceId: eventSourceId,
                 Scope: this.toContractConcurrencyScope(scope)
-            })),
-            ...(schedules ? { Schedules: schedules } : {})
+            }))
         };
-        // Checked in the same tick as the client is selected: a reconnect after this point cannot move the call to another channel.
-        if (transportGeneration !== undefined && this._connection.transportGeneration !== transportGeneration) throw new DecisionReadTargetMismatch();
-        const eventSequences = this._connection.eventSequences;
-        return namedTags.every(tagsForEvent => tagsForEvent.length === 0)
-            ? await eventSequences.appendManyForEventSources(request)
-            : await eventSequences.appendManyForEventSourcesWithNamedTags({
-                ...request,
-                Events: wireEvents.map((wireEvent, index) => ({ ...wireEvent, NamedTags: toContractsNamedTags(namedTags[index]) }))
-            });
     }
 
     private toAppendManyResults(appendManyResponse: ContractsAppendManyResponse, { eventsForEventSourceIds }: PreparedBatchAppend): AppendResult[] {
@@ -459,19 +531,22 @@ export class EventSequence implements IEventSequence {
         }
     }
 
-    private publishAppendMany(
+    private publishAppendMany<TResult extends AppendResult>(
         { eventsForEventSourceIds, correlationId, batchCausationChain, eventsToAppend, namedTags }: PreparedBatchAppend,
-        result: AppendResult[]
+        result: TResult[],
+        shouldPublish: (result: TResult) => boolean = () => true
     ): void {
         if (!this.appendOperations.hasSubscribers || result.length === 0) return;
 
         const occurredAt = new Date();
         const causationEntries = mapAppendNotificationCausation(batchCausationChain);
-        this.appendOperations.publish(result.map((appendResult: AppendResult, index: number) => {
+        const notifications = result.flatMap((appendResult, index) => {
+            if (!shouldPublish(appendResult)) return [];
             const { eventSourceId, event } = eventsForEventSourceIds[index];
-            return createAppendNotification(eventSourceId, event, appendResult, correlationId.toString(),
-                causationEntries, eventsToAppend[index].Tags, occurredAt, namedTags[index]);
-        }));
+            return [createAppendNotification(eventSourceId, event, appendResult, correlationId.toString(),
+                causationEntries, eventsToAppend[index].Tags, occurredAt, namedTags[index])];
+        });
+        if (notifications.length > 0) this.appendOperations.publish(notifications);
     }
 
     /** @inheritdoc */
@@ -859,6 +934,24 @@ export class EventSequence implements IEventSequence {
     }
 
     /** @inheritdoc */
+    async revise(sequenceNumber: EventSequenceNumber, event: object): Promise<void> {
+        const type = event?.constructor ? getEventTypeMetadata(event.constructor)?.eventType : undefined;
+        if (!type) throw new Error('A revision requires a known event type.');
+        const { id, generation, tombstone } = type;
+        const response = await this._connection.eventSequences.revise({
+            EventStore: this._eventStoreName,
+            Namespace: this._namespace,
+            EventSequenceId: this.id.value,
+            SequenceNumber: sequenceNumber.value,
+            EventType: { Id: id.value, Generation: generation.value, Tombstone: tombstone },
+            Content: JsonSerializer.serialize(event),
+            Causation: toContractsCausation(causationManager.getCurrentChain()),
+            CausedBy: toContractsCausedBy(identityProvider.getCurrent())
+        });
+        ensureCommandSuccess('revise event', response);
+    }
+
+    /** @inheritdoc */
     async redact(sequenceNumber: EventSequenceNumber, reason: string): Promise<void> {
         causationManager.add(CausationType.redact, { sequenceNumber: sequenceNumber.value.toString() });
 
@@ -1025,10 +1118,32 @@ export class EventSequence implements IEventSequence {
         sequenceNumber: ContractsAppendResponse['SequenceNumber'],
         constraintViolations: ContractsAppendResponse['ConstraintViolations'],
         errors: ContractsAppendResponse['Errors'],
-        concurrencyViolation: ContractsAppendResponse['ConcurrencyViolation']
+        concurrencyViolation: ContractsAppendResponse['ConcurrencyViolation'],
+        hasIdempotencyConflicts = false
     ): AppendResult {
         return createAppendResult(sequenceNumber, constraintViolations, errors, concurrencyViolation,
-            this._resolveConstraintMessage, (sequence, success, options) => this.waitForObserverCompletion(sequence, success, options));
+            this._resolveConstraintMessage, (sequence, success, options) => this.waitForObserverCompletion(sequence, success, options), hasIdempotencyConflicts);
+    }
+
+    private mapIdempotentAppendResult(
+        { SequenceNumber, ConstraintViolations, Errors, ConcurrencyViolation, Outcome }: Pick<ContractsAppendOnceResponse,
+            'SequenceNumber' | 'ConstraintViolations' | 'Errors' | 'ConcurrencyViolation' | 'Outcome'>,
+        idempotencyConflicts: ReadonlyArray<IdempotencyKeyConflict>
+    ): IdempotentAppendResult {
+        const hasIdempotencyConflicts = idempotencyConflicts.length > 0;
+        const result = this.mapAppendResponse(SequenceNumber, ConstraintViolations ?? [], Errors ?? [], ConcurrencyViolation, hasIdempotencyConflicts);
+        const outcome = toAppendOutcome(Outcome);
+        return { ...result, outcome, idempotencyConflicts, hasIdempotencyConflicts, wasAlreadyAppended: outcome !== AppendOutcome.appended };
+    }
+
+    private toAppendManyOnceResults(response: ContractsAppendManyOnceResponse, eventCount: number): IdempotentAppendResult[] {
+        const { ConstraintViolations, Errors, ConcurrencyViolations, IdempotencyConflicts = [], Outcomes = [] } = response;
+        const idempotencyConflicts = IdempotencyConflicts.map(toIdempotencyConflict);
+        const concurrencyViolation = ConcurrencyViolations?.[0];
+        return keyedBatchSequenceNumbers(response, eventCount).map((sequenceNumber, index) => this.mapIdempotentAppendResult({
+            SequenceNumber: sequenceNumber, ConstraintViolations, Errors,
+            ConcurrencyViolation: concurrencyViolation, Outcome: Outcomes[index]
+        }, idempotencyConflicts));
     }
 
     /**

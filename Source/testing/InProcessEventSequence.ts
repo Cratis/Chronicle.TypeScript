@@ -268,6 +268,9 @@ export class InProcessEventSequence implements IEventSequence {
         return this._history.filter(event => event.context.sequenceNumber >= sequence.value && filter.matches(event)).map(event => this.snapshot(event));
     }
 
+    async appendOnce(): Promise<never> { throw this.unsupported('appendOnce', this.id.value, 'Idempotent appends require kernel storage.'); }
+    async appendManyOnce(): Promise<never> { throw this.unsupported('appendManyOnce', this.id.value, 'Idempotent appends require kernel storage.'); }
+    async revise(): Promise<never> { throw this.unsupported('revise', this.id.value, 'Revisions require kernel storage.'); }
     async compensate(): Promise<AppendResult> { throw this.unsupported('compensate', this.id.value, 'Compensation requires kernel storage.'); }
     async redact(): Promise<void> { throw this.unsupported('redact', this.id.value, 'Redaction requires kernel storage.'); }
     async redactForEventSource(): Promise<void> { throw this.unsupported('redactForEventSource', this.id.value, 'Redaction requires kernel storage.'); }

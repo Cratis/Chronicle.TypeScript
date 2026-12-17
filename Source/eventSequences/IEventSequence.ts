@@ -13,6 +13,7 @@ import { CompensateOptions } from './CompensateOptions.js';
 import { CompleteStreamResult } from './CompleteStreamResult.js';
 import { EventForEventSourceId } from './EventForEventSourceId.js';
 import { AppendResult } from './AppendResult.js';
+import type { IdempotentAppendResult } from './IdempotentAppendResult.js';
 import { EventSequenceId } from './EventSequenceId.js';
 import { EventSequenceNumber } from './EventSequenceNumber.js';
 import { ITransactionalEventSequence } from './ITransactionalEventSequence.js';
@@ -46,7 +47,8 @@ export interface IEventSequence {
      * A hot, multicast async iterable that yields the events appended through this specific
      * {@link IEventSequence} instance, together with their result, after each {@link append} or
      * {@link appendMany} call completes (whether it succeeded or failed). A single-event append
-     * yields an array of one element; a batch append yields the full batch.
+     * yields an array of one element; a batch append yields the full batch. Keyed appends
+     * do not publish events already appended by a previous call.
      * @remarks
      * This does not fire for transactional appends through `transactional`. Values are only
      * published while at least one consumer is iterating — there is no replay buffer, so a
@@ -79,6 +81,37 @@ export interface IEventSequence {
      * @returns The results of the append operations, one per event.
      */
     appendMany(events: EventForEventSourceId[], options?: AppendOptions): Promise<AppendResult[]>;
+
+    /**
+     * Appends a single event once for the given idempotency key.
+     * @param eventSourceId - The identifier of the event source.
+     * @param event - The event to append.
+     * @param idempotencyKey - A stable key of 1 to 512 characters. Do not include personal data.
+     * @param options - Optional append options.
+     * @returns The append result, including whether this call wrote the event or reused the key.
+     * @throws {@link IdempotentAppendsNotSupported} when the kernel cannot accept keyed appends.
+     */
+    appendOnce(eventSourceId: string, event: object, idempotencyKey: string, options?: AppendOptions): Promise<IdempotentAppendResult>;
+
+    /**
+     * Appends a batch once, deriving an idempotency key for each event from its zero-based position.
+     * Keep the same event order when retrying.
+     * @param eventSourceId - The identifier of the event source.
+     * @param events - The events to append.
+     * @param idempotencyKey - A stable batch key of 1 to 512 characters. Do not include personal data.
+     * @param options - Optional append options shared by the events.
+     * @returns One result per event, in order, with any key conflicts for the whole batch.
+     * @throws {@link IdempotentAppendsNotSupported} when the kernel cannot accept keyed appends.
+     */
+    appendManyOnce(eventSourceId: string, events: object[], idempotencyKey: string, options?: AppendOptions): Promise<IdempotentAppendResult[]>;
+
+    /**
+     * Requests a revision of an existing event, retaining its original content in history.
+     * The kernel applies an accepted revision asynchronously.
+     * @param sequenceNumber - The sequence number of the existing event.
+     * @param event - The revised content, as a decorated event with the same event type ID.
+     */
+    revise(sequenceNumber: EventSequenceNumber, event: object): Promise<void>;
 
     /**
      * Imports events into the event sequence through a resumable import session.
