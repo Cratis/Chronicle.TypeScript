@@ -3,8 +3,8 @@
   "kind": "oracleGuard",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -237,20 +237,20 @@
     {
       "sequenceNumber": "0",
       "engineState": {
-        "orders_order-1_alice": {
+        "~k1:6:orders7:order-15:alice": {
           "items": [],
+          "__initialized": true,
           "id": {
             "subject": "alice",
             "sourceId": "order-1",
             "category": "orders"
           },
-          "__initialized": true,
           "title": "created",
           "__subject": "alice"
         }
       },
       "publicRead": {
-        "orders_order-1_alice": {
+        "~k1:6:orders7:order-15:alice": {
           "id": {
             "subject": "alice",
             "sourceId": "order-1",
@@ -264,25 +264,25 @@
     {
       "sequenceNumber": "1",
       "engineState": {
-        "orders_order-1_alice": {
+        "~k1:6:orders7:order-15:alice": {
           "items": [
             {
               "id": "item-1",
               "name": "first"
             }
           ],
+          "__initialized": true,
           "id": {
             "subject": "alice",
             "sourceId": "order-1",
             "category": "orders"
           },
-          "__initialized": true,
           "title": "created",
           "__subject": "alice"
         }
       },
       "publicRead": {
-        "orders_order-1_alice": {
+        "~k1:6:orders7:order-15:alice": {
           "id": {
             "subject": "alice",
             "sourceId": "order-1",
@@ -301,25 +301,25 @@
     {
       "sequenceNumber": "2",
       "engineState": {
-        "orders_order-1_alice": {
+        "~k1:6:orders7:order-15:alice": {
           "items": [
             {
               "id": "item-1",
               "name": "updated"
             }
           ],
+          "__initialized": true,
           "id": {
             "subject": "alice",
             "sourceId": "order-1",
             "category": "orders"
           },
-          "__initialized": true,
           "title": "created",
           "__subject": "alice"
         }
       },
       "publicRead": {
-        "orders_order-1_alice": {
+        "~k1:6:orders7:order-15:alice": {
           "id": {
             "subject": "alice",
             "sourceId": "order-1",
@@ -338,50 +338,36 @@
     {
       "sequenceNumber": "3",
       "engineState": {
-        "orders_order-1_alice": {
+        "~k1:6:orders7:order-13:bob": {
+          "items": [],
+          "__initialized": true,
+          "id": {
+            "subject": "bob",
+            "sourceId": "order-1",
+            "category": "orders"
+          },
+          "title": "another subject",
+          "__subject": "bob"
+        },
+        "~k1:6:orders7:order-15:alice": {
           "items": [
             {
               "id": "item-1",
               "name": "updated"
             }
           ],
+          "__initialized": true,
           "id": {
             "subject": "alice",
             "sourceId": "order-1",
             "category": "orders"
           },
-          "__initialized": true,
           "title": "created",
           "__subject": "alice"
-        },
-        "orders_order-1_bob": {
-          "items": [],
-          "id": {
-            "subject": "bob",
-            "sourceId": "order-1",
-            "category": "orders"
-          },
-          "__initialized": true,
-          "title": "another subject",
-          "__subject": "bob"
         }
       },
       "publicRead": {
-        "orders_order-1_alice": {
-          "id": {
-            "subject": "alice",
-            "sourceId": "order-1",
-            "category": "orders"
-          },
-          "title": "created",
-          "items": [
-            {
-              "id": "item-1",
-              "name": "updated"
-            }
-          ]
-        },
-        "orders_order-1_bob": {
+        "~k1:6:orders7:order-13:bob": {
           "id": {
             "subject": "bob",
             "sourceId": "order-1",
@@ -389,47 +375,8 @@
           },
           "title": "another subject",
           "items": []
-        }
-      }
-    },
-    {
-      "sequenceNumber": "4",
-      "engineState": {
-        "orders_order-1_alice": {
-          "items": [
-            {
-              "id": "item-1",
-              "name": "updated"
-            }
-          ],
-          "id": {
-            "subject": "alice",
-            "sourceId": "order-1",
-            "category": "orders"
-          },
-          "__initialized": true,
-          "title": "created",
-          "__subject": "alice"
         },
-        "orders_order-1_bob": {
-          "items": [
-            {
-              "id": "item-1",
-              "name": "separate"
-            }
-          ],
-          "id": {
-            "subject": "bob",
-            "sourceId": "order-1",
-            "category": "orders"
-          },
-          "__initialized": true,
-          "title": "another subject",
-          "__subject": "bob"
-        }
-      },
-      "publicRead": {
-        "orders_order-1_alice": {
+        "~k1:6:orders7:order-15:alice": {
           "id": {
             "subject": "alice",
             "sourceId": "order-1",
@@ -442,8 +389,47 @@
               "name": "updated"
             }
           ]
+        }
+      }
+    },
+    {
+      "sequenceNumber": "4",
+      "engineState": {
+        "~k1:6:orders7:order-13:bob": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "separate"
+            }
+          ],
+          "__initialized": true,
+          "id": {
+            "subject": "bob",
+            "sourceId": "order-1",
+            "category": "orders"
+          },
+          "title": "another subject",
+          "__subject": "bob"
         },
-        "orders_order-1_bob": {
+        "~k1:6:orders7:order-15:alice": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "updated"
+            }
+          ],
+          "__initialized": true,
+          "id": {
+            "subject": "alice",
+            "sourceId": "order-1",
+            "category": "orders"
+          },
+          "title": "created",
+          "__subject": "alice"
+        }
+      },
+      "publicRead": {
+        "~k1:6:orders7:order-13:bob": {
           "id": {
             "subject": "bob",
             "sourceId": "order-1",
@@ -454,6 +440,20 @@
             {
               "id": "item-1",
               "name": "separate"
+            }
+          ]
+        },
+        "~k1:6:orders7:order-15:alice": {
+          "id": {
+            "subject": "alice",
+            "sourceId": "order-1",
+            "category": "orders"
+          },
+          "title": "created",
+          "items": [
+            {
+              "id": "item-1",
+              "name": "updated"
             }
           ]
         }

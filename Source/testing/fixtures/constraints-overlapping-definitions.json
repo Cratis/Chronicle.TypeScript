@@ -4,8 +4,8 @@
   "oracle": "eventScenario",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -243,22 +243,22 @@
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingSuffix",
+                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "key",
-                  "PropertyValue": "-7"
+                  "PropertyName": "suffix",
+                  "PropertyValue": "Alpha"
                 }
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingSuffix",
-                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingKey",
+                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "suffix",
-                  "PropertyValue": "Alpha"
+                  "PropertyName": "key",
+                  "PropertyValue": "-7"
                 }
               }
             ],
@@ -314,22 +314,22 @@
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingSuffix",
+                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "key",
-                  "PropertyValue": "-7"
+                  "PropertyName": "suffix",
+                  "PropertyValue": "Alpha"
                 }
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingSuffix",
-                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingKey",
+                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "suffix",
-                  "PropertyValue": "Alpha"
+                  "PropertyName": "key",
+                  "PropertyValue": "-7"
                 }
               }
             ],
@@ -460,22 +460,22 @@
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingSuffix",
+                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "key",
-                  "PropertyValue": "-7"
+                  "PropertyName": "suffix",
+                  "PropertyValue": "Alpha"
                 }
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingSuffix",
-                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingKey",
+                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "suffix",
-                  "PropertyValue": "Alpha"
+                  "PropertyName": "key",
+                  "PropertyValue": "-7"
                 }
               }
             ],
@@ -606,22 +606,22 @@
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingSuffix",
+                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "key",
-                  "PropertyValue": "-7"
+                  "PropertyName": "suffix",
+                  "PropertyValue": "Alpha"
                 }
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingSuffix",
-                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingKey",
+                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "suffix",
-                  "PropertyValue": "Alpha"
+                  "PropertyName": "key",
+                  "PropertyValue": "-7"
                 }
               }
             ],
@@ -752,22 +752,22 @@
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingSuffix",
+                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "key",
-                  "PropertyValue": "-7"
+                  "PropertyName": "suffix",
+                  "PropertyValue": "Alpha"
                 }
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingSuffix",
-                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingKey",
+                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "suffix",
-                  "PropertyValue": "Alpha"
+                  "PropertyName": "key",
+                  "PropertyValue": "-7"
                 }
               }
             ],
@@ -898,22 +898,22 @@
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingSuffix",
+                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "key",
-                  "PropertyValue": "-7"
+                  "PropertyName": "suffix",
+                  "PropertyValue": "Alpha"
                 }
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingSuffix",
-                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingKey",
+                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "suffix",
-                  "PropertyValue": "Alpha"
+                  "PropertyName": "key",
+                  "PropertyValue": "-7"
                 }
               }
             ],
@@ -1044,22 +1044,22 @@
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingSuffix",
+                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "key",
-                  "PropertyValue": "-7"
+                  "PropertyName": "suffix",
+                  "PropertyValue": "Alpha"
                 }
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingSuffix",
-                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingKey",
+                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "suffix",
-                  "PropertyValue": "Alpha"
+                  "PropertyName": "key",
+                  "PropertyValue": "-7"
                 }
               }
             ],
@@ -1190,22 +1190,22 @@
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingSuffix",
+                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "key",
-                  "PropertyValue": "-7"
+                  "PropertyName": "suffix",
+                  "PropertyValue": "Alpha"
                 }
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingSuffix",
-                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingKey",
+                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "suffix",
-                  "PropertyValue": "Alpha"
+                  "PropertyName": "key",
+                  "PropertyValue": "-7"
                 }
               }
             ],
@@ -1336,22 +1336,22 @@
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingSuffix",
+                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "key",
-                  "PropertyValue": "-7"
+                  "PropertyName": "suffix",
+                  "PropertyValue": "Alpha"
                 }
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
                 "SequenceNumber": "0",
                 "ConstraintType": 1,
-                "ConstraintName": "OracleOverlappingSuffix",
-                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 0",
+                "ConstraintName": "OracleOverlappingKey",
+                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 0",
                 "Details": {
-                  "PropertyName": "suffix",
-                  "PropertyValue": "Alpha"
+                  "PropertyName": "key",
+                  "PropertyValue": "-7"
                 }
               }
             ],

@@ -2,8 +2,8 @@
   "formatVersion": 1,
   "kind": "kernelSemantics",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",

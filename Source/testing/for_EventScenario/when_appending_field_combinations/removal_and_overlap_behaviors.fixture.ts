@@ -22,7 +22,9 @@ type Template = { name: string; eventSchemas: Record<string, { eventTypeId: stri
     constraintDefinitions: Declaration[]; isolatedConstraintOperations: { mode: string; events: Entry[];
         options?: { sourceType: string; streamType: string; streamId: string } }[] };
 type Fixture = { fieldCombinationCases: Template[]; expected: { cases: { name: string;
-    outcomes: { success: boolean; sequences: string[]; wireViolations: unknown[]; next: string }[] }[] } };
+    outcomes: { success: boolean; sequences: string[]; wireViolations: { ConstraintName: string }[]; next: string }[] }[] } };
+const byConstraintName = (left: { ConstraintName: string }, right: { ConstraintName: string }) =>
+    left.ConstraintName.localeCompare(right.ConstraintName);
 
 function definition(types: Types, declaration: Declaration, mask: number): Constructor {
     class Definition {
@@ -72,8 +74,8 @@ function replay(fixture: Fixture, template: Template, mask: number, types: Types
                 should(results.map(result => result.sequenceNumber.value.toString())).deep.equal(
                     outcome.success ? outcome.sequences : results.map(() => '0'));
                 const raw = validate.mock.results.at(-1)!.value as ReturnType<InProcessConstraints['validate']>;
-                should(raw.map(({ SequenceNumber, ...violation }) => ({ ...violation, SequenceNumber: SequenceNumber.toString() })))
-                    .deep.equal(outcome.wireViolations);
+                should(raw.map(({ SequenceNumber, ...violation }) => ({ ...violation, SequenceNumber: SequenceNumber.toString() }))
+                    .sort(byConstraintName)).deep.equal([...outcome.wireViolations].sort(byConstraintName));
                 if (!outcome.success) should(scenario.appendedEvents).deep.equal(before);
                 else should(scenario.appendedEvents.slice(before.length).map(event => event.content)).deep.equal(
                     events.map(entry => JSON.parse(JSON.stringify(entry.event))));

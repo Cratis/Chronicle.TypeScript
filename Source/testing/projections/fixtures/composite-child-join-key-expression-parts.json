@@ -3,8 +3,8 @@
   "kind": "oracleGuard",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -262,7 +262,7 @@
     {
       "sequenceNumber": "0",
       "engineState": {
-        "items_item-1_item-source-1_alice": {
+        "~k1:5:items6:item-113:item-source-15:alice": {
           "items": [
             {
               "id": {
@@ -274,19 +274,19 @@
               "name": "first"
             }
           ],
+          "__initialized": true,
           "id": {
             "itemId": "item-1",
             "subject": "alice",
             "sourceId": "item-source-1",
             "category": "items"
           },
-          "__initialized": true,
           "title": "alice item",
           "__subject": "alice"
         }
       },
       "publicRead": {
-        "items_item-1_item-source-1_alice": {
+        "~k1:5:items6:item-113:item-source-15:alice": {
           "id": {
             "itemId": "item-1",
             "subject": "alice",
@@ -311,29 +311,7 @@
     {
       "sequenceNumber": "1",
       "engineState": {
-        "items_item-1_item-source-1_alice": {
-          "items": [
-            {
-              "id": {
-                "itemId": "item-1",
-                "subject": "alice",
-                "sourceId": "item-source-1",
-                "category": "items"
-              },
-              "name": "first"
-            }
-          ],
-          "id": {
-            "itemId": "item-1",
-            "subject": "alice",
-            "sourceId": "item-source-1",
-            "category": "items"
-          },
-          "__initialized": true,
-          "title": "alice item",
-          "__subject": "alice"
-        },
-        "items_item-1_item-source-1_bob": {
+        "~k1:5:items6:item-113:item-source-13:bob": {
           "items": [
             {
               "id": {
@@ -345,39 +323,41 @@
               "name": "other subject"
             }
           ],
+          "__initialized": true,
           "id": {
             "itemId": "item-1",
             "subject": "bob",
             "sourceId": "item-source-1",
             "category": "items"
           },
-          "__initialized": true,
           "title": "bob item",
           "__subject": "bob"
+        },
+        "~k1:5:items6:item-113:item-source-15:alice": {
+          "items": [
+            {
+              "id": {
+                "itemId": "item-1",
+                "subject": "alice",
+                "sourceId": "item-source-1",
+                "category": "items"
+              },
+              "name": "first"
+            }
+          ],
+          "__initialized": true,
+          "id": {
+            "itemId": "item-1",
+            "subject": "alice",
+            "sourceId": "item-source-1",
+            "category": "items"
+          },
+          "title": "alice item",
+          "__subject": "alice"
         }
       },
       "publicRead": {
-        "items_item-1_item-source-1_alice": {
-          "id": {
-            "itemId": "item-1",
-            "subject": "alice",
-            "sourceId": "item-source-1",
-            "category": "items"
-          },
-          "title": "alice item",
-          "items": [
-            {
-              "id": {
-                "itemId": "item-1",
-                "subject": "alice",
-                "sourceId": "item-source-1",
-                "category": "items"
-              },
-              "name": "first"
-            }
-          ]
-        },
-        "items_item-1_item-source-1_bob": {
+        "~k1:5:items6:item-113:item-source-13:bob": {
           "id": {
             "itemId": "item-1",
             "subject": "bob",
@@ -394,6 +374,26 @@
                 "category": "items"
               },
               "name": "other subject"
+            }
+          ]
+        },
+        "~k1:5:items6:item-113:item-source-15:alice": {
+          "id": {
+            "itemId": "item-1",
+            "subject": "alice",
+            "sourceId": "item-source-1",
+            "category": "items"
+          },
+          "title": "alice item",
+          "items": [
+            {
+              "id": {
+                "itemId": "item-1",
+                "subject": "alice",
+                "sourceId": "item-source-1",
+                "category": "items"
+              },
+              "name": "first"
             }
           ]
         }
@@ -402,27 +402,7 @@
     {
       "sequenceNumber": "2",
       "engineState": {
-        "items_item-1_item-source-1_alice": {
-          "items": [
-            {
-              "id": {
-                "itemId": "item-1",
-                "subject": "alice",
-                "sourceId": "item-source-1",
-                "category": "items"
-              },
-              "name": "updated"
-            }
-          ],
-          "__subject": "alice",
-          "id": {
-            "itemId": "item-1",
-            "subject": "alice",
-            "sourceId": "item-source-1",
-            "category": "items"
-          }
-        },
-        "items_item-1_item-source-1_bob": {
+        "~k1:5:items6:item-113:item-source-13:bob": {
           "items": [
             {
               "id": {
@@ -434,38 +414,41 @@
               "name": "other subject"
             }
           ],
+          "__initialized": true,
           "id": {
             "itemId": "item-1",
             "subject": "bob",
             "sourceId": "item-source-1",
             "category": "items"
           },
-          "__initialized": true,
           "title": "bob item",
           "__subject": "bob"
+        },
+        "~k1:5:items6:item-113:item-source-15:alice": {
+          "items": [
+            {
+              "id": {
+                "itemId": "item-1",
+                "subject": "alice",
+                "sourceId": "item-source-1",
+                "category": "items"
+              },
+              "name": "updated"
+            }
+          ],
+          "__initialized": true,
+          "id": {
+            "itemId": "item-1",
+            "subject": "alice",
+            "sourceId": "item-source-1",
+            "category": "items"
+          },
+          "title": "alice item",
+          "__subject": "alice"
         }
       },
       "publicRead": {
-        "items_item-1_item-source-1_alice": {
-          "id": {
-            "itemId": "item-1",
-            "subject": "alice",
-            "sourceId": "item-source-1",
-            "category": "items"
-          },
-          "items": [
-            {
-              "id": {
-                "itemId": "item-1",
-                "subject": "alice",
-                "sourceId": "item-source-1",
-                "category": "items"
-              },
-              "name": "updated"
-            }
-          ]
-        },
-        "items_item-1_item-source-1_bob": {
+        "~k1:5:items6:item-113:item-source-13:bob": {
           "id": {
             "itemId": "item-1",
             "subject": "bob",
@@ -482,6 +465,26 @@
                 "category": "items"
               },
               "name": "other subject"
+            }
+          ]
+        },
+        "~k1:5:items6:item-113:item-source-15:alice": {
+          "id": {
+            "itemId": "item-1",
+            "subject": "alice",
+            "sourceId": "item-source-1",
+            "category": "items"
+          },
+          "title": "alice item",
+          "items": [
+            {
+              "id": {
+                "itemId": "item-1",
+                "subject": "alice",
+                "sourceId": "item-source-1",
+                "category": "items"
+              },
+              "name": "updated"
             }
           ]
         }
@@ -490,27 +493,7 @@
     {
       "sequenceNumber": "3",
       "engineState": {
-        "items_item-1_item-source-1_alice": {
-          "items": [
-            {
-              "id": {
-                "itemId": "item-1",
-                "subject": "alice",
-                "sourceId": "item-source-1",
-                "category": "items"
-              },
-              "name": "updated"
-            }
-          ],
-          "__subject": "alice",
-          "id": {
-            "itemId": "item-1",
-            "subject": "alice",
-            "sourceId": "item-source-1",
-            "category": "items"
-          }
-        },
-        "items_item-1_item-source-1_bob": {
+        "~k1:5:items6:item-113:item-source-13:bob": {
           "items": [
             {
               "id": {
@@ -522,42 +505,48 @@
               "name": "updated other subject"
             }
           ],
-          "__subject": "bob",
+          "__initialized": true,
           "id": {
             "itemId": "item-1",
             "subject": "bob",
             "sourceId": "item-source-1",
             "category": "items"
-          }
+          },
+          "title": "bob item",
+          "__subject": "bob"
+        },
+        "~k1:5:items6:item-113:item-source-15:alice": {
+          "items": [
+            {
+              "id": {
+                "itemId": "item-1",
+                "subject": "alice",
+                "sourceId": "item-source-1",
+                "category": "items"
+              },
+              "name": "updated"
+            }
+          ],
+          "__initialized": true,
+          "id": {
+            "itemId": "item-1",
+            "subject": "alice",
+            "sourceId": "item-source-1",
+            "category": "items"
+          },
+          "title": "alice item",
+          "__subject": "alice"
         }
       },
       "publicRead": {
-        "items_item-1_item-source-1_alice": {
-          "id": {
-            "itemId": "item-1",
-            "subject": "alice",
-            "sourceId": "item-source-1",
-            "category": "items"
-          },
-          "items": [
-            {
-              "id": {
-                "itemId": "item-1",
-                "subject": "alice",
-                "sourceId": "item-source-1",
-                "category": "items"
-              },
-              "name": "updated"
-            }
-          ]
-        },
-        "items_item-1_item-source-1_bob": {
+        "~k1:5:items6:item-113:item-source-13:bob": {
           "id": {
             "itemId": "item-1",
             "subject": "bob",
             "sourceId": "item-source-1",
             "category": "items"
           },
+          "title": "bob item",
           "items": [
             {
               "id": {
@@ -567,6 +556,26 @@
                 "category": "items"
               },
               "name": "updated other subject"
+            }
+          ]
+        },
+        "~k1:5:items6:item-113:item-source-15:alice": {
+          "id": {
+            "itemId": "item-1",
+            "subject": "alice",
+            "sourceId": "item-source-1",
+            "category": "items"
+          },
+          "title": "alice item",
+          "items": [
+            {
+              "id": {
+                "itemId": "item-1",
+                "subject": "alice",
+                "sourceId": "item-source-1",
+                "category": "items"
+              },
+              "name": "updated"
             }
           ]
         }

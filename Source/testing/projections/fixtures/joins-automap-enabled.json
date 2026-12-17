@@ -3,8 +3,8 @@
   "kind": "kernelSemantics",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -233,8 +233,8 @@
       "sequenceNumber": "1",
       "engineState": {
         "A": {
-          "id": "A",
           "__initialized": true,
+          "id": "A",
           "customerId": "customer",
           "customerName": "before",
           "city": "Oslo",
@@ -254,16 +254,16 @@
       "sequenceNumber": "2",
       "engineState": {
         "A": {
-          "id": "A",
           "__initialized": true,
+          "id": "A",
           "customerId": "customer",
           "customerName": "before",
           "city": "Oslo",
           "__subject": "A"
         },
         "B": {
-          "id": "B",
           "__initialized": true,
+          "id": "B",
           "customerId": "customer",
           "customerName": "before",
           "city": "Oslo",
@@ -289,16 +289,16 @@
       "sequenceNumber": "3",
       "engineState": {
         "A": {
-          "id": "A",
           "__initialized": true,
+          "id": "A",
           "customerId": "customer",
           "customerName": "after",
           "city": "Bergen",
           "__subject": "A"
         },
         "B": {
-          "id": "B",
           "__initialized": true,
+          "id": "B",
           "customerId": "customer",
           "customerName": "after",
           "city": "Bergen",

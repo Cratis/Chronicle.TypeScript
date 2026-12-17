@@ -106,12 +106,13 @@ internal static class OracleRunner
             new Steps.HandleEvent(eventSequence, sink, logger.CreateLogger<Steps.HandleEvent>()),
             new Steps.EncryptChangeset(compliance, comparer, eventStore, @namespace),
             new Steps.StoreFutures(futures, tracker, logger.CreateLogger<Steps.StoreFutures>()),
-            new Steps.ResolveFutures(futures, tracker, formats, comparer, logger.CreateLogger<Steps.ResolveFutures>()),
+            new Steps.ResolveFutures(futures, tracker, formats, comparer, FactoryStorageProxy.Strict<Steps.ICanProtectFutureChangesets>(),
+                logger.CreateLogger<Steps.ResolveFutures>(), eventSequence, sink),
             new Steps.SaveChanges(sink, changesetStorage, true, logger.CreateLogger<Steps.SaveChanges>())
         ];
         var pipeline = new Pipelines.ProjectionPipeline(
             projection, sink, changesetStorage, comparer, steps, new Pipelines.ProjectionHandleLock(), replayCache,
-            logger.CreateLogger<Pipelines.ProjectionPipeline>());
+            logger.CreateLogger<Pipelines.ProjectionPipeline>(), () => Task.CompletedTask);
         var result = new JsonArray();
         ulong? lastSequenceNumber = null;
         for (var index = 0; index < inputs.Count; index++)

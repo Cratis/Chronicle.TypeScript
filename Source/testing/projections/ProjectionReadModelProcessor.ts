@@ -181,7 +181,8 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
         const schema = this._eventSchemas.get(typeId)!;
         this.checkLocalHash(event, from, schema, binding);
         const content = ProjectionValueConverter.eventContent(event.content, schema);
-        const state = this.stateForEvent(key, event, from, engine);
+        const initializes = !!from || (!!child?.from && !this._from.size && !this._definition.SubscribesToAllEvents);
+        const state = this.stateForEvent(key, event, initializes, engine);
         const input = { event, content, schema };
         if (from) this.applyRoot(from, input, state, joinedEvents);
         if (child) this.applyChild(child, { input, state, binding });
@@ -225,11 +226,11 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
         }
     }
 
-    private stateForEvent(key: string, event: ScenarioEvent, from: FromRecord | undefined, engine: Record<string, Record<string, unknown>>): Record<string, unknown> {
+    private stateForEvent(key: string, event: ScenarioEvent, initializes: boolean, engine: Record<string, Record<string, unknown>>): Record<string, unknown> {
         const state = engine[key];
-        // Content-keyed children can create an uninitialized parent; context-keyed histories are preflighted.
-        if (!state) return from ? this.initialState(key, event) : this.identityState(key, event, false);
-        if (state.__initialized === false && from) {
+        // Content-keyed children can create an uninitialized parent when there is a root creator to wait for.
+        if (!state) return initializes ? this.initialState(key, event) : this.identityState(key, event, false);
+        if (state.__initialized === false && initializes) {
             for (const [name, value] of Object.entries(this.initialValues())) if (!(name in state)) state[name] = value;
             state.__initialized = true;
         }

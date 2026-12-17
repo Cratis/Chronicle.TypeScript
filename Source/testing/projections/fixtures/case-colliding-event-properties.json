@@ -3,8 +3,8 @@
   "kind": "kernelSemantics",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -138,8 +138,8 @@
       "sequenceNumber": "0",
       "engineState": {
         "case-a": {
-          "id": "case-a",
           "__initialized": true,
+          "id": "case-a",
           "lower": "lowercase",
           "upper": "uppercase",
           "__subject": "case-a"
@@ -157,15 +157,15 @@
       "sequenceNumber": "1",
       "engineState": {
         "case-a": {
-          "id": "case-a",
           "__initialized": true,
+          "id": "case-a",
           "lower": "lowercase",
           "upper": "uppercase",
           "__subject": "case-a"
         },
         "case-b": {
-          "id": "case-b",
           "__initialized": true,
+          "id": "case-b",
           "lower": "uppercase",
           "upper": "uppercase",
           "__subject": "case-b"
@@ -188,22 +188,22 @@
       "sequenceNumber": "2",
       "engineState": {
         "case-a": {
-          "id": "case-a",
           "__initialized": true,
+          "id": "case-a",
           "lower": "lowercase",
           "upper": "uppercase",
           "__subject": "case-a"
         },
         "case-b": {
-          "id": "case-b",
           "__initialized": true,
+          "id": "case-b",
           "lower": "uppercase",
           "upper": "uppercase",
           "__subject": "case-b"
         },
         "case-c": {
-          "id": "case-c",
           "__initialized": true,
+          "id": "case-c",
           "upper": "uppercase",
           "__subject": "case-c"
         }

@@ -3,8 +3,8 @@
   "kind": "oracleGuard",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -212,8 +212,8 @@
         "record-a": {
           "title": "first",
           "status": "seed",
-          "id": "record-a",
           "__initialized": true,
+          "id": "record-a",
           "__subject": "record-a"
         }
       },
@@ -231,8 +231,8 @@
         "record-a": {
           "title": "first",
           "status": "changed",
-          "id": "record-a",
           "__initialized": true,
+          "id": "record-a",
           "__subject": "record-a"
         }
       },
@@ -255,8 +255,8 @@
         "record-a": {
           "title": "reborn",
           "status": "seed",
-          "id": "record-a",
           "__initialized": true,
+          "id": "record-a",
           "__subject": "record-a"
         }
       },

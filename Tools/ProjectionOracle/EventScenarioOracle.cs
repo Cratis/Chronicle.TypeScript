@@ -8,14 +8,11 @@ extern alias KernelStorage;
 using System.Collections.Immutable;
 using System.Text.Json;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
-using KernelServiceAccessor = KernelContracts::Cratis.Chronicle.Contracts.IChronicleServicesAccessor;
 using KernelAppendRequest = KernelContracts::Cratis.Chronicle.Contracts.Sequences.AppendRequest;
 using KernelBatchRequest = KernelContracts::Cratis.Chronicle.Contracts.Sequences.AppendManyForEventSourcesRequest;
 using KernelBatchEvent = KernelContracts::Cratis.Chronicle.Contracts.Sequences.EventForEventSourceId;
 using KernelEventType = KernelContracts::Cratis.Chronicle.Contracts.Sequences.EventType;
-using KernelStore = KernelStorage::Cratis.Chronicle.Storage.IStorage;
 using KernelUnique = KernelConcepts::Cratis.Chronicle.Concepts.Events.Constraints.UniqueConstraintDefinition;
 using KernelUniqueType = KernelConcepts::Cratis.Chronicle.Concepts.Events.Constraints.UniqueEventTypeConstraintDefinition;
 using KernelStoreName = KernelConcepts::Cratis.Chronicle.Concepts.EventStoreName;
@@ -239,8 +236,7 @@ internal static class EventScenarioOracle
     static async Task<JsonNode> RunConstraints(JsonObject fixture)
     {
         using var scenario = new EventScenario();
-        var created = (ITuple)typeof(EventScenario).GetField("_created", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(scenario)!;
-        var services = ((KernelServiceAccessor)created[1]!).Services;
+        var services = ScenarioServices.For(scenario).Services;
         var outcomes = new JsonArray();
         foreach (var operation in fixture["constraintOperations"]!.AsArray())
         {
@@ -491,12 +487,12 @@ internal static class EventScenarioOracle
         if (definitions.Length == 0 || definitions.Select(definition => definition.Name.Value).Distinct().Count() != definitions.Length)
             throw new InvalidOperationException("Fixture definitions must be present and have distinct names.");
         using var scenario = new EventScenario(new OracleConstraintProvider(definitions));
-        var created = (ITuple)typeof(EventScenario).GetField("_created", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(scenario)!;
-        var services = ((KernelServiceAccessor)created[1]!).Services;
-        var storage = (KernelStore)(services.Sequences.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
-            .Single(field => field.FieldType == typeof(KernelStore)).GetValue(services.Sequences)
-            ?? throw new InvalidOperationException("Packaged sequence service has no kernel storage."));
-        var installed = (await storage.GetEventStore((KernelStoreName)"test-event-store").Constraints.GetDefinitions()).ToArray();
+        var services = ScenarioServices.For(scenario).Services;
+        var storage = ScenarioServices.Storage(scenario);
+        // The kernel's constraint storage does not promise enumeration order; match installed definitions by their distinct names.
+        var installed = (await storage.GetEventStore((KernelStoreName)"test-event-store").Constraints.GetDefinitions())
+            .OrderBy(installedDefinition => definitions.Select(definition => definition.Name.Value).ToList().IndexOf(installedDefinition.Name.Value))
+            .ToArray();
         static bool MatchesScope(KernelConcepts::Cratis.Chronicle.Concepts.Events.Constraints.ConstraintScope? actual, ConstraintScope? expected) =>
             (actual is null) == (expected is null) && actual?.EventSourceType?.Value == expected?.EventSourceType?.Value &&
             actual?.EventStreamType?.Value == expected?.EventStreamType?.Value && actual?.EventStreamId?.Value == expected?.EventStreamId?.Value;
@@ -529,8 +525,7 @@ internal static class EventScenarioOracle
         // A second packaged scenario executes actual ts-proto bytes for every scoped operation,
         // including accepted requests. The .NET convenience client must agree with this wire path.
         using var wireScenario = wireFixture is null ? null : new EventScenario(new OracleConstraintProvider(definitions));
-        var wireCreated = wireScenario is null ? null : (ITuple)typeof(EventScenario).GetField("_created", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(wireScenario)!;
-        var wireServices = wireCreated is null ? null : ((KernelServiceAccessor)wireCreated[1]!).Services;
+        var wireServices = wireScenario is null ? null : ScenarioServices.For(wireScenario).Services;
         var outcomes = new JsonArray();
         foreach (var operation in fixture["isolatedConstraintOperations"]!.AsArray())
         {
@@ -749,8 +744,7 @@ internal static class EventScenarioOracle
     static async Task<JsonNode> RunOmittedRoutes(JsonObject fixture)
     {
         using var scenario = new EventScenario();
-        var created = (ITuple)typeof(EventScenario).GetField("_created", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(scenario)!;
-        var services = ((KernelServiceAccessor)created[1]!).Services;
+        var services = ScenarioServices.For(scenario).Services;
         var cases = fixture["routeCases"]!.AsArray();
         if (cases.Count < 3 || !cases.Any(item => item!["sourceType"] is null && item["streamType"] is null && item["streamId"] is null) ||
             !cases.Any(item => item!["sourceType"]?.GetValue<string>() == "" && item["streamType"]?.GetValue<string>() == "" && item["streamId"]?.GetValue<string>() == ""))
