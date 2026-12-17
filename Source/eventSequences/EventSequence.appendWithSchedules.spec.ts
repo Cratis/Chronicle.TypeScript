@@ -67,6 +67,22 @@ describe('EventSequence append with schedules', () => {
         });
     });
 
+    describe('when the options carry shared routing', () => {
+        const { eventSequence, appendManyForEventSources } = createEventSequence();
+        const shared = { streamId: 'shared-stream', sourceType: 'shared-source', streamType: 'shared-type', subject: 'shared-subject' };
+        const own = { ...expiry('own'), eventStreamId: 'own-stream', eventSourceType: 'own-source', eventStreamType: 'own-type', subject: 'own-subject' };
+
+        it('should apply it to a schedule without its own and keep a schedule\'s own', async () => {
+            await eventSequence.appendManyWithSchedules(granted, [expiry(), own], shared);
+
+            const routing = appendManyForEventSources.mock.calls[0][0].Schedules.map(({ Event }: { Event: Record<string, string> }) =>
+                [Event.EventStreamId, Event.EventSourceType, Event.EventStreamType, Event.Subject]);
+            expect(routing).toEqual([
+                ['shared-stream', 'shared-source', 'shared-type', 'shared-subject'],
+                ['own-stream', 'own-source', 'own-type', 'own-subject']]);
+        });
+    });
+
     describe('when a schedule is refused', () => {
         const { eventSequence, appendManyForEventSources } = createEventSequence();
         appendManyForEventSources.mockResolvedValue({

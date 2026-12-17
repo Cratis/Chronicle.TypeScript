@@ -31,7 +31,8 @@ export function a_sequence(eventSources?: IEventSources) {
     const appendManyForEventSourcesWithNamedTags = vi.fn().mockImplementation(batch);
     const tailSequenceNumber = vi.fn().mockResolvedValue({ Data: { SequenceNumber: 0n } });
     const getKernelVersion = vi.fn().mockResolvedValue('19.37.4');
-    const connection = { getKernelVersion, eventSequences: { append, appendWithNamedTags, appendManyForEventSources, appendManyForEventSourcesWithNamedTags, tailSequenceNumber } } as unknown as ChronicleConnection;
+    const hasKernelCapability = vi.fn().mockResolvedValue(true);
+    const connection = { getKernelVersion, hasKernelCapability, eventSequences: { append, appendWithNamedTags, appendManyForEventSources, appendManyForEventSourcesWithNamedTags, tailSequenceNumber } } as unknown as ChronicleConnection;
     return {
         sequence: new EventSequence(EventSequenceId.eventLog, 'store', 'tenant', connection, {} as IUnitOfWorkManager, undefined, undefined, eventSources),
         append, appendWithNamedTags, appendManyForEventSources, appendManyForEventSourcesWithNamedTags, tailSequenceNumber, getKernelVersion

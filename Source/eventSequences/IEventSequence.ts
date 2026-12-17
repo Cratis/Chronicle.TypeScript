@@ -253,8 +253,13 @@ export interface IEventSequence {
      * A refused event (a constraint, a concurrency check), a refused schedule (an invalid key, an unregistered event type, personal
      * or protected data) or a key that is being delivered right now refuses the whole call: the result is not a success, and nothing
      * is appended or scheduled. A key can appear once in an append.
+     *
+     * Named tags on the events and in `options.namedTags` are kept as with `appendMany`; `options.namedTags`, like `options.tags`,
+     * also apply to the scheduled events.
      * @throws ScheduledAppendsNotSupported When the kernel does not advertise the `append-with-schedules` capability; nothing is
      * sent, and there is no fallback to two calls.
+     * @throws NamedTagsWithRegisteredEventSourceNotSupported When named tags are combined with a registered event source and the
+     * kernel version cannot be confirmed to support them; nothing is sent.
      */
     appendManyWithSchedules(events: EventForEventSourceId[], schedules: ScheduledEvent[], options?: AppendOptions): Promise<AppendManyWithSchedulesResult>;
 
