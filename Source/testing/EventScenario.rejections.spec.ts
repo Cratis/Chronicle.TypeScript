@@ -155,6 +155,13 @@ describe('when the fixture-bounded event sequence encounters unproven operations
         await rejects(() => subject.eventSequence.redactForEventSource('A', 'reason'), 'redactForEventSource');
         clean(subject);
     });
+    it('should asynchronously reject keyed appends and revisions rather than simulate them', async () => {
+        const subject = scenario();
+        await rejects(() => subject.eventSequence.appendOnce('A', new Recorded(), 'k'), 'appendOnce');
+        await rejects(() => subject.eventSequence.appendManyOnce('A', [new Recorded()], 'k'), 'appendManyOnce');
+        await rejects(() => subject.eventSequence.revise(EventSequenceNumber.first, new Recorded()), 'revise');
+        clean(subject);
+    });
     it('should asynchronously reject stream completion', async () => {
         const subject = scenario();
         await rejects(() => subject.eventSequence.completeStream('All', 'Default'), 'completeStream');
