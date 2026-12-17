@@ -11,6 +11,9 @@ import { DecisionReadRefused } from './DecisionReadRefused.js';
 type Admitted = Extract<DecisionReadAssessment, { isAdmitted: true }>;
 type ReadModelDefinition = Awaited<ReturnType<ChronicleConnection['readModels']['getDefinitions']>>['ReadModels'][number];
 
+/** How long a decision read waits for the kernel to apply a registration that has not appeared yet, in milliseconds. */
+export const maxWaitForMissingDefinitions = 10_000;
+
 /** Checks that the kernel folds the admitted projection shape, not a different registration. */
 export async function checkDecisionReadAgreement(connection: ChronicleConnection, eventStore: string, type: Constructor,
     assessment: Admitted): Promise<void> {
@@ -25,12 +28,8 @@ export async function checkDecisionReadAgreement(connection: ChronicleConnection
 
 async function checkAgreement(connection: ChronicleConnection, eventStore: string, type: Constructor, assessment: Admitted): Promise<void> {
     const { definition: client, eventTypes } = assessment;
-    const request = { EventStore: eventStore };
-    const { ReadModels } = await connection.readModels.getDefinitions(request);
-    const models = ReadModels.filter(model => model.Type?.Identifier === client.ReadModel);
-    const { items } = await connection.projections.getAllDefinitions(request);
-    const projections = items.filter(definition => definition.Identifier === client.Identifier);
-    const detail = definitionCountDifference(models.length, projections.length);
+    const { models, projections } = await listDefinitions(connection, eventStore, client);
+    const detail = definitionCountDifference(models.length, projections.length, client);
     if (detail) throw new DecisionReadRefused(DecisionReadRefusalReason.DefinitionMismatch, type, detail);
 
     const differences = getAgreementDifferences(models[0], projections[0], client, new Set(eventTypes.map(eventType => eventType.id.value)));
@@ -39,10 +38,30 @@ async function checkAgreement(connection: ChronicleConnection, eventStore: strin
     }
 }
 
-function definitionCountDifference(models: number, projections: number): string | undefined {
-    if (models === 0 || projections === 0) {
-        return `The ${models === 0 ? 'read-model' : 'projection'} definition is missing on the kernel.`;
+/**
+ * Lists the kernel's definitions for the read model. The kernel accepts a projection registration and applies it in the
+ * background, so a definition that is not listed yet is waited for, with short calls and a bounded total wait.
+ */
+async function listDefinitions(connection: ChronicleConnection, eventStore: string, client: ProjectionDefinition):
+    Promise<{ models: ReadModelDefinition[]; projections: ProjectionDefinition[] }> {
+    const request = { EventStore: eventStore };
+    let delay = 50;
+    let waited = 0;
+    for (;;) {
+        const { ReadModels } = await connection.readModels.getDefinitions(request);
+        const models = ReadModels.filter(model => model.Type?.Identifier === client.ReadModel);
+        const { items } = await connection.projections.getAllDefinitions(request);
+        const projections = items.filter(definition => definition.Identifier === client.Identifier);
+        if ((models.length > 0 && projections.length > 0) || waited >= maxWaitForMissingDefinitions) return { models, projections };
+        await new Promise(resolve => setTimeout(resolve, delay));
+        waited += delay;
+        delay = Math.min(delay * 2, 1000);
     }
+}
+
+function definitionCountDifference(models: number, projections: number, client: ProjectionDefinition): string | undefined {
+    if (models === 0) return `The read-model definition '${client.ReadModel}' is missing on the kernel.`;
+    if (projections === 0) return `The projection definition '${client.Identifier}' is missing on the kernel.`;
     if (models !== 1 || projections !== 1) {
         return `The kernel lists multiple ${models !== 1 ? 'read-model' : 'projection'} definitions.`;
     }
