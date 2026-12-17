@@ -4,8 +4,8 @@
   "oracle": "eventScenario",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -713,6 +713,7 @@
           ]
         },
         {
+          "rejectRefreshedClaim": true,
           "mode": "batch",
           "overload": "entries",
           "events": [
@@ -3517,10 +3518,10 @@
             "wireViolations": [
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "4",
+                "SequenceNumber": "2",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 4",
+                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 2",
                 "Details": {
                   "PropertyName": "key",
                   "PropertyValue": "-7"
@@ -3528,10 +3529,10 @@
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "4",
+                "SequenceNumber": "2",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 4",
+                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 2",
                 "Details": {
                   "PropertyName": "suffix",
                   "PropertyValue": "Alpha"
@@ -3539,10 +3540,10 @@
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "4",
+                "SequenceNumber": "2",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'identifier' violated a unique constraint on sequence number 4",
+                "Message": "Event 'OracleCombinedNumber' on member 'identifier' violated a unique constraint on sequence number 2",
                 "Details": {
                   "PropertyName": "identifier",
                   "PropertyValue": "abcdef01-abcd-abcd-abcd-abcdef012345"
@@ -3713,10 +3714,10 @@
             "wireViolations": [
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "key",
                   "PropertyValue": "-7"
@@ -3724,10 +3725,10 @@
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "suffix",
                   "PropertyValue": "Alpha"
@@ -3735,10 +3736,10 @@
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'identifier' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'identifier' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "identifier",
                   "PropertyValue": "abcdef01-abcd-abcd-abcd-abcdef012345"
@@ -3909,10 +3910,10 @@
             "wireViolations": [
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "key",
                   "PropertyValue": "-7"
@@ -3920,10 +3921,10 @@
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "suffix",
                   "PropertyValue": "Alpha"
@@ -3931,10 +3932,10 @@
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'identifier' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'identifier' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "identifier",
                   "PropertyValue": "abcdef01-abcd-abcd-abcd-abcdef012345"
@@ -4105,10 +4106,10 @@
             "wireViolations": [
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "key",
                   "PropertyValue": "-7"
@@ -4116,10 +4117,10 @@
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "suffix",
                   "PropertyValue": "Alpha"
@@ -4127,10 +4128,10 @@
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'identifier' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'identifier' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "identifier",
                   "PropertyValue": "abcdef01-abcd-abcd-abcd-abcdef012345"
@@ -4301,10 +4302,10 @@
             "wireViolations": [
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "key",
                   "PropertyValue": "-7"
@@ -4312,10 +4313,10 @@
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "suffix",
                   "PropertyValue": "Alpha"
@@ -4323,10 +4324,10 @@
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'identifier' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'identifier' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "identifier",
                   "PropertyValue": "abcdef01-abcd-abcd-abcd-abcdef012345"
@@ -4497,10 +4498,10 @@
             "wireViolations": [
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "key",
                   "PropertyValue": "-7"
@@ -4508,10 +4509,10 @@
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "suffix",
                   "PropertyValue": "Alpha"
@@ -4519,10 +4520,10 @@
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'identifier' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'identifier' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "identifier",
                   "PropertyValue": "abcdef01-abcd-abcd-abcd-abcdef012345"
@@ -4693,10 +4694,10 @@
             "wireViolations": [
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "key",
                   "PropertyValue": "-7"
@@ -4704,10 +4705,10 @@
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "suffix",
                   "PropertyValue": "Alpha"
@@ -4715,10 +4716,10 @@
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'identifier' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'identifier' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "identifier",
                   "PropertyValue": "abcdef01-abcd-abcd-abcd-abcdef012345"
@@ -4889,10 +4890,10 @@
             "wireViolations": [
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'key' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "key",
                   "PropertyValue": "-7"
@@ -4900,10 +4901,10 @@
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'suffix' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "suffix",
                   "PropertyValue": "Alpha"
@@ -4911,10 +4912,10 @@
               },
               {
                 "EventTypeId": "OracleCombinedNumber",
-                "SequenceNumber": "5",
+                "SequenceNumber": "3",
                 "ConstraintType": 1,
                 "ConstraintName": "OracleCombinedKey",
-                "Message": "Event 'OracleCombinedNumber' on member 'identifier' violated a unique constraint on sequence number 5",
+                "Message": "Event 'OracleCombinedNumber' on member 'identifier' violated a unique constraint on sequence number 3",
                 "Details": {
                   "PropertyName": "identifier",
                   "PropertyValue": "abcdef01-abcd-abcd-abcd-abcdef012345"

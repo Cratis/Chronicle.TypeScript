@@ -43,7 +43,7 @@ internal static class Program
             var drift = 0;
             foreach (var path in files)
             {
-                if (await ProcessFixture(path, eventFiles.Contains(path), pin, args[0])) drift++;
+                if (await ProbeOrProcessFixture(path, eventFiles.Contains(path), pin, args[0])) drift++;
             }
             ReportDrift(drift, args[0], information);
             return 0;
@@ -101,6 +101,22 @@ internal static class Program
             Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(descriptor))), package);
     }
 
+    // A probe reports every fixture an unpinned release fails, so one exception must not hide the rest.
+    // Every other mode stops at the first exception, as before.
+    static async Task<bool> ProbeOrProcessFixture(string path, bool isEventFixture, Pin pin, string mode)
+    {
+        if (mode != "--probe") return await ProcessFixture(path, isEventFixture, pin, mode);
+        try
+        {
+            return await ProcessFixture(path, isEventFixture, pin, mode);
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine($"{path}: failed\n{exception}");
+            return true;
+        }
+    }
+
     static async Task<bool> ProcessFixture(string path, bool isEventFixture, Pin pin, string mode)
     {
         var fixture = JsonNode.Parse(await File.ReadAllTextAsync(path))!.AsObject();
@@ -115,13 +131,39 @@ internal static class Program
             await File.WriteAllTextAsync(path, fixture.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + "\n");
             return false;
         }
-        if (!JsonNode.DeepEquals(fixture["expected"], actual))
+        if (!JsonNode.DeepEquals(ForComparison(fixture["expected"], isEventFixture), ForComparison(actual, isEventFixture)))
         {
             Console.Error.WriteLine($"{path}: drift\nexpected: {fixture["expected"]?.ToJsonString()}\nactual:   {actual.ToJsonString()}");
             return true;
         }
         Console.WriteLine($"{path}: OK");
         return false;
+    }
+
+    // The kernel can return violations for independent constraints in either hash order.
+    // Sort copies for comparison only: update mode retains the kernel's raw captures.
+    static JsonNode? ForComparison(JsonNode? result, bool isEventFixture)
+    {
+        if (!isEventFixture || result is null) return result;
+        var copy = result.DeepClone();
+        SortViolations(copy);
+        return copy;
+    }
+
+    static void SortViolations(JsonNode? value)
+    {
+        if (value is JsonObject obj)
+        {
+            if (obj["wireViolations"] is JsonArray violations)
+                obj["wireViolations"] = new JsonArray(violations.OrderBy(
+                    violation => violation!["ConstraintName"]!.GetValue<string>(), StringComparer.Ordinal)
+                    .Select(violation => violation!.DeepClone()).ToArray());
+            foreach (var property in obj) SortViolations(property.Value);
+        }
+        else if (value is JsonArray array)
+        {
+            foreach (var item in array) SortViolations(item);
+        }
     }
 
     static void ValidateFixture(JsonObject fixture, string path, bool isEventFixture, Pin pin, bool probe)

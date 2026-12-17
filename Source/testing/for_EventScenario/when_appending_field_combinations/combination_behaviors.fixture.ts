@@ -10,13 +10,15 @@ import { getEventTypeMetadata } from '../../../events/eventTypeDecorator.js';
 import { EventScenario } from '../../EventScenario.js';
 import { InProcessConstraints } from '../../InProcessConstraints.js';
 import { UnsupportedEventSequenceOperation } from '../../UnsupportedEventSequenceOperation.js';
+import { expectRefreshedClaimRejection } from '../refreshed_claim_rejection.fixture.js';
 
 chai.should();
 const should = (value: unknown): Assertion => (value as { should: Assertion }).should;
 type Constructor = new () => object;
 type Alias = 'number' | 'guid' | 'string' | 'removed';
 type Entry = { source: string; type: Alias; value?: string; values?: Record<string, unknown> };
-type Operation = { mode: string; overload?: string; options?: { sourceType: string; streamType: string; streamId: string }; events: Entry[] };
+type Operation = { mode: string; overload?: string; options?: { sourceType: string; streamType: string; streamId: string };
+    events: Entry[]; rejectRefreshedClaim?: true };
 type Definition = { events: { type: Alias; properties: string[] }[]; name: string; message: string };
 interface Fixture {
     fieldCombinationCases: { name: string; eventSchemas: Record<Alias, { eventTypeId: string; properties: Record<string, string> }>;
@@ -81,8 +83,12 @@ export function combinationBehaviors(types: Record<Alias, Constructor>): void {
                     try {
                         for (const [index, operation] of template.isolatedConstraintOperations.entries()) {
                             const before = [...scenario.appendedEvents];
-                            const results = await append(scenario, operation, types);
                             const outcome = expected.outcomes[index];
+                            if (operation.rejectRefreshedClaim) {
+                                await expectRefreshedClaimRejection(scenario, () => append(scenario, operation, types), outcome);
+                                continue;
+                            }
+                            const results = await append(scenario, operation, types);
                             should(results.every(result => result.isSuccess === outcome.success)).equal(true);
                             should(results.map(result => result.sequenceNumber.value.toString())).deep.equal(
                                 outcome.success ? outcome.sequences : results.map(() => '0'));

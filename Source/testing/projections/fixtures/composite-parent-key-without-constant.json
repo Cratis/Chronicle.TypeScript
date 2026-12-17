@@ -3,8 +3,8 @@
   "kind": "oracleGuard",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -191,10 +191,6 @@
         "itemId": "item-1",
         "name": "first",
         "orderId": "order-1"
-      },
-      "expectedError": {
-        "type": "System.NotSupportedException",
-        "message": "Oracle fixture called IProjectionFutures.AddFuture"
       }
     }
   ],
@@ -202,20 +198,20 @@
     {
       "sequenceNumber": "0",
       "engineState": {
-        "order-1_order-1_alice": {
+        "~k1:7:order-17:order-15:alice": {
           "items": [],
+          "__initialized": true,
           "id": {
             "orderId": "order-1",
             "subject": "alice",
             "sourceId": "order-1"
           },
-          "__initialized": true,
           "title": "created",
           "__subject": "alice"
         }
       },
       "publicRead": {
-        "order-1_order-1_alice": {
+        "~k1:7:order-17:order-15:alice": {
           "id": {
             "orderId": "order-1",
             "subject": "alice",
@@ -229,32 +225,38 @@
     {
       "sequenceNumber": "1",
       "engineState": {
-        "order-1_order-1_alice": {
-          "items": [],
+        "~k1:7:order-17:order-15:alice": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "first"
+            }
+          ],
+          "__initialized": true,
           "id": {
             "orderId": "order-1",
             "subject": "alice",
             "sourceId": "order-1"
           },
-          "__initialized": true,
           "title": "created",
           "__subject": "alice"
         }
       },
       "publicRead": {
-        "order-1_order-1_alice": {
+        "~k1:7:order-17:order-15:alice": {
           "id": {
             "orderId": "order-1",
             "subject": "alice",
             "sourceId": "order-1"
           },
           "title": "created",
-          "items": []
+          "items": [
+            {
+              "id": "item-1",
+              "name": "first"
+            }
+          ]
         }
-      },
-      "error": {
-        "type": "System.NotSupportedException",
-        "message": "Oracle fixture called IProjectionFutures.AddFuture"
       }
     }
   ]

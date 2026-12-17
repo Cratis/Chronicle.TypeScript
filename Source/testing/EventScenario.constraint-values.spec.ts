@@ -13,6 +13,7 @@ import type { IConstraint } from '../events/constraints/IConstraint.js';
 import type { IConstraintBuilder } from '../events/constraints/IConstraintBuilder.js';
 import { EventScenario, UnsupportedEventSequenceOperation } from './index.js';
 import { InProcessConstraints } from './InProcessConstraints.js';
+import { expectRefreshedClaimRejection } from './for_EventScenario/refreshed_claim_rejection.fixture.js';
 
 chai.should();
 class OracleDomainText {
@@ -54,7 +55,7 @@ type Outcome = { success: boolean; sequences: string[]; violations: Array<{ id: 
     wireViolations: Array<{ EventTypeId: string; SequenceNumber: string; ConstraintType: number;
         ConstraintName: string; Message: string; Details: Record<string, string> }>;
     errors: string[]; history: History[]; next: string };
-type Fixture = { isolatedConstraintOperations: Array<{ mode: 'single' | 'batch'; events: Input[]; options?: Routing }>;
+type Fixture = { isolatedConstraintOperations: Array<{ mode: 'single' | 'batch'; events: Input[]; rejectRefreshedClaim?: true; options?: Routing }>;
     eventSchemas: Record<string, { eventTypeId: string; properties: Record<string, string> }>;
     constraintDefinitions: Array<{ kind: string; name: string; events: Array<{ type: string; properties: string[] }>;
         ignoreCasing: boolean; removedWithEventTypeIds: string[]; message: string }>;
@@ -100,13 +101,18 @@ describe('fixture-backed unique scalar values', () => {
                     const expected = fixture.expected.outcomes[index];
                     const before = historyOf(scenario);
                     const resultCount = scenario.results.length;
-                    const nextNotification = notifications.next();
-                    const results = operation.mode === 'single'
+                    const append = async () => operation.mode === 'single'
                         ? [await scenario.append(operation.events[0].source, event(operation.events[0]))]
                         : await scenario.appendMany(operation.events.map(entry => ({ eventSourceId: entry.source, event: event(entry),
                             eventSourceType: entry.sourceType ?? operation.options?.sourceType,
                             eventStreamType: entry.streamType ?? operation.options?.streamType,
                             eventStreamId: entry.streamId ?? operation.options?.streamId })));
+                    if (operation.rejectRefreshedClaim) {
+                        await expectRefreshedClaimRejection(scenario, append, expected);
+                        continue;
+                    }
+                    const nextNotification = notifications.next();
+                    const results = await append();
                     const notification = (await nextNotification).value!;
                     const raw = validate.mock.results.at(-1)?.value as ReturnType<InProcessConstraints['validate']>;
                     raw.map(({ SequenceNumber, ...violation }) => ({ ...violation, SequenceNumber: SequenceNumber.toString() }))

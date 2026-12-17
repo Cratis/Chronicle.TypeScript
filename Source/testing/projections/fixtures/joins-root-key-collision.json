@@ -3,8 +3,8 @@
   "kind": "kernelSemantics",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -218,8 +218,8 @@
       "sequenceNumber": "0",
       "engineState": {
         "customer": {
-          "id": "customer",
           "__initialized": true,
+          "id": "customer",
           "customerId": "another",
           "title": "not a match",
           "__subject": "customer"
@@ -237,8 +237,8 @@
       "sequenceNumber": "1",
       "engineState": {
         "customer": {
-          "id": "customer",
           "__initialized": true,
+          "id": "customer",
           "customerId": "another",
           "title": "not a match",
           "__subject": "customer"
@@ -256,15 +256,15 @@
       "sequenceNumber": "2",
       "engineState": {
         "A": {
-          "id": "A",
           "__initialized": true,
+          "id": "A",
           "customerId": "customer",
           "customerName": "stored",
           "__subject": "A"
         },
         "customer": {
-          "id": "customer",
           "__initialized": true,
+          "id": "customer",
           "customerId": "another",
           "title": "not a match",
           "__subject": "customer"
@@ -287,15 +287,15 @@
       "sequenceNumber": "3",
       "engineState": {
         "A": {
-          "id": "A",
           "__initialized": true,
+          "id": "A",
           "customerId": "customer",
           "customerName": "updated",
           "__subject": "A"
         },
         "customer": {
-          "id": "customer",
           "__initialized": true,
+          "id": "customer",
           "customerId": "another",
           "title": "not a match",
           "__subject": "customer"

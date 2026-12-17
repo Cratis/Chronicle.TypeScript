@@ -3,8 +3,8 @@
   "kind": "oracleGuard",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -247,8 +247,8 @@
       "sequenceNumber": "0",
       "engineState": {
         "record-a": {
-          "id": "record-a",
           "__initialized": true,
+          "id": "record-a",
           "title": "first",
           "source": "record-a",
           "lastSequence": "0",
@@ -280,8 +280,8 @@
       "sequenceNumber": "1",
       "engineState": {
         "record-a": {
-          "id": "record-a",
           "__initialized": true,
+          "id": "record-a",
           "title": "second",
           "source": "record-a",
           "lastSequence": "1",
@@ -315,8 +315,8 @@
       "sequenceNumber": "2",
       "engineState": {
         "record-a": {
-          "id": "record-a",
           "__initialized": true,
+          "id": "record-a",
           "title": "second",
           "source": "record-a",
           "lastSequence": "1",
@@ -330,8 +330,8 @@
           "__subject": "record-a"
         },
         "record-b": {
-          "id": "record-b",
           "__initialized": true,
+          "id": "record-b",
           "title": "independent",
           "source": "record-b",
           "lastSequence": "2",
@@ -376,8 +376,8 @@
       "sequenceNumber": "3",
       "engineState": {
         "record-a": {
-          "id": "record-a",
           "__initialized": true,
+          "id": "record-a",
           "title": "third",
           "source": "record-a",
           "lastSequence": "3",
@@ -391,8 +391,8 @@
           "__subject": "record-a"
         },
         "record-b": {
-          "id": "record-b",
           "__initialized": true,
+          "id": "record-b",
           "title": "independent",
           "source": "record-b",
           "lastSequence": "2",
@@ -437,8 +437,8 @@
       "sequenceNumber": "4",
       "engineState": {
         "record-b": {
-          "id": "record-b",
           "__initialized": true,
+          "id": "record-b",
           "title": "independent",
           "source": "record-b",
           "lastSequence": "2",
@@ -470,8 +470,8 @@
       "sequenceNumber": "5",
       "engineState": {
         "record-a": {
-          "id": "record-a",
           "__initialized": true,
+          "id": "record-a",
           "title": "recreated",
           "source": "record-a",
           "lastSequence": "5",
@@ -484,8 +484,8 @@
           "__subject": "record-a"
         },
         "record-b": {
-          "id": "record-b",
           "__initialized": true,
+          "id": "record-b",
           "title": "independent",
           "source": "record-b",
           "lastSequence": "2",

@@ -14,6 +14,7 @@ import type { IConstraintBuilder } from '../events/constraints/IConstraintBuilde
 import { removeConstraint } from '../events/constraints/removeConstraint.js';
 import { ReactorScenario } from './ReactorScenario.js';
 import { InProcessConstraints } from './InProcessConstraints.js';
+import { expectRefreshedClaimRejection } from './for_EventScenario/refreshed_claim_rejection.fixture.js';
 import { reactor } from '../reactors/reactor.js';
 import { EventScenario, UnsupportedEventSequenceOperation } from './index.js';
 
@@ -62,7 +63,7 @@ type Outcome = { success: boolean; sequences: string[];
         ConstraintName: string; Message: string; Details: Record<string, string> }>;
     violations: Array<{ id: string; message: string; details: Record<string, string> }>;
     errors: string[]; next: string; history: Array<{ sequence: string; source: string; type: string; value: string }> };
-type Fixture = { constraintOperations: Array<{ mode: 'single' | 'batch'; events: Input[] }>;
+type Fixture = { constraintOperations: Array<{ mode: 'single' | 'batch'; events: Input[]; rejectRefreshedClaim?: true }>;
     expected: { outcomes: Outcome[] } };
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/constraints.json', import.meta.url), 'utf8')) as Fixture;
 const value = (input: Input) => input.type === 'key' ? new OracleKeyClaimed(input.value) :
@@ -90,10 +91,15 @@ describe('fixture-backed unscoped constraints', () => {
         try {
             for (const [index, operation] of fixture.constraintOperations.entries()) {
                 const expected = fixture.expected.outcomes[index];
-                const nextNotification = notifications.next();
-                const results = operation.mode === 'single'
+                const append = async () => operation.mode === 'single'
                     ? [await subject.append(operation.events[0].source, value(operation.events[0]))]
                     : await subject.appendMany(operation.events.map(entry => ({ eventSourceId: entry.source, event: value(entry) })));
+                if (operation.rejectRefreshedClaim) {
+                    await expectRefreshedClaimRejection(subject, append, expected);
+                    continue;
+                }
+                const nextNotification = notifications.next();
+                const results = await append();
                 const notification = (await nextNotification).value!;
                 const wireViolations = validate.mock.results.at(-1)?.value as ReturnType<InProcessConstraints['validate']>;
                 wireViolations.map(({ SequenceNumber, ...violation }) => ({ ...violation, SequenceNumber: SequenceNumber.toString() }))

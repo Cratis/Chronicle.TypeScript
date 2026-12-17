@@ -3,8 +3,8 @@
   "kind": "kernelSemantics",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -219,8 +219,8 @@
           "count": 1.5,
           "incremented": 2.5,
           "decremented": -2.5,
-          "id": "record-a",
           "__initialized": true,
+          "id": "record-a",
           "__subject": "record-a"
         }
       },
@@ -242,8 +242,8 @@
           "count": 2.5,
           "incremented": 3.5,
           "decremented": -3.5,
-          "id": "record-a",
           "__initialized": true,
+          "id": "record-a",
           "__subject": "record-a"
         }
       },
@@ -265,8 +265,8 @@
           "count": 2.5,
           "incremented": 3.5,
           "decremented": -3.5,
-          "id": "record-a",
           "__initialized": true,
+          "id": "record-a",
           "__subject": "record-a"
         }
       },
@@ -288,8 +288,8 @@
           "count": 2.5,
           "incremented": 3.5,
           "decremented": -3.5,
-          "id": "record-a",
           "__initialized": true,
+          "id": "record-a",
           "__subject": "record-a"
         },
         "record-b": {
@@ -297,8 +297,8 @@
           "count": 1.5,
           "incremented": 2.5,
           "decremented": -2.5,
-          "id": "record-b",
           "__initialized": true,
+          "id": "record-b",
           "__subject": "record-b"
         }
       },
@@ -327,8 +327,8 @@
           "count": 2.5,
           "incremented": 3.5,
           "decremented": -3.5,
-          "id": "record-a",
           "__initialized": true,
+          "id": "record-a",
           "__subject": "record-a"
         },
         "record-b": {
@@ -336,8 +336,8 @@
           "count": 2.5,
           "incremented": 3.5,
           "decremented": -3.5,
-          "id": "record-b",
           "__initialized": true,
+          "id": "record-b",
           "__subject": "record-b"
         }
       },
@@ -366,8 +366,8 @@
           "count": 2.5,
           "incremented": 3.5,
           "decremented": -3.5,
-          "id": "record-a",
           "__initialized": true,
+          "id": "record-a",
           "__subject": "record-a"
         },
         "record-b": {
@@ -375,8 +375,8 @@
           "count": 2.5,
           "incremented": 3.5,
           "decremented": -3.5,
-          "id": "record-b",
           "__initialized": true,
+          "id": "record-b",
           "__subject": "record-b"
         }
       },
