@@ -33,6 +33,24 @@ export class OrderSummary {
 }
 ```
 
+## Decision reads
+
+Use `store.decisionReads` to make a decision from a projection and guard an append against changes since the read. `admit(Model)` checks the local definition: it must be a single flat event-log projection keyed by event source ID, with a closed set of event types and a string or GUID key. `getDetached(Model, key)` checks the kernel definition and folds a fresh instance. A protected read can represent an absent model (`exists === false`). Ordinary reads, including those wrapped with `DecisionRead.unprotected`, cannot guard an append.
+
+```typescript
+const decisions = store.decisionReads!;
+const account = await decisions.getDetached(Account, accountId);
+if (account.exists) {
+    const result = await decisions.appendMany(store.eventLog, [{ eventSourceId: accountId, event: withdrawal }], [account]);
+    if (!result.isSuccess) {
+        // Each conflict identifies the read model type and key to read again.
+        return result.conflicts;
+    }
+}
+```
+
+Pass an empty event array to validate the guards without writing events. The guarded batch must target the same event store, namespace and event log as every read. `concurrencyViolations` contains all violations from the kernel; `getConflicts(result, reads)` maps them to distinct model and key pairs. Detached reads do not enroll in a unit of work.
+
 ## React to changes
 
 Use [`@readModelReactor(Model)`](./read-model-reactors.md) for client-managed `added`, `modified`, and `removed` handlers. Registration awaits watcher readiness; each matching change gets its own activation lease. Returned events need explicit destinations, and per-change failures are reported without stopping subsequent changes. These consumers do not replay outage gaps or provide exactly-once delivery.

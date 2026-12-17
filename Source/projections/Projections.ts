@@ -42,6 +42,8 @@ export class Projections implements IProjections {
     private readonly _modelBound = new Map<string, Constructor>();
     private readonly _failedPartitions: FailedPartitions;
     private readonly _runtime = new RuntimeProjectionDefinitions();
+    private _compiledDefinitions: ProjectionDefinition[] = [];
+    private _registrationVersion = 0;
 
     private readonly _logger: ReturnType<typeof createLogger>;
 
@@ -64,6 +66,17 @@ export class Projections implements IProjections {
     ) {
         this._logger = createLogger('@cratis/chronicle/projections', _connection.logger);
         this._failedPartitions = new FailedPartitions(_eventStore, _namespace, _connection);
+    }
+
+    /** @internal Gets the version of the retained projection definitions. */
+    get registrationVersion(): number {
+        return this._registrationVersion;
+    }
+
+    /** @internal Gets the registered client definitions for the given read model identifier. */
+    getDefinitionsForReadModel(identifier: string): ProjectionDefinition[] {
+        return [...this._compiledDefinitions, ...this._runtime.registrations.flatMap(entry => entry.definitions)]
+            .filter(definition => definition.ReadModel === identifier);
     }
 
     /** @inheritdoc */
@@ -128,6 +141,8 @@ export class Projections implements IProjections {
             definitions: [...compiled.definitions, ...retained.flatMap(entry => entry.definitions)],
             readModels: [...compiled.readModels, ...retained.flatMap(entry => entry.readModels)]
         }, record);
+        this._compiledDefinitions = compiled.definitions;
+        this._registrationVersion++;
     }
 
     /** @inheritdoc */
@@ -159,7 +174,9 @@ export class Projections implements IProjections {
         await this._runtime.register(readModelType, compiled, define ? 'fluent' : 'modelBound', definition => this.registerDefinitions(definition));
         if (discoveredModelBound) {
             this._modelBound.delete(identifier);
+            this._compiledDefinitions = this._compiledDefinitions.filter(definition => definition.Identifier !== identifier);
         }
+        this._registrationVersion++;
     }
 
     private assertRuntimeRegistrationAvailable(readModelType: Constructor, identifier: string, discoveredModelBound: boolean): void {

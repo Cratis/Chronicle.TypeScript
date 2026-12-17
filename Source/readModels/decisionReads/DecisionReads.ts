@@ -1,0 +1,120 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import type { Constructor } from '@cratis/fundamentals';
+import type { IClientArtifactsProvider } from '../../artifacts/IClientArtifactsProvider.js';
+import type { ChronicleConnection } from '../../connection/ChronicleConnection.js';
+import type { EventForEventSourceId } from '../../eventSequences/EventForEventSourceId.js';
+import { EventSequence } from '../../eventSequences/EventSequence.js';
+import { EventSequenceId } from '../../eventSequences/EventSequenceId.js';
+import type { IEventSequence } from '../../eventSequences/IEventSequence.js';
+import type { Projections } from '../../projections/Projections.js';
+import { getReadModelId } from '../readModel.js';
+import { assessDecisionRead, type DecisionReadAssessment } from './assessDecisionRead.js';
+import { checkDecisionReadAgreement } from './checkDecisionReadAgreement.js';
+import { collectDecisionReadScopes, protectDecisionRead } from './decisionReadScopes.js';
+import type { DecisionConflict } from './DecisionConflict.js';
+import type { DecisionRead } from './DecisionRead.js';
+import type { DecisionReadAdmission } from './DecisionReadAdmission.js';
+import { DecisionReadRefusalReason } from './DecisionReadRefusalReason.js';
+import { DecisionReadRefused } from './DecisionReadRefused.js';
+import { DecisionReadTargetMismatch } from './DecisionReadTargetMismatch.js';
+import { foldDecisionRead } from './foldDecisionRead.js';
+import type { GuardedAppendResult } from './GuardedAppendResult.js';
+import type { IDecisionRead } from './IDecisionRead.js';
+import type { IDecisionReads } from './IDecisionReads.js';
+
+const canonicalGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Implements detached decision reads against registered event-log projections. */
+export class DecisionReads implements IDecisionReads {
+    private readonly _assessments = new Map<Constructor, DecisionReadAssessment>();
+    private readonly _agreements = new Map<Constructor, Promise<void>>();
+    private _registrationVersion = -1;
+
+    constructor(
+        private readonly _eventStore: string,
+        private readonly _namespace: string,
+        private readonly _connection: ChronicleConnection,
+        private readonly _artifacts: IClientArtifactsProvider,
+        private readonly _projections: Projections
+    ) {}
+
+    /** @inheritdoc */
+    admit(type: Constructor): DecisionReadAdmission {
+        const assessment = this.assess(type);
+        return assessment.isAdmitted ? { isAdmitted: true } : { isAdmitted: false, reason: assessment.reason };
+    }
+
+    /** @inheritdoc */
+    async getDetached<T>(type: Constructor<T>, key: string): Promise<DecisionRead<T>> {
+        const assessment = this.assess(type);
+        if (!assessment.isAdmitted) throw new DecisionReadRefused(assessment.reason, type);
+        if (!key || key === '*' || key.includes('#') || key !== key.trim() || (assessment.guidKey && !canonicalGuid.test(key))) {
+            throw new DecisionReadRefused(DecisionReadRefusalReason.InvalidKey, type);
+        }
+
+        await this.ensureAgreement(type, assessment);
+        const { definition, eventTypes } = assessment;
+        const target = { eventStore: this._eventStore, namespace: this._namespace };
+        const { boundary, instance } = await foldDecisionRead(this._connection, {
+            EventStore: target.eventStore, Namespace: target.namespace, ReadModelIdentifier: definition.ReadModel, ReadModelKey: key
+        }, type, eventTypes.map(eventType => eventType.id.value).join(','));
+        return protectDecisionRead(type, { key, instance }, target, { sequenceNumber: boundary, eventSourceId: true, eventTypes });
+    }
+
+    /** @inheritdoc */
+    async appendMany(sequence: IEventSequence, events: EventForEventSourceId[], guardedBy: readonly IDecisionRead[]): Promise<GuardedAppendResult> {
+        if (sequence.id.value !== EventSequenceId.eventLog.value) throw new DecisionReadTargetMismatch();
+        if (guardedBy.length === 0) throw new Error('At least one decision read is required.');
+        const { eventStore, namespace } = guardedBy[0];
+        const scopes = collectDecisionReadScopes(guardedBy, eventStore, namespace);
+        if (!(sequence instanceof EventSequence) || !sequence.matchesTarget(eventStore, namespace)) throw new DecisionReadTargetMismatch();
+
+        const result = await sequence.appendManyGuarded(events, scopes);
+        return {
+            ...result,
+            conflicts: this.getConflicts(result, guardedBy)
+        };
+    }
+
+    /** @inheritdoc */
+    getConflicts(result: Pick<GuardedAppendResult, 'concurrencyViolations'>, reads: readonly IDecisionRead[]): DecisionConflict[] {
+        const labels = new Set(result.concurrencyViolations.map(violation => violation.eventSourceId));
+        const seen = new Map<Constructor, Set<string>>();
+        const conflicts: DecisionConflict[] = [];
+        for (const { key, readModelType } of reads) {
+            if (!labels.has(key)) continue;
+            const keys = seen.get(readModelType) ?? new Set<string>();
+            if (keys.has(key)) continue;
+            keys.add(key);
+            seen.set(readModelType, keys);
+            conflicts.push({ readModelType, key });
+        }
+        return conflicts;
+    }
+
+    private assess(type: Constructor): DecisionReadAssessment {
+        if (this._registrationVersion !== this._projections.registrationVersion) {
+            this._assessments.clear();
+            this._agreements.clear();
+            this._registrationVersion = this._projections.registrationVersion;
+        }
+        const cached = this._assessments.get(type);
+        if (cached) return cached;
+        const assessment = assessDecisionRead(type, this._artifacts.reducers, this._projections.getDefinitionsForReadModel(getReadModelId(type)));
+        this._assessments.set(type, assessment);
+        return assessment;
+    }
+
+    private async ensureAgreement(type: Constructor, assessment: Extract<DecisionReadAssessment, { isAdmitted: true }>): Promise<void> {
+        const agreement = this._agreements.get(type) ?? checkDecisionReadAgreement(this._connection, this._eventStore, type, assessment);
+        this._agreements.set(type, agreement);
+        try {
+            await agreement;
+        } catch (error) {
+            if (!(error instanceof DecisionReadRefused) && this._agreements.get(type) === agreement) this._agreements.delete(type);
+            throw error;
+        }
+    }
+}

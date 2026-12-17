@@ -1,0 +1,45 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import type { Constructor } from '@cratis/fundamentals';
+import { DecisionReadRefusalReason } from './DecisionReadRefusalReason.js';
+
+const explanations: Record<DecisionReadRefusalReason, string> = {
+    [DecisionReadRefusalReason.Reducer]:
+        "The read model is produced by a reducer, and a decision read can only fold a projection. Read a read model that has a projection instead.",
+    [DecisionReadRefusalReason.AmbiguousProjection]:
+        "A decision read needs exactly one projection for the read model, and there is none or more than one.",
+    [DecisionReadRefusalReason.NotEventLog]:
+        "The projection observes an event sequence other than the event log.",
+    [DecisionReadRefusalReason.Join]:
+        "The projection joins state from other event sources, which a decision read cannot guard. Read a read model without joins instead.",
+    [DecisionReadRefusalReason.Hierarchy]:
+        "The projection has children or nested objects, and a decision read only folds flat projections. Read a read model whose projection has no children or nested objects instead.",
+    [DecisionReadRefusalReason.OpenEndedEventTypes]:
+        "The projection subscribes to all events, so there is no closed set of event types to guard.",
+    [DecisionReadRefusalReason.Derivatives]:
+        "The projection includes derived event types, so there is no closed set of event types to guard.",
+    [DecisionReadRefusalReason.FromEventProperty]:
+        "The projection routes events by an event property instead of the event source id.",
+    [DecisionReadRefusalReason.NotEventSourceKeyed]:
+        "The projection keys or routes events by something other than the event source id, for example a key or parent key taken from the event.",
+    [DecisionReadRefusalReason.KeyConversion]:
+        "The read model needs a key property of type string or Guid, used as the event source id without conversion.",
+    [DecisionReadRefusalReason.NoEventTypes]:
+        "The projection has no event types to guard.",
+    [DecisionReadRefusalReason.UnsupportedEventTypeId]:
+        "An event type id of the projection contains a comma, which the guard cannot encode.",
+    [DecisionReadRefusalReason.InvalidKey]:
+        "The key must be a single event source id: not empty, not a wildcard, without '#' or surrounding whitespace, and, for a Guid-keyed read model, in lowercase canonical form.",
+    [DecisionReadRefusalReason.FoldIncomplete]:
+        "The fold did not reach the latest matching event. Try again.",
+    [DecisionReadRefusalReason.DefinitionMismatch]:
+        "Chronicle has no matching projection definition registered for the read model, or the registered one differs from the client's. Register the current definitions, for example by restarting the client."
+};
+
+/** The model, key or fold cannot supply a protected decision read. */
+export class DecisionReadRefused extends Error {
+    constructor(readonly reason: DecisionReadRefusalReason, readonly readModelType: Constructor) {
+        super(`Decision read of '${readModelType.name}' was refused: ${DecisionReadRefusalReason[reason]}. ${explanations[reason]}`);
+    }
+}

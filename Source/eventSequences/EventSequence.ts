@@ -36,6 +36,9 @@ import { AppendOptions } from './AppendOptions.js';
 import { AppendResult } from './AppendResult.js';
 import type { AppendMetricsContext } from './AppendMetricsContext.js';
 import { createAppendResult } from './createAppendResult.js';
+import type { ConcurrencyViolation } from './ConcurrencyViolation.js';
+import { mapConcurrencyViolation } from './mapConcurrencyViolation.js';
+import { DecisionReadValidateOnlyNotSupported } from '../readModels/decisionReads/DecisionReadValidateOnlyNotSupported.js';
 import { CompensateOptions } from './CompensateOptions.js';
 import { CompleteStreamError } from './CompleteStreamError.js';
 import { CompleteStreamResult } from './CompleteStreamResult.js';
@@ -260,6 +263,28 @@ export class EventSequence implements IEventSequence {
         options?: AppendOptions
     ): Promise<AppendResult[]> {
         const prepared = prepareBatchAppend(eventSourceIdOrEvents, eventsOrOptions, options);
+        return (await this.appendPreparedBatch(prepared)).results;
+    }
+
+    /** @internal Checks that the sequence belongs to the supplied store and namespace. */
+    matchesTarget(eventStore: string, namespace: string): boolean {
+        return this._eventStoreName === eventStore && this._namespace === namespace;
+    }
+
+    /** @internal Appends a batch or validates guards alone, preserving all concurrency violations. */
+    async appendManyGuarded(events: EventForEventSourceId[], scopes: Map<string, ConcurrencyScope>, options?: AppendOptions): Promise<{
+        results: AppendResult[];
+        concurrencyViolations: ConcurrencyViolation[];
+        isSuccess: boolean;
+    }> {
+        const prepared = prepareBatchAppend(events, options, undefined, scopes.size > 0);
+        for (const [key, scope] of scopes) prepared.concurrencyScopes.set(key, scope);
+        const { results, response } = await this.appendPreparedBatch(prepared, events.length === 0 && scopes.size > 0);
+        const concurrencyViolations = (response.ConcurrencyViolations ?? []).map(mapConcurrencyViolation);
+        return { results, concurrencyViolations, isSuccess: response.IsSuccess && concurrencyViolations.length === 0 };
+    }
+
+    private async appendPreparedBatch(prepared: PreparedBatchAppend, validateOnly = false) {
         const { eventsForEventSourceIds, appendOptions, correlationId, concurrencyScopes, eventsToAppend } = prepared;
 
         const wireEvents: WireBatchEvent[] = eventsToAppend;
@@ -289,8 +314,7 @@ export class EventSequence implements IEventSequence {
                         concurrencyScopes.get(eventSourceId), { eventSourceId, events, options: appendOptions, readTail: this.tailReader }, guard));
                 }
                 const response = await this.sendAppendMany(prepared, wireEvents);
-
-                const appendManyResponse = ensureCommandResponse('append many events', response);
+                const appendManyResponse = this.resolveAppendManyResponse(response, validateOnly);
                 const durationInSeconds = (performance.now() - startTime) / 1000;
                 const result = this.toAppendManyResults(appendManyResponse, prepared);
                 span.setStatus({ code: SpanStatusCode.OK });
@@ -298,7 +322,7 @@ export class EventSequence implements IEventSequence {
                 this.recordAppendManyMetrics(result, { eventCount: eventsForEventSourceIds.length, durationInSeconds, attributes: batchMetricAttributes });
                 this.publishAppendMany(prepared, result);
 
-                return result;
+                return { results: result, response: appendManyResponse };
             } catch (error) {
                 recordSafeException(span, error);
                 ChronicleConventionMetrics.appendErrors.add(1, batchMetricAttributes);
@@ -307,6 +331,13 @@ export class EventSequence implements IEventSequence {
                 span.end();
             }
         }, correlationId);
+    }
+
+    private resolveAppendManyResponse(response: Awaited<ReturnType<EventSequence['sendAppendMany']>>, validateOnly: boolean): ContractsAppendManyResponse {
+        if (validateOnly && response.ValidationResults?.some(({ Message }) => Message === 'At least one event is required.')) {
+            throw new DecisionReadValidateOnlyNotSupported();
+        }
+        return ensureCommandResponse('append many events', response);
     }
 
     private async verifyNamedTagBatch(prepared: PreparedBatchAppend, routings: ReturnType<typeof resolveBatchRouting>[]): Promise<void> {
