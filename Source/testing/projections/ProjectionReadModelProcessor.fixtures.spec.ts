@@ -38,9 +38,9 @@ const allFixtures = readdirSync(directory).filter(name => name.endsWith('.json')
     .map(name => ({ name, fixture: JSON.parse(readFileSync(new URL(name, directory), 'utf8')) as Fixture }));
 const fixtures = allFixtures.filter(({ fixture }) => fixture.kind === 'kernelSemantics');
 const guardErrors: Record<string, { type: string; message: string }> = {
-    'composite-child-creation-fluent.json': { type: 'UnsupportedProjectionOperation', message: 'only a string child identifier is fixture-backed' },
-    'composite-child-creation-legacy.json': { type: 'UnsupportedProjectionOperation', message: 'only a string child identifier is fixture-backed' },
-    'composite-child-creation-standard.json': { type: 'UnsupportedProjectionOperation', message: 'only a string child identifier is fixture-backed' },
+    'composite-child-creation-fluent.json': { type: 'UnsupportedProjectionOperation', message: 'outside a single child From and optional RemovedWith' },
+    'composite-child-creation-legacy.json': { type: 'UnsupportedProjectionOperation', message: 'outside a single child From and optional RemovedWith' },
+    'composite-child-creation-standard.json': { type: 'UnsupportedProjectionOperation', message: 'outside a single child From and optional RemovedWith' },
     'composite-parent-key-without-constant.json': { type: 'UnsupportedProjectionOperation', message: 'only a lowercase id with a fixture-backed string, GUID, or number/double schema' },
     'composite-child-join-key-expression-parts.json': { type: 'UnsupportedProjectionOperation', message: 'only a lowercase id with a fixture-backed string, GUID, or number/double schema' },
     'composite-key-expression-parts.json': { type: 'UnsupportedProjectionOperation', message: 'only a lowercase id with a fixture-backed string, GUID, or number/double schema' },
@@ -52,7 +52,6 @@ const guardErrors: Record<string, { type: string; message: string }> = {
     'from-all-empty.json': { type: 'UnsupportedProjectionOperation', message: 'subscribe-to-all projections require a kernel-backed test' },
     'from-every-restricted.json': { type: 'UnsupportedProjectionOperation', message: 'fromEvery/all subscriptions require a kernel-backed test' },
     'joins-custom-key.json': { type: 'UnsupportedProjectionOperation', message: 'join keys other than $eventSourceId' },
-    'joins-initial-state.json': { type: 'UnsupportedProjectionOperation', message: 'joins with initial model state' },
     'arithmetic-string-operand.json': { type: 'UnsupportedProjectionOperation', message: 'arithmetic operands must have number/double' },
     'arithmetic-nonnumeric-operand.json': { type: 'UnsupportedProjectionOperation', message: 'arithmetic operands must have number/double' },
     'arithmetic-uint32-overflow.json': { type: 'UnsupportedProjectionOperation', message: 'arithmetic targets must be number/double or integer/int32' },

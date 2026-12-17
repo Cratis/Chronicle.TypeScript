@@ -16,7 +16,8 @@ export function createAppendResult(
     errors: string[],
     concurrencyViolation: { EventSourceId?: string; ExpectedSequenceNumber?: bigint; ActualSequenceNumber?: bigint } | undefined,
     resolveMessage: ((violation: ConstraintViolation) => ConstraintViolation) | undefined,
-    wait: (sequence: EventSequenceNumber, succeeded: boolean, options?: number | WaitForCompletionOptions) => Promise<WaitForCompletionResult>
+    wait: (sequence: EventSequenceNumber, succeeded: boolean, options?: number | WaitForCompletionOptions) => Promise<WaitForCompletionResult>,
+    hasIdempotencyConflicts = false
 ): AppendResult {
     const mappedViolations = constraintViolations.map(violation => {
         const mapped = {
@@ -29,7 +30,7 @@ export function createAppendResult(
     const mappedErrors = errors.map(message => ({ message }));
     const mappedConcurrencyViolation = concurrencyViolation ? mapConcurrencyViolation(concurrencyViolation) : undefined;
     const eventSequenceNumber = new EventSequenceNumber(sequenceNumber === 18446744073709551615n ? 0n : sequenceNumber);
-    const isSuccess = mappedViolations.length === 0 && mappedErrors.length === 0 && !mappedConcurrencyViolation;
+    const isSuccess = mappedViolations.length === 0 && mappedErrors.length === 0 && !mappedConcurrencyViolation && !hasIdempotencyConflicts;
     return {
         sequenceNumber: eventSequenceNumber,
         constraintViolations: mappedViolations,

@@ -1,0 +1,899 @@
+{
+  "formatVersion": 1,
+  "kind": "kernelSemantics",
+  "license": "Copyright (c) Cratis. MIT; see LICENSE.",
+  "chronicle": {
+    "version": "19.251.0",
+    "commit": "7be082c"
+  },
+  "tsContracts": {
+    "version": "19.31.10",
+    "descriptorSha256": "3c7f9abb4dd49c146371442a2ca500d721bcebd6a69a9e9f84c3400cb74d9555"
+  },
+  "definitionSource": "Public joins-initial-values-fluent declaration in when_joining_with_initial_values; two root joins on one foreign key with initial values on one joined and one unrelated property, join events before and after root creation, removal, recreation and re-keying.",
+  "compilerLastUpdated": {
+    "Value": "2070-10-29T07:09:48.000Z"
+  },
+  "normalization": "Oracle input only: omit definition LastUpdated registration metadata, retained above and asserted against unchanged client output; v19.30.0 ProjectionDefinitionComparer.cs:38,48-53 treats it as nonstructural metadata and projection evaluation does not read it (ProjectionFactory.cs, ProjectionPipeline.cs:121-131). Supply root NoAutoMapProperties [] only when the compiler omits it. Omit Tombstone only when exactly false on event-schema headers (kernel Concepts/Events/EventType.cs:12 defaults false); retain it on wire event keys and in client assertions. Every other field and all schema bodies compare exactly.",
+  "wireDefinition": {
+    "EventSequenceId": "event-log",
+    "Identifier": "joins-initial-values-fluent",
+    "ReadModel": "Model",
+    "IsActive": true,
+    "IsRewindable": true,
+    "InitialModelState": "{\"customerName\":\"seed name\",\"status\":\"pending\"}",
+    "From": [
+      {
+        "Key": {
+          "Id": "InitialJoinsPlaced",
+          "Generation": 1,
+          "Tombstone": false
+        },
+        "Value": {
+          "Properties": {
+            "customerId": "customerId"
+          },
+          "Key": "$eventSourceId",
+          "ParentKey": ""
+        }
+      }
+    ],
+    "Join": [
+      {
+        "Key": {
+          "Id": "InitialJoinsCustomerNamed",
+          "Generation": 1,
+          "Tombstone": false
+        },
+        "Value": {
+          "On": "customerId",
+          "Properties": {
+            "customerName": "name"
+          },
+          "Key": "$eventSourceId"
+        }
+      },
+      {
+        "Key": {
+          "Id": "InitialJoinsCustomerRelocated",
+          "Generation": 1,
+          "Tombstone": false
+        },
+        "Value": {
+          "On": "customerId",
+          "Properties": {
+            "customerCity": "city"
+          },
+          "Key": "$eventSourceId"
+        }
+      }
+    ],
+    "Children": {},
+    "FromEvery": [],
+    "All": {
+      "Properties": {},
+      "IncludeChildren": false,
+      "AutoMap": 0
+    },
+    "RemovedWith": [
+      {
+        "Key": {
+          "Id": "InitialJoinsRemoved",
+          "Generation": 1,
+          "Tombstone": false
+        },
+        "Value": {
+          "Key": "$eventSourceId",
+          "ParentKey": ""
+        }
+      }
+    ],
+    "RemovedWithJoin": [],
+    "Tags": [],
+    "AutoMap": 2,
+    "Nested": {},
+    "NoAutoMapProperties": []
+  },
+  "readModel": {
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Model",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "customerId": {
+          "type": "string"
+        },
+        "customerName": {
+          "type": "string"
+        },
+        "customerCity": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "customerId",
+        "customerName",
+        "customerCity",
+        "status"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "eventSchemas": [
+    {
+      "eventType": {
+        "Id": "InitialJoinsPlaced",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Placed",
+        "type": "object",
+        "properties": {
+          "customerId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "customerId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "eventType": {
+        "Id": "InitialJoinsCustomerNamed",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "CustomerNamed",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "eventType": {
+        "Id": "InitialJoinsCustomerRelocated",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "CustomerRelocated",
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "city"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "eventType": {
+        "Id": "InitialJoinsRemoved",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Removed",
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "events": [
+    {
+      "context": {
+        "eventType": {
+          "Id": "InitialJoinsCustomerNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "customer",
+        "sequenceNumber": "0",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "name": "prior customer"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "InitialJoinsPlaced",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "1",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "customerId": "customer"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "InitialJoinsPlaced",
+          "Generation": 1
+        },
+        "eventSourceId": "B",
+        "sequenceNumber": "2",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "customerId": "other"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "InitialJoinsCustomerNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "other",
+        "sequenceNumber": "3",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "name": "other customer"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "InitialJoinsCustomerRelocated",
+          "Generation": 1
+        },
+        "eventSourceId": "other",
+        "sequenceNumber": "4",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "city": "other city"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "InitialJoinsCustomerRelocated",
+          "Generation": 1
+        },
+        "eventSourceId": "customer",
+        "sequenceNumber": "5",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "city": "first city"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "InitialJoinsCustomerNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "customer",
+        "sequenceNumber": "6",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "name": "updated customer"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "InitialJoinsPlaced",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "7",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "customerId": "customer"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "InitialJoinsRemoved",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "8",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {}
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "InitialJoinsCustomerNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "customer",
+        "sequenceNumber": "9",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "name": "after removal"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "InitialJoinsPlaced",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "10",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "customerId": "customer"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "InitialJoinsPlaced",
+          "Generation": 1
+        },
+        "eventSourceId": "C",
+        "sequenceNumber": "11",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "customerId": "missing"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "InitialJoinsPlaced",
+          "Generation": 1
+        },
+        "eventSourceId": "B",
+        "sequenceNumber": "12",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "customerId": "customer"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "InitialJoinsPlaced",
+          "Generation": 1
+        },
+        "eventSourceId": "C",
+        "sequenceNumber": "13",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "customerId": "other"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "sequenceNumber": "0",
+      "engineState": {},
+      "publicRead": {}
+    },
+    {
+      "sequenceNumber": "1",
+      "engineState": {
+        "A": {
+          "customerName": "prior customer",
+          "status": "pending",
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "__subject": "A"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "customerName": "prior customer",
+          "status": "pending"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "2",
+      "engineState": {
+        "A": {
+          "customerName": "prior customer",
+          "status": "pending",
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "__subject": "A"
+        },
+        "B": {
+          "customerName": "seed name",
+          "status": "pending",
+          "__initialized": true,
+          "id": "B",
+          "customerId": "other",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "customerName": "prior customer",
+          "status": "pending"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "other",
+          "customerName": "seed name",
+          "status": "pending"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "3",
+      "engineState": {
+        "A": {
+          "customerName": "prior customer",
+          "status": "pending",
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "__subject": "A"
+        },
+        "B": {
+          "customerName": "other customer",
+          "status": "pending",
+          "__initialized": true,
+          "id": "B",
+          "customerId": "other",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "customerName": "prior customer",
+          "status": "pending"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "other",
+          "customerName": "other customer",
+          "status": "pending"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "4",
+      "engineState": {
+        "A": {
+          "customerName": "prior customer",
+          "status": "pending",
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "__subject": "A"
+        },
+        "B": {
+          "customerName": "other customer",
+          "status": "pending",
+          "__initialized": true,
+          "id": "B",
+          "customerId": "other",
+          "__subject": "B",
+          "customerCity": "other city"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "customerName": "prior customer",
+          "status": "pending"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "other",
+          "customerName": "other customer",
+          "customerCity": "other city",
+          "status": "pending"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "5",
+      "engineState": {
+        "A": {
+          "customerName": "prior customer",
+          "status": "pending",
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "__subject": "A",
+          "customerCity": "first city"
+        },
+        "B": {
+          "customerName": "other customer",
+          "status": "pending",
+          "__initialized": true,
+          "id": "B",
+          "customerId": "other",
+          "__subject": "B",
+          "customerCity": "other city"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "customerName": "prior customer",
+          "customerCity": "first city",
+          "status": "pending"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "other",
+          "customerName": "other customer",
+          "customerCity": "other city",
+          "status": "pending"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "6",
+      "engineState": {
+        "A": {
+          "customerName": "updated customer",
+          "status": "pending",
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "__subject": "A",
+          "customerCity": "first city"
+        },
+        "B": {
+          "customerName": "other customer",
+          "status": "pending",
+          "__initialized": true,
+          "id": "B",
+          "customerId": "other",
+          "__subject": "B",
+          "customerCity": "other city"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "status": "pending"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "other",
+          "customerName": "other customer",
+          "customerCity": "other city",
+          "status": "pending"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "7",
+      "engineState": {
+        "A": {
+          "customerName": "updated customer",
+          "status": "pending",
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "__subject": "A",
+          "customerCity": "first city"
+        },
+        "B": {
+          "customerName": "other customer",
+          "status": "pending",
+          "__initialized": true,
+          "id": "B",
+          "customerId": "other",
+          "__subject": "B",
+          "customerCity": "other city"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "customerName": "updated customer",
+          "customerCity": "first city",
+          "status": "pending"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "other",
+          "customerName": "other customer",
+          "customerCity": "other city",
+          "status": "pending"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "8",
+      "engineState": {
+        "B": {
+          "customerName": "other customer",
+          "status": "pending",
+          "__initialized": true,
+          "id": "B",
+          "customerId": "other",
+          "__subject": "B",
+          "customerCity": "other city"
+        }
+      },
+      "publicRead": {
+        "B": {
+          "id": "B",
+          "customerId": "other",
+          "customerName": "other customer",
+          "customerCity": "other city",
+          "status": "pending"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "9",
+      "engineState": {
+        "B": {
+          "customerName": "other customer",
+          "status": "pending",
+          "__initialized": true,
+          "id": "B",
+          "customerId": "other",
+          "__subject": "B",
+          "customerCity": "other city"
+        }
+      },
+      "publicRead": {
+        "B": {
+          "id": "B",
+          "customerId": "other",
+          "customerName": "other customer",
+          "customerCity": "other city",
+          "status": "pending"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "10",
+      "engineState": {
+        "A": {
+          "customerName": "after removal",
+          "status": "pending",
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "customerCity": "first city",
+          "__subject": "A"
+        },
+        "B": {
+          "customerName": "other customer",
+          "status": "pending",
+          "__initialized": true,
+          "id": "B",
+          "customerId": "other",
+          "__subject": "B",
+          "customerCity": "other city"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "customerName": "after removal",
+          "customerCity": "first city",
+          "status": "pending"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "other",
+          "customerName": "other customer",
+          "customerCity": "other city",
+          "status": "pending"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "11",
+      "engineState": {
+        "A": {
+          "customerName": "after removal",
+          "status": "pending",
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "customerCity": "first city",
+          "__subject": "A"
+        },
+        "B": {
+          "customerName": "other customer",
+          "status": "pending",
+          "__initialized": true,
+          "id": "B",
+          "customerId": "other",
+          "__subject": "B",
+          "customerCity": "other city"
+        },
+        "C": {
+          "customerName": "seed name",
+          "status": "pending",
+          "__initialized": true,
+          "id": "C",
+          "customerId": "missing",
+          "__subject": "C"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "customerName": "after removal",
+          "customerCity": "first city",
+          "status": "pending"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "other",
+          "customerName": "other customer",
+          "customerCity": "other city",
+          "status": "pending"
+        },
+        "C": {
+          "id": "C",
+          "customerId": "missing",
+          "customerName": "seed name",
+          "status": "pending"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "12",
+      "engineState": {
+        "A": {
+          "customerName": "after removal",
+          "status": "pending",
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "customerCity": "first city",
+          "__subject": "A"
+        },
+        "B": {
+          "customerName": "after removal",
+          "status": "pending",
+          "__initialized": true,
+          "id": "B",
+          "customerId": "customer",
+          "__subject": "B",
+          "customerCity": "first city"
+        },
+        "C": {
+          "customerName": "seed name",
+          "status": "pending",
+          "__initialized": true,
+          "id": "C",
+          "customerId": "missing",
+          "__subject": "C"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "customerName": "after removal",
+          "customerCity": "first city",
+          "status": "pending"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "customer",
+          "customerName": "after removal",
+          "customerCity": "first city",
+          "status": "pending"
+        },
+        "C": {
+          "id": "C",
+          "customerId": "missing",
+          "customerName": "seed name",
+          "status": "pending"
+        }
+      }
+    },
+    {
+      "sequenceNumber": "13",
+      "engineState": {
+        "A": {
+          "customerName": "after removal",
+          "status": "pending",
+          "__initialized": true,
+          "id": "A",
+          "customerId": "customer",
+          "customerCity": "first city",
+          "__subject": "A"
+        },
+        "B": {
+          "customerName": "after removal",
+          "status": "pending",
+          "__initialized": true,
+          "id": "B",
+          "customerId": "customer",
+          "__subject": "B",
+          "customerCity": "first city"
+        },
+        "C": {
+          "customerName": "other customer",
+          "status": "pending",
+          "__initialized": true,
+          "id": "C",
+          "customerId": "other",
+          "__subject": "C",
+          "customerCity": "other city"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "customerId": "customer",
+          "customerName": "after removal",
+          "customerCity": "first city",
+          "status": "pending"
+        },
+        "B": {
+          "id": "B",
+          "customerId": "customer",
+          "customerName": "after removal",
+          "customerCity": "first city",
+          "status": "pending"
+        },
+        "C": {
+          "id": "C",
+          "customerId": "other",
+          "customerName": "other customer",
+          "customerCity": "other city",
+          "status": "pending"
+        }
+      }
+    }
+  ]
+}
