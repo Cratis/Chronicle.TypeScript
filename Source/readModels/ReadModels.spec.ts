@@ -171,7 +171,7 @@ describe('ReadModels', () => {
                 readModels: { getInstanceByKey },
                 compliance: { release }
             } as unknown as ChronicleConnection;
-            const provider = { reducers: [PrivateReducer], projections: [], readModels: [] } as unknown as IClientArtifactsProvider;
+            const provider = { eventTypes: [], reducers: [PrivateReducer], projections: [], readModels: [] } as unknown as IClientArtifactsProvider;
             const readModels = new ReadModels('store', 'tenant', connection, provider, 'sink');
 
             await expect(readModels.getInstanceById(PrivateModel, 'a')).rejects.toThrow('Failed to release PII: denied');
@@ -226,7 +226,7 @@ describe('ReadModels', () => {
                 } },
                 compliance: { release }
             } as unknown as ChronicleConnection;
-            const provider = { reducers: [PrivateReducer], projections: [], readModels: [] } as unknown as IClientArtifactsProvider;
+            const provider = { eventTypes: [], reducers: [PrivateReducer], projections: [], readModels: [] } as unknown as IClientArtifactsProvider;
             const readModels = new ReadModels('store', 'tenant', connection, provider, 'sink');
             const changesets = [];
             for await (const changeset of readModels.watch(PrivateModel)) {
@@ -247,7 +247,7 @@ describe('ReadModels', () => {
                 } },
                 compliance: { release }
             } as unknown as ChronicleConnection;
-            const provider = { reducers: [PrivateReducer], projections: [], readModels: [] } as unknown as IClientArtifactsProvider;
+            const provider = { eventTypes: [], reducers: [PrivateReducer], projections: [], readModels: [] } as unknown as IClientArtifactsProvider;
             const readModels = new ReadModels('store', 'tenant', connection, provider, 'sink');
             const iterator = readModels.watch(PrivateModel)[Symbol.asyncIterator]();
             await expect(iterator.next()).rejects.toThrow('Failed to release PII: denied');
