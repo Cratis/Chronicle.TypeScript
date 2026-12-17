@@ -29,7 +29,7 @@ import { DecisionReadAfterCompletion } from '../readModels/decisionReads/Decisio
 import { DecisionReadConflictsWithConcurrencyScope } from '../readModels/decisionReads/DecisionReadConflictsWithConcurrencyScope.js';
 import { DecisionReadSequenceNotSupportedInUnitOfWork } from '../readModels/decisionReads/DecisionReadSequenceNotSupportedInUnitOfWork.js';
 import { DecisionReadTargetMismatch } from '../readModels/decisionReads/DecisionReadTargetMismatch.js';
-import { getDecisionReadScope, mergeDecisionReadScopes, type DecisionScope } from '../readModels/decisionReads/decisionReadScopes.js';
+import { getDecisionReadScope, getDecisionReadsTransportGeneration, mergeDecisionReadScopes, type DecisionScope } from '../readModels/decisionReads/decisionReadScopes.js';
 import { getDecisionConflicts } from '../readModels/decisionReads/getDecisionConflicts.js';
 
 interface EventForEventSourceIdWithSequenceNumber {
@@ -162,12 +162,12 @@ export class UnitOfWork implements IUnitOfWork {
             const id = EventSequenceId.eventLog.value;
             const sequence = this.getGuardedEventLog();
             // The event log can differ from the one each read was enrolled against, so check every guard against the sequence that receives it.
-            for (const read of this._decisionReads) getDecisionReadScope(read, sequence);
+            const transportGeneration = getDecisionReadsTransportGeneration(this._decisionReads, sequence);
             const staged = this._events;
             this.throwIfSchedulesHaveNoEvents(new Set(staged.map(event => event.eventSequenceId.value)));
             await this.validateBatches(staged.length > 0 ? new Map([[id, staged]]) : new Map());
             const result = await sequence.appendManyGuarded(staged.map(event => event.eventForEventSourceId), this.getScopes(id),
-                { correlationId: this.correlationId }, [...(this._schedules.get(id)?.values() ?? [])]);
+                { correlationId: this.correlationId }, [...(this._schedules.get(id)?.values() ?? [])], transportGeneration);
             this._appendResults = result.results;
             this._guardedResult = { isSuccess: result.isSuccess, concurrencyViolations: result.concurrencyViolations };
         } finally {

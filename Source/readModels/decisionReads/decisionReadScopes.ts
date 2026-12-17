@@ -44,6 +44,16 @@ export function collectDecisionReadScopes(reads: readonly IDecisionRead[], seque
     return scopes;
 }
 
+/**
+ * Checks every guard against the target event log and returns the transport generation they were all read through.
+ * The append must still be sent on that generation; it is checked again where the append RPC selects its client.
+ */
+export function getDecisionReadsTransportGeneration(reads: readonly IDecisionRead[], sequence: EventSequence): number {
+    if (reads.length === 0) throw new Error('At least one decision read is required.');
+    for (const read of reads) getDecisionReadScope(read, sequence);
+    return guards.get(reads[0])!.transportGeneration;
+}
+
 /** Copies the guard of an authentic protected read after checking that it was read from the target event log. */
 export function getDecisionReadScope(read: IDecisionRead, sequence: EventSequence): DecisionScope {
     const guard = guards.get(read);
