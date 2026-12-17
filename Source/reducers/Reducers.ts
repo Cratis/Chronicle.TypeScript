@@ -15,7 +15,6 @@ import { getTagsFor } from '../events/tagDecorator.js';
 import { getFilterTagsFor } from '../events/filterEventsByTagDecorator.js';
 import { getEventSourceTypeFor } from '../events/eventSourceTypeDecorator.js';
 import { getEventStreamTypeFor } from '../events/eventStreamTypeDecorator.js';
-import { EventSequenceId } from '../eventSequences/EventSequenceId.js';
 import { notifyReplayLifecycle } from '../observation/notifyReplayLifecycle.js';
 import { IReducers } from './IReducers.js';
 import { getReducerMetadata } from './reducer.js';
@@ -23,6 +22,7 @@ import type { ReducerDeliveryContext } from './ReducerDeliveryContext.js';
 import type { ReducerId } from './ReducerId.js';
 import type { ReducerState } from './ReducerState.js';
 import { resolveReducerTarget } from './resolveReducerTarget.js';
+import { reducerEventSequenceFor } from './reducerEventSequence.js';
 import { ReducerEventDispatcher } from './ReducerEventDispatcher.js';
 import { ReducerObservation } from './ReducerObservation.js';
 import { ReducerObservationSession } from './ReducerObservationSession.js';
@@ -244,7 +244,8 @@ export class Reducers implements IReducers {
     }
 
     private targetOf(reducer: ReducerId | string | Constructor) {
-        return resolveReducerTarget(reducer, this._reducers, this._clientArtifacts.reducers);
+        return resolveReducerTarget(reducer, this._reducers, this._clientArtifacts.reducers,
+            this._clientArtifacts.eventTypes, this._eventStoreName);
     }
 
     private async registerReadModels(): Promise<void> {
@@ -303,8 +304,8 @@ export class Reducers implements IReducers {
         dispatcher: ReducerEventDispatcher): void {
         runInBackgroundContext(() => {
             if (this._disposed) return;
-            const metadata = getReducerMetadata(reducerType)!;
-            const eventSequenceId = metadata.eventSequenceId ?? EventSequenceId.eventLog.value;
+            const eventSequenceId = reducerEventSequenceFor(reducerType, dispatcher.eventTypes.map(event => event.id),
+                this._clientArtifacts.eventTypes, this._eventStoreName);
             const readModelName = this.getReducerReadModelIdentifier(reducerType);
 
             this._logger.info('Starting reducer observation', {
