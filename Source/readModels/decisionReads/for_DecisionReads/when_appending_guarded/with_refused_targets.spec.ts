@@ -45,6 +45,22 @@ describe.each([['other-store', 'ns'], ['store', 'other-namespace']])('when mixin
     it('should refuse the mixed guards', () => failure!.should.be.instanceOf(DecisionReadTargetMismatch));
 });
 
+describe('when appending to an event log with the same names on another connection', () => {
+    let failure: unknown;
+    let reading: Context;
+    let writing: Context;
+    beforeEach(async () => {
+        reading = decisionReadsContext();
+        writing = decisionReadsContext();
+        await reading.projections.register();
+        const reader = reading.reader();
+        const read = await reader.getDetached(Account, 'key');
+        failure = await reader.appendMany(writing.sequence(), [], [read]).catch(error => error);
+    });
+    it('should refuse the target', () => failure!.should.be.instanceOf(DecisionReadTargetMismatch));
+    it('should not contact either kernel to append', () => [...reading.append.mock.calls, ...writing.append.mock.calls].should.have.length(0));
+});
+
 describe.each(['ordinary', 'copied'])('when using a %s read as a guard', kind => {
     let failure: unknown;
     let context: Context;

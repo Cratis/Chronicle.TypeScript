@@ -271,6 +271,11 @@ export class EventSequence implements IEventSequence {
         return this._eventStoreName === eventStore && this._namespace === namespace;
     }
 
+    /** @internal Checks that the sequence talks to the kernel through the supplied connection. */
+    usesConnection(connection: ChronicleConnection): boolean {
+        return this._connection === connection;
+    }
+
     /** @internal Appends a batch or validates guards alone, preserving all concurrency violations. */
     async appendManyGuarded(events: EventForEventSourceId[], scopes: Map<string, ConcurrencyScope>, options?: AppendOptions, schedules: ScheduledEvent[] = []): Promise<{
         results: AppendResult[];

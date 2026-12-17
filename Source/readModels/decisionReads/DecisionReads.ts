@@ -75,16 +75,15 @@ export class DecisionReads implements IDecisionReads {
         const { boundary, instance } = await foldDecisionRead(this._connection, {
             EventStore: target.eventStore, Namespace: target.namespace, ReadModelIdentifier: definition.ReadModel, ReadModelKey: key
         }, type, eventTypes.map(eventType => eventType.id.value).join(','));
-        return protectDecisionRead(type, { key, instance }, target, { sequenceNumber: boundary, eventSourceId: true, eventTypes });
+        return protectDecisionRead(type, { key, instance }, target, { sequenceNumber: boundary, eventSourceId: true, eventTypes }, this._connection);
     }
 
     /** @inheritdoc */
     async appendMany(sequence: IEventSequence, events: EventForEventSourceId[], guardedBy: readonly IDecisionRead[]): Promise<GuardedAppendResult> {
         if (sequence.id.value !== EventSequenceId.eventLog.value) throw new DecisionReadTargetMismatch();
         if (guardedBy.length === 0) throw new Error('At least one decision read is required.');
-        const { eventStore, namespace } = guardedBy[0];
-        const scopes = collectDecisionReadScopes(guardedBy, eventStore, namespace);
-        if (!(sequence instanceof EventSequence) || !sequence.matchesTarget(eventStore, namespace)) throw new DecisionReadTargetMismatch();
+        if (!(sequence instanceof EventSequence)) throw new DecisionReadTargetMismatch();
+        const scopes = collectDecisionReadScopes(guardedBy, sequence);
 
         const result = await sequence.appendManyGuarded(events, scopes);
         return {

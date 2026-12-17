@@ -81,7 +81,7 @@ export class UnitOfWork implements IUnitOfWork {
     /** @inheritdoc */
     addDecisionRead(read: IDecisionRead): void {
         if (this.isCompleted || this._commitsInProgress > 0) throw new DecisionReadAfterCompletion();
-        const scope = getDecisionReadScope(read, this._eventStore.name.value, this._eventStore.namespace.value);
+        const scope = getDecisionReadScope(read, this.getGuardedEventLog());
         this.ensureStagedEventsAllowDecisionRead(read.key);
         const existing = this._decisionScopes.get(read.key);
         this._decisionScopes.set(read.key, existing ? mergeDecisionReadScopes(existing, scope) : scope);
