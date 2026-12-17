@@ -25,12 +25,12 @@ export async function checkDecisionReadAgreement(connection: ChronicleConnection
     assessment: Admitted): Promise<void> {
     const { definition: client, eventTypes } = assessment;
     const eventTypeIds = new Set(eventTypes.map(eventType => eventType.id.value));
-    const deadline = Date.now() + maxWaitForMissingDefinitions;
+    const deadline = performance.now() + maxWaitForMissingDefinitions;
     let rechecked = false;
     let delay = 50;
     let stillMissing: string | undefined;
     for (;;) {
-        const remaining = deadline - Date.now();
+        const remaining = deadline - performance.now();
         const listed = remaining > 0 ? await listDefinitions(connection, eventStore, client, remaining) : undefined;
         if (!listed) throw refused(type, stillMissing ?? `The kernel did not list the definitions within ${maxWaitForMissingDefinitions} ms.`);
         const { models, projections } = listed;
@@ -39,7 +39,7 @@ export async function checkDecisionReadAgreement(connection: ChronicleConnection
         if (!detail) return;
         if (missing === detail) {
             stillMissing = `${detail} The kernel did not list it within ${maxWaitForMissingDefinitions} ms.`;
-            const wait = Math.min(delay, deadline - Date.now());
+            const wait = Math.min(delay, deadline - performance.now());
             if (wait <= 0) throw refused(type, detail);
             await new Promise(resolve => setTimeout(resolve, wait));
             delay = Math.min(delay * 2, 1000);
@@ -58,7 +58,7 @@ function refused(type: Constructor, detail: string): DecisionReadRefused {
 async function listDefinitions(connection: ChronicleConnection, eventStore: string, client: ProjectionDefinition, remaining: number):
     Promise<{ models: ReadModelDefinition[]; projections: ProjectionDefinition[] } | undefined> {
     const request = { EventStore: eventStore };
-    const signal = AbortSignal.timeout(remaining);
+    const signal = AbortSignal.timeout(Math.ceil(remaining));
     try {
         const { ReadModels } = await connection.readModels.getDefinitions(request, { signal });
         const { items } = await connection.projections.getAllDefinitions(request, { signal });

@@ -50,6 +50,30 @@ describe.each([
             .every(call => ((call as unknown[])[1] as { signal?: unknown } | undefined)?.signal instanceof AbortSignal).should.be.true);
 });
 
+describe('when the wall clock moves back while a definition is missing', () => {
+    let failure: DecisionReadRefused;
+    let elapsed: number;
+
+    beforeEach(async () => {
+        const context = decisionReadsContext();
+        await context.projections.register();
+        vi.useFakeTimers();
+        context.projectionDefinitions.mockImplementationOnce(async () => {
+            vi.setSystemTime(Date.now() - 30_000);
+            return { items: [] };
+        }).mockResolvedValue({ items: [] });
+        const started = performance.now();
+        const pending = context.reader().getDetached(Account, 'key').catch(error => error);
+        await vi.runAllTimersAsync();
+        failure = await pending;
+        elapsed = performance.now() - started;
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('should refuse the read naming the missing definition', () => failure.message.should.include("projection definition 'Account' is missing"));
+    it('should still refuse within one deadline', () => elapsed.should.be.lessThan(maxWaitForMissingDefinitions + 1000));
+});
+
 describe('when a kernel listing outlasts the deadline', () => {
     let failure: DecisionReadRefused;
 
