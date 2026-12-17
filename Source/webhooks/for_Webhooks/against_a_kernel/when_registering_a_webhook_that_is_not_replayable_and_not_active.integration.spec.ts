@@ -93,9 +93,5 @@ describe.skipIf(!connectionString && !process.env.CI)('when registering a webhoo
     it('should keep a default webhook replayable', () => defaultWebhook.IsReplayable.should.be.true);
     it('should keep a default webhook active', () => defaultWebhook.IsActive.should.be.true);
     it('should keep the webhook not replayable', () => restrictedWebhook.IsReplayable.should.be.false);
-    // The kernel records IsActive=false in WebhookAdded, but its MongoDB storage converter drops IsActive when reading
-    // definitions back (Storage.MongoDB/Observation/Webhooks/WebhookDefinitionConverters.cs, ToKernel), so every
-    // kernel up to at least 19.30.0 lists the webhook as active (Cratis/Chronicle#4581). The client sending
-    // IsActive=false is covered by the unit spec when_registering_a_webhook_that_is_not_replayable_and_not_active.spec.ts.
-    it.todo('should keep the webhook not active once the kernel reads IsActive back from storage');
+    it('should keep the webhook not active', () => restrictedWebhook.IsActive.should.be.false);
 });

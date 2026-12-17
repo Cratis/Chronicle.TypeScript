@@ -8,6 +8,7 @@ import { IUnitOfWork } from './IUnitOfWork.js';
 import { IUnitOfWorkManager } from './IUnitOfWorkManager.js';
 import { NoUnitOfWorkHasBeenStarted } from './NoUnitOfWorkHasBeenStarted.js';
 import { UnitOfWork } from './UnitOfWork.js';
+import type { UnitOfWorkSettings } from './UnitOfWorkSettings.js';
 
 /**
  * Implements {@link IUnitOfWorkManager} using {@link AsyncLocalStorage} for async-context scoping.
@@ -16,7 +17,7 @@ export class UnitOfWorkManager implements IUnitOfWorkManager {
     private readonly _storage = new AsyncLocalStorage<IUnitOfWork | undefined>();
     private readonly _unitsOfWork = new Map<string, IUnitOfWork>();
 
-    constructor(private readonly _eventStore: IEventStore) {}
+    constructor(private readonly _eventStore: IEventStore, private readonly _settings: UnitOfWorkSettings = {}) {}
 
     /** @inheritdoc */
     get current(): IUnitOfWork {
@@ -43,7 +44,8 @@ export class UnitOfWorkManager implements IUnitOfWorkManager {
         const unitOfWork = new UnitOfWork(
             correlationId === undefined ? Guid.create() : Guid.as(correlationId),
             this.unitOfWorkCompleted.bind(this),
-            this._eventStore
+            this._eventStore,
+            this._settings
         );
         this.setCurrent(unitOfWork);
         return unitOfWork;

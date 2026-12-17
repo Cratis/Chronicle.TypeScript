@@ -4,7 +4,7 @@
 import { Guid } from '@cratis/fundamentals';
 import { chai, describe, it, vi } from 'vitest';
 import type { ChronicleConnection } from '../../connection/index.js';
-import { EventSequence, EventSequenceId } from '../../eventSequences/index.js';
+import { ConcurrencyScopeStrategies, EventSequence, EventSequenceId } from '../../eventSequences/index.js';
 import { eventType } from '../../events/index.js';
 import { UnitOfWork } from '../../transactions/UnitOfWork.js';
 import type { IUnitOfWorkManager } from '../../transactions/index.js';
@@ -134,6 +134,35 @@ describe('when a unit of work holds a conflicting group after a valid group', ()
         let error: Error | undefined;
         try { await unitOfWork.commit(); } catch (e) { error = e as Error; }
         (error?.message ?? '').should.contain('differing concurrency guards');
+        appendMany.mock.calls.length.should.equal(0);
+    });
+});
+
+describe('when a unit of work commits differing guards for a store that does not derive scopes', () => {
+    it('should send the batch as the direct append would', async () => {
+        const c = await create();
+        const appendMany = vi.fn().mockResolvedValue([]);
+        const store = { eventSources: c.sources, getEventSequence: () => ({ appendMany }) } as unknown as IEventStore;
+        const unitOfWork = new UnitOfWork(Guid.create(), () => {}, store, { concurrencyScopeStrategy: ConcurrencyScopeStrategies.none });
+        unitOfWork.addEvent(EventSequenceId.eventLog, 'a-1', new Booked(), { eventSource: LedgerEventSource, eventStream: 'Monthly', eventStreamId: '2026-01' });
+        unitOfWork.addEvent(EventSequenceId.eventLog, 'a-1', new Booked(), { eventSource: LedgerEventSource, eventStream: 'Monthly', eventStreamId: '2026-02' });
+        await unitOfWork.commit();
+        appendMany.mock.calls.length.should.equal(1);
+    });
+});
+
+describe('when a unit of work for a store that does not derive scopes holds an unknown event source after a valid group', () => {
+    it('should reject on commit before any group is written', async () => {
+        class UnregisteredEventSource {}
+        const c = await create();
+        const appendMany = vi.fn().mockResolvedValue([]);
+        const store = { eventSources: c.sources, getEventSequence: () => ({ appendMany }) } as unknown as IEventStore;
+        const unitOfWork = new UnitOfWork(Guid.create(), () => {}, store, { concurrencyScopeStrategy: ConcurrencyScopeStrategies.none });
+        unitOfWork.addEvent(EventSequenceId.eventLog, 'ok-1', new Booked(), { eventSource: ArchiveEventSource });
+        unitOfWork.addEvent(new EventSequenceId('other'), 'a-1', new Booked(), { eventSource: UnregisteredEventSource });
+        let error: Error | undefined;
+        try { await unitOfWork.commit(); } catch (e) { error = e as Error; }
+        (error?.message ?? '').should.contain('UnregisteredEventSource');
         appendMany.mock.calls.length.should.equal(0);
     });
 });

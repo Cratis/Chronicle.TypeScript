@@ -142,7 +142,10 @@ export class EventStore implements IEventStore {
         readModelReactorOnError?: ReadModelReactorErrorHandler
     ) {
         this._logger = createLogger('@cratis/chronicle/EventStore', _connection.logger);
-        this.unitOfWorkManager = new UnitOfWorkManager(this);
+        this.unitOfWorkManager = new UnitOfWorkManager(this, {
+            concurrencyScopeStrategy: _concurrencyScopeStrategy,
+            hasKernelCapability: capability => _connection.hasKernelCapability(capability)
+        });
 
         const artifacts = this._artifacts;
         this._constraints = new Constraints(name.value, _connection, artifacts);

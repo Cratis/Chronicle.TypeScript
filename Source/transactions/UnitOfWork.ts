@@ -18,7 +18,10 @@ import { concurrencyScopesAreEqual } from './concurrencyScopesAreEqual.js';
 import { toEventForEventSourceId } from './toEventForEventSourceId.js';
 import { resolveTransactionalAppendOptions } from './resolveTransactionalAppendOptions.js';
 import { IUnitOfWork } from './IUnitOfWork.js';
-import type { ScheduledEvent } from '../eventSequences/ScheduledAppends.js';
+import { appendWithSchedulesCapability, type ScheduledEvent } from '../eventSequences/ScheduledAppends.js';
+import { ScheduledAppendsNotSupported } from '../eventSequences/ScheduledAppendsNotSupported.js';
+import { ConcurrencyScopeStrategies } from '../eventSequences/ConcurrencyScopeStrategies.js';
+import type { UnitOfWorkSettings } from './UnitOfWorkSettings.js';
 
 interface EventForEventSourceIdWithSequenceNumber {
     readonly sequenceNumber: number;
@@ -41,7 +44,8 @@ export class UnitOfWork implements IUnitOfWork {
     constructor(
         readonly correlationId: Guid,
         onCompleted: (unitOfWork: IUnitOfWork) => void,
-        private readonly _eventStore: IEventStore
+        private readonly _eventStore: IEventStore,
+        private readonly _settings: UnitOfWorkSettings = {}
     ) {
         this._onCompleted = onCompleted;
     }
@@ -182,19 +186,45 @@ export class UnitOfWork implements IUnitOfWork {
     }
 
     private async validateBatches(eventsByEventSequence: Map<string, EventForEventSourceIdWithSequenceNumber[]>): Promise<void> {
+        // Check every group first: a rejection must not follow a written group.
+        await this.throwIfKernelCannotCommitSchedules(eventsByEventSequence);
+
         const hasNamedTags = this._events.some(entry => (entry.eventForEventSourceId.namedTags?.length ?? 0) > 0);
         const hasRegisteredEventSource = this._events.some(entry => entry.eventForEventSourceId.eventSource !== undefined);
         if (hasNamedTags && hasRegisteredEventSource) {
             ensureNamedTagBatchIsSupported(true, true, await this._eventStore.eventLog.getKernelVersion?.());
         }
 
-        // Resolve routing and required guards for every group first: a rejection must not follow a written group.
+        this.resolveRoutingForEachSequence(eventsByEventSequence);
+    }
+
+    private async throwIfKernelCannotCommitSchedules(eventsByEventSequence: Map<string, EventForEventSourceIdWithSequenceNumber[]>): Promise<void> {
+        const hasSchedules = [...this._schedules.values()].some(schedules => schedules.size > 0);
+        if (!hasSchedules) return;
+        const eventLog = this._eventStore.eventLog;
+        const hasKernelCapability = this._settings.hasKernelCapability
+            ?? (eventLog?.hasKernelCapability ? (capability: string) => eventLog.hasKernelCapability!(capability) : undefined);
+        if (!hasKernelCapability) {
+            // A single group is one append whose sequence checks the capability itself; with more groups an earlier
+            // group could be written before a later one is refused, so a commit that cannot be checked is refused.
+            if (eventsByEventSequence.size > 1) throw new ScheduledAppendsNotSupported();
+            return;
+        }
+        if (!await hasKernelCapability(appendWithSchedulesCapability)) throw new ScheduledAppendsNotSupported();
+    }
+
+    private resolveRoutingForEachSequence(eventsByEventSequence: Map<string, EventForEventSourceIdWithSequenceNumber[]>): void {
+        // Every strategy resolves routing up front, so an unknown event source refuses the commit before any group is sent.
+        // Only the optimistic strategy derives guards; the others leave a batch's scopes to the strategy or the caller.
+        const strategy = this._settings.concurrencyScopeStrategy ?? ConcurrencyScopeStrategies.optimistic;
         const eventSources = this._eventStore.eventSources;
         if (!eventSources) return;
         for (const [eventSequenceId, eventsForSequence] of eventsByEventSequence) {
             const events = eventsForSequence.map(_ => _.eventForEventSourceId);
+            const routing = events.map(_ => resolveBatchRouting(eventSources, _));
+            if (strategy !== ConcurrencyScopeStrategies.optimistic) continue;
             const explicitIds = new Set(this._concurrencyScopes.get(eventSequenceId)?.keys() ?? []);
-            planDerivedGuards(events.map(_ => resolveBatchRouting(eventSources, _)), events, undefined, explicitIds);
+            planDerivedGuards(routing, events, undefined, explicitIds);
         }
     }
 

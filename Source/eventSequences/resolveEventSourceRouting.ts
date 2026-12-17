@@ -31,6 +31,23 @@ export function resolveBatchRouting(
     });
 }
 
+/** Resolves the definition routing of a scheduled event; the schedule's own values win over the shared options. */
+export function resolveScheduleRouting(
+    eventSources: IEventSources | undefined,
+    schedule: { readonly eventSourceType?: string; readonly eventStreamType?: string },
+    options?: AppendOptions
+): ResolvedEventRouting | undefined {
+    // A schedule's own stream type replaces the shared stream instead of contradicting it; the unspecified
+    // placeholders ('' and 'All') name no stream, so the shared stream still applies.
+    const ownStreamType = schedule.eventStreamType;
+    const namesOwnStream = ownStreamType !== undefined && ownStreamType !== '' && ownStreamType !== 'All';
+    const stream = namesOwnStream ? undefined : options?.eventStream;
+    return ResolvedEventRouting.resolve(eventSources, options?.eventSource, stream, {
+        sourceType: schedule.eventSourceType ?? options?.sourceType,
+        streamType: schedule.eventStreamType ?? options?.streamType
+    });
+}
+
 /** A derived guard required by a registered-definition event of a batch. */
 export interface RequiredGuard {
     /** The routing whose dimensions produce the guard. */
