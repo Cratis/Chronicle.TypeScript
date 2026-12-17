@@ -13,7 +13,7 @@ import type { IUnitOfWorkManager } from '../../transactions/IUnitOfWorkManager.j
 import { getReadModelId } from '../readModel.js';
 import { assessDecisionRead, type DecisionReadAssessment } from './assessDecisionRead.js';
 import { checkDecisionReadAgreement } from './checkDecisionReadAgreement.js';
-import { collectDecisionReadScopes, protectDecisionRead } from './decisionReadScopes.js';
+import { collectDecisionReadScopes, getDecisionReadsTransportGeneration, protectDecisionRead } from './decisionReadScopes.js';
 import { getDecisionConflicts } from './getDecisionConflicts.js';
 import type { DecisionConflict } from './DecisionConflict.js';
 import type { DecisionRead } from './DecisionRead.js';
@@ -87,8 +87,9 @@ export class DecisionReads implements IDecisionReads {
         if (guardedBy.length === 0) throw new Error('At least one decision read is required.');
         if (!(sequence instanceof EventSequence)) throw new DecisionReadTargetMismatch();
         const scopes = collectDecisionReadScopes(guardedBy, sequence);
+        const transportGeneration = getDecisionReadsTransportGeneration(guardedBy, sequence);
 
-        const result = await sequence.appendManyGuarded(events, scopes);
+        const result = await sequence.appendManyGuarded(events, scopes, undefined, [], transportGeneration);
         return {
             ...result,
             conflicts: this.getConflicts(result, guardedBy)

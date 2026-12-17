@@ -12,6 +12,7 @@ import { IProjectionBuilderFor } from './IProjectionBuilderFor.js';
 import type { IFromAllBuilder } from './IFromAllBuilder.js';
 import { FromAllBuilder } from './FromAllBuilder.js';
 import { NestedBuilder } from './NestedBuilder.js';
+import { projectionBuilderRouting } from './projectionBuilderRouting.js';
 import { ChildrenDefinitionLike, ContractEventType, ProjectionBuilderCore } from './ProjectionBuilderCore.js';
 
 /**
@@ -20,7 +21,6 @@ import { ChildrenDefinitionLike, ContractEventType, ProjectionBuilderCore } from
  * @template TReadModel - The read model type this projection produces.
  */
 export class ProjectionBuilderFor<TReadModel> extends ProjectionBuilderCore<TReadModel, ProjectionBuilderFor<TReadModel>> implements IProjectionBuilderFor<TReadModel> {
-    private _eventSequenceId: string = EventSequenceId.eventLog.value;
     private _containerName: string | undefined;
     private _rewindable: boolean = true;
     private _active: boolean = true;
@@ -49,7 +49,7 @@ export class ProjectionBuilderFor<TReadModel> extends ProjectionBuilderCore<TRea
 
     /** @inheritdoc */
     fromEventSequence(eventSequenceId: string): this {
-        this._eventSequenceId = eventSequenceId;
+        projectionBuilderRouting(this).explicitSequence = eventSequenceId;
         return this;
     }
 
@@ -86,6 +86,7 @@ export class ProjectionBuilderFor<TReadModel> extends ProjectionBuilderCore<TRea
     entersOn(eventType: Function, key?: string): this {
         const contractType = this.toContractEventType(eventType);
         this._enteringEventTypes.push(contractType);
+        projectionBuilderRouting(this).eventTypes.add(eventType);
         if (key) {
             const fromEntry = this._from.find(record => record.Key.Id === contractType.Id && record.Key.Generation === contractType.Generation);
             if (fromEntry) {
@@ -151,7 +152,7 @@ export class ProjectionBuilderFor<TReadModel> extends ProjectionBuilderCore<TRea
     build(identifier: string, readModelName: string): Record<string, unknown> {
         this.resolveJoins();
         const definition: Record<string, unknown> = {
-            EventSequenceId: this._eventSequenceId,
+            EventSequenceId: projectionBuilderRouting(this).explicitSequence ?? EventSequenceId.eventLog.value,
             Identifier: identifier,
             ReadModel: this._containerName ?? readModelName,
             IsActive: this._active,
