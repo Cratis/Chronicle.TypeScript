@@ -87,7 +87,7 @@ export async function appendReactorSideEffects(
     }
 
     const failedResults = (await eventLog.appendMany(events)).filter(result => !result.isSuccess);
-    const errors = failedResults.flatMap(({ constraintViolations, errors: appendErrors, concurrencyViolation }) => {
+    const reasonsPerFailure = failedResults.map(({ constraintViolations, errors: appendErrors, concurrencyViolation }) => {
         const messages = [
             ...constraintViolations.map(violation => violation.message),
             ...appendErrors.map(error => error.message)
@@ -99,6 +99,11 @@ export async function appendReactorSideEffects(
         }
         return messages;
     });
+    const errors = reasonsPerFailure.flat();
+    const withoutReason = reasonsPerFailure.filter(messages => messages.length === 0).length;
+    if (withoutReason > 0) {
+        errors.push(`${withoutReason} of ${events.length} side-effect event(s) were rejected without a reported reason.`);
+    }
 
     return { isSuccess: failedResults.length === 0, errors };
 }

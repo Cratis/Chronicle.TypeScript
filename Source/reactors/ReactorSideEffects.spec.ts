@@ -196,6 +196,25 @@ describe('appendReactorSideEffects', () => {
         });
     });
 
+    describe('when side-effect appends are rejected without any reported reason', () => {
+        it('should report failure with one fallback diagnostic for them', async () => {
+            const rejected = {
+                sequenceNumber: EventSequenceNumber.unset,
+                constraintViolations: [],
+                errors: [],
+                isSuccess: false
+            };
+            const { eventLog } = createEventLog([rejected, rejected]);
+
+            const result = await appendReactorSideEffects(eventLog,
+                [new SomethingHappened('a'), new SomethingElseHappened('b')], 'triggering-source', 'Default', 'triggering-source');
+
+            expect(result.isSuccess).toBe(false);
+            expect(result.errors).toHaveLength(1);
+            expect(result.errors[0]).toContain('2 of 2');
+        });
+    });
+
     describe('when the handler returns a plain object that is not a known event type or EventForEventSourceId', () => {
         const { eventLog, appendMany } = createEventLog();
 
