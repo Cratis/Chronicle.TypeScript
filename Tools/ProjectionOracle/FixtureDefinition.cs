@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Nodes;
 using ContractEventType = KernelContracts::Cratis.Chronicle.Contracts.Events.EventType;
+using ContractAutoMap = KernelContracts::Cratis.Chronicle.Contracts.Projections.AutoMap;
 using ContractFrom = KernelContracts::Cratis.Chronicle.Contracts.Projections.FromDefinition;
 using ContractJoin = KernelContracts::Cratis.Chronicle.Contracts.Projections.JoinDefinition;
 using ContractRemoval = KernelContracts::Cratis.Chronicle.Contracts.Projections.RemovedWithDefinition;
@@ -29,6 +30,10 @@ internal static class FixtureDefinition
         Only(node, "EventSequenceId", "Identifier", "ReadModel", "IsActive", "IsRewindable", "InitialModelState",
             "From", "Join", "Children", "FromEvery", "All", "FromEventProperty", "RemovedWith",
             "RemovedWithJoin", "Tags", "AutoMap", "Nested", "SubscribesToAllEvents", "NoAutoMapProperties", "LastUpdated");
+        var children = node["Children"]?.AsObject();
+        var hasNestedChildren = children?.Any(entry => entry.Value is JsonObject child &&
+            child.ContainsKey("Children") && child["Children"] is not JsonObject { Count: 0 }) == true;
+        if (hasNestedChildren) ValidateNestedHierarchy(node, children!);
         var definition = new ContractDefinition
         {
             EventSequenceId = node["EventSequenceId"]!.GetValue<string>(),
@@ -45,11 +50,11 @@ internal static class FixtureDefinition
         ReadEntries<ContractRemoval>(node["RemovedWith"]!.AsArray(), definition.RemovedWith);
         ReadEntries<ContractJoin>(node["Join"]!.AsArray(), definition.Join);
         RejectRootOperations(node, definition);
-        if (node["Children"] is JsonObject children)
+        if (children is not null)
         {
             foreach (var (property, child) in children)
             {
-                definition.Children.Add(property, ReadChildren(child!.AsObject()));
+                definition.Children.Add(property, ReadChildren(child!.AsObject(), hasNestedChildren));
             }
         }
         if (node["All"] is JsonObject all)
@@ -104,10 +109,107 @@ internal static class FixtureDefinition
         _ => false
     };
 
+    static void ValidateNestedHierarchy(JsonObject root, JsonObject children)
+    {
+        var (childName, child) = SingleChild(children, "Children");
+        var childPath = $"Children.{childName}";
+        var (leafName, leaf) = SingleChild(Required(child, "Children").AsObject(), $"{childPath}.Children");
+        var leafPath = $"{childPath}.Children.{leafName}";
+        if (Required(leaf, "Children").AsObject().Count != 0) throw UnsupportedNested($"{leafPath}.Children");
+
+        RejectNestedOperations(root, "root", ContractAutoMap.Enabled);
+        RejectNestedOperations(child, childPath, ContractAutoMap.Inherit);
+        RejectNestedOperations(leaf, leafPath, ContractAutoMap.Inherit);
+        if (Required(root, "InitialModelState").GetValue<string>() != "{}") throw UnsupportedNested("InitialModelState");
+        if (Required(root, "FromEvery").AsArray().Count != 0) throw UnsupportedNested("FromEvery");
+        if (Required(root, "Tags").AsArray().Count != 0) throw UnsupportedNested("Tags");
+        if (root.ContainsKey("SubscribesToAllEvents") && Required(root, "SubscribesToAllEvents").GetValue<bool>())
+            throw UnsupportedNested("SubscribesToAllEvents");
+
+        var childId = DirectProperty(Required(child, "IdentifiedBy").GetValue<string>(), $"{childPath}.IdentifiedBy");
+        var leafId = DirectProperty(Required(leaf, "IdentifiedBy").GetValue<string>(), $"{leafPath}.IdentifiedBy");
+        if (string.Equals(childName, "id", StringComparison.OrdinalIgnoreCase)) throw UnsupportedNested(childPath);
+        if (string.Equals(childId, leafName, StringComparison.OrdinalIgnoreCase)) throw UnsupportedNested($"{childPath}.IdentifiedBy");
+        if (string.Equals(childId, leafId, StringComparison.OrdinalIgnoreCase)) throw UnsupportedNested($"{leafPath}.IdentifiedBy");
+
+        var rootEvent = ReadNestedFrom(root, "From", "$eventSourceId", "", childName);
+        var childEvent = ReadNestedFrom(child, $"{childPath}.From", childId, "");
+        var leafEvent = ReadNestedFrom(leaf, $"{leafPath}.From", leafId, childId);
+        if (new[] { rootEvent, childEvent, leafEvent }.Distinct(StringComparer.Ordinal).Count() != 3)
+        {
+            throw UnsupportedNested($"{leafPath}.From.Key.Id");
+        }
+    }
+
+    static (string Name, JsonObject Child) SingleChild(JsonObject children, string path)
+    {
+        if (children.Count != 1) throw UnsupportedNested(path);
+        var (name, _) = children.Single();
+        return (DirectProperty(name, path), Required(children, name).AsObject());
+    }
+
+    static void RejectNestedOperations(JsonObject node, string path, ContractAutoMap autoMap)
+    {
+        foreach (var field in new[] { "Join", "RemovedWith", "RemovedWithJoin" })
+        {
+            if (Required(node, field).AsArray().Count != 0) throw UnsupportedNested($"{path}.{field}");
+        }
+        if (Required(node, "Nested").AsObject().Count != 0) throw UnsupportedNested($"{path}.Nested");
+        if (node["FromEventProperty"] is not null) throw UnsupportedNested($"{path}.FromEventProperty");
+        if (node.ContainsKey("NoAutoMapProperties") && Required(node, "NoAutoMapProperties").AsArray().Count != 0)
+            throw UnsupportedNested($"{path}.NoAutoMapProperties");
+        if (Required(node, "AutoMap").GetValue<int>() != (int)autoMap) throw UnsupportedNested($"{path}.AutoMap");
+
+        var all = Required(node, "All").AsObject();
+        Only(all, "Properties", "IncludeChildren", "AutoMap");
+        if (Required(all, "Properties").AsObject().Count != 0 || Required(all, "IncludeChildren").GetValue<bool>() ||
+            Required(all, "AutoMap").GetValue<int>() != (int)ContractAutoMap.Inherit) throw UnsupportedNested($"{path}.All");
+    }
+
+    static string ReadNestedFrom(JsonObject node, string path, string key, string parentKey, string? rootCollection = null)
+    {
+        var from = Required(node, "From").AsArray();
+        if (from.Count != 1) throw UnsupportedNested(path);
+        var entry = from.Single()?.AsObject() ?? throw UnsupportedNested(path);
+        Only(entry, "Key", "Value");
+        var eventType = Required(entry, "Key").AsObject();
+        Only(eventType, "Id", "Generation", "Tombstone");
+        var eventId = Required(eventType, "Id").GetValue<string>();
+        if (string.IsNullOrEmpty(eventId) || Required(eventType, "Generation").GetValue<uint>() == 0 ||
+            Required(eventType, "Tombstone").GetValue<bool>()) throw UnsupportedNested($"{path}.Key");
+
+        var value = Required(entry, "Value").AsObject();
+        Only(value, "Properties", "Key", "ParentKey");
+        if (Required(value, "Key").GetValue<string>() != key) throw UnsupportedNested($"{path}.Key");
+        if (Required(value, "ParentKey").GetValue<string>() != parentKey) throw UnsupportedNested($"{path}.ParentKey");
+        var properties = Required(value, "Properties").AsObject();
+        if (rootCollection is null)
+        {
+            if (properties.Count != 0) throw UnsupportedNested($"{path}.Properties");
+        }
+        else
+        {
+            if (properties.Count != 1) throw UnsupportedNested($"{path}.Properties");
+            var mapping = properties.Single();
+            DirectProperty(mapping.Key, $"{path}.Properties");
+            if (mapping.Value?.GetValue<string>() != mapping.Key ||
+                string.Equals(mapping.Key, rootCollection, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(mapping.Key, "id", StringComparison.OrdinalIgnoreCase)) throw UnsupportedNested($"{path}.Properties");
+        }
+        return eventId;
+    }
+
+    static string DirectProperty(string name, string path) =>
+        name.Length != 0 && char.IsAsciiLetter(name[0]) && name.All(character => char.IsAsciiLetterOrDigit(character) || character == '_')
+            ? name
+            : throw UnsupportedNested(path);
+
+    static NotSupportedException UnsupportedNested(string path) => new($"Oracle fixture contains unsupported nested child wire at {path}.");
+
     /// <summary>
-    /// Reads one level of children, including the pinned 19.30.0 FromEventProperty contract.
+    /// Reads a child, including the pinned 19.30.0 FromEventProperty contract. Only a validated hierarchy can contain a leaf.
     /// </summary>
-    static ContractChildren ReadChildren(JsonObject node)
+    static ContractChildren ReadChildren(JsonObject node, bool includeLeaf = false)
     {
         Only(node, "IdentifiedBy", "From", "Join", "Children", "All", "FromEventProperty", "RemovedWith",
             "RemovedWithJoin", "AutoMap", "Nested", "NoAutoMapProperties");
@@ -120,7 +222,16 @@ internal static class FixtureDefinition
         ReadEntries<ContractFrom>(node["From"]!.AsArray(), children.From);
         ReadEntries<ContractRemoval>(node["RemovedWith"]!.AsArray(), children.RemovedWith);
         ReadEntries<ContractJoin>(node["Join"]!.AsArray(), children.Join);
-        RejectNonemptyBranches(node, "child ", "Children", "RemovedWithJoin", "Nested");
+        if (includeLeaf)
+        {
+            var (property, leaf) = Required(node, "Children").AsObject().Single();
+            children.Children.Add(property, ReadChildren(leaf!.AsObject()));
+        }
+        else
+        {
+            RejectNonemptyBranches(node, "child ", "Children");
+        }
+        RejectNonemptyBranches(node, "child ", "RemovedWithJoin", "Nested");
         RejectChildAll(node["All"]);
         if (node["FromEventProperty"] is not null)
         {
