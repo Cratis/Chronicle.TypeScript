@@ -59,6 +59,8 @@ export type ProjectionReadModelBinding = {
     readonly readModelIdentifier: string;
     readonly eventSequenceId: string;
     readonly isActive: boolean;
+    /** Whether the projection was registered at runtime, which takes precedence over artifact metadata. */
+    readonly isRuntime: boolean;
 };
 
 /**
@@ -525,7 +527,11 @@ export class ReadModels implements IReadModels {
     }
 
     private resolveReadModel<TReadModel>(readModelType: Constructor<TReadModel>): ResolvedReadModel {
-        const [resolved = this.resolveProjectionBinding(readModelType)] = this.resolveReadModels(readModelType);
+        const binding = this._projectionBindingFor?.(readModelType);
+        // The kernel observes what a runtime registration sent, so it wins over what artifact metadata would compile.
+        const resolved = binding?.isRuntime
+            ? this.fromProjectionBinding(readModelType, binding)
+            : this.resolveReadModels(readModelType)[0] ?? this.fromProjectionBinding(readModelType, binding);
         const neverRegistered = resolved?.isModelBound && this._isModelBoundProjectionRegistered && !this._isModelBoundProjectionRegistered(readModelType);
         if (!resolved || neverRegistered) {
             throw new Error(hasModelBoundProperties(readModelType)
@@ -536,13 +542,13 @@ export class ReadModels implements IReadModels {
     }
 
 
-    private resolveProjectionBinding(readModelType: Constructor): ResolvedReadModel | undefined {
-        const binding = this._projectionBindingFor?.(readModelType);
+    private fromProjectionBinding(readModelType: Constructor, binding: ProjectionReadModelBinding | undefined): ResolvedReadModel | undefined {
         if (!binding) return undefined;
         return {
             type: readModelType,
             identifier: binding.readModelIdentifier,
-            resolveEventSequenceId: () => binding.eventSequenceId,
+            // Resolved again on each request, so a watcher reopening its stream follows a newly accepted registration.
+            resolveEventSequenceId: () => this._projectionBindingFor?.(readModelType)?.eventSequenceId ?? binding.eventSequenceId,
             observerType: ContractReadModelObserverType.Projection,
             observerIdentifier: binding.projectionId,
             schema: this.getReadModelSchema(readModelType, binding.readModelIdentifier),

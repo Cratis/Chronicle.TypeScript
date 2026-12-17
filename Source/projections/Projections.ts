@@ -64,7 +64,8 @@ export class Projections implements IProjections {
     private readonly _failedPartitions: FailedPartitions;
     private readonly _runtime = new RuntimeProjectionDefinitions();
     private readonly _prepared = new WeakMap<RecordProjectionOutcome, PreparedProjectionRegistration>();
-    private readonly _eventSequenceIds = new Map<string, string>();
+    /** Each definition as the kernel last accepted it, recorded per projection so a partly failed pass keeps what succeeded. */
+    private readonly _accepted = new Map<string, ProjectionDefinition>();
     private _compiledDefinitions: ProjectionDefinition[] = [];
     private _registrationVersion = 0;
 
@@ -277,7 +278,7 @@ export class Projections implements IProjections {
             }
             await this.registerWithRetry(projection, identifier, record);
             // Only what the kernel accepted: reads and state queries must use the sequence it observes.
-            this._eventSequenceIds.set(identifier, projection.EventSequenceId);
+            this._accepted.set(identifier, projection);
         }
     }
 
@@ -319,20 +320,20 @@ export class Projections implements IProjections {
         const runtimeId = this._runtime.findForModel(readModelType);
         const definition = runtimeId !== undefined
             ? this._runtime.definitionFor(runtimeId)
-            : this.singleAcceptedDefinitionFor(getReadModelId(readModelType));
+            : this.singleAcceptedDiscoveredDefinitionFor(getReadModelId(readModelType));
         if (!definition) return undefined;
-        const projectionId = String(definition.Identifier);
         return {
-            projectionId,
+            projectionId: String(definition.Identifier),
             readModelIdentifier: String(definition.ReadModel),
-            eventSequenceId: this._runtime.eventSequenceIdFor(projectionId) ?? this._eventSequenceIds.get(projectionId) ?? definition.EventSequenceId,
-            isActive: definition.IsActive !== false
+            eventSequenceId: definition.EventSequenceId,
+            isActive: definition.IsActive !== false,
+            isRuntime: runtimeId !== undefined
         };
     }
 
-    private singleAcceptedDefinitionFor(readModelIdentifier: string): ProjectionDefinition | undefined {
-        const accepted = this._compiledDefinitions.filter(definition =>
-            definition.ReadModel === readModelIdentifier && this._eventSequenceIds.has(String(definition.Identifier)));
+    private singleAcceptedDiscoveredDefinitionFor(readModelIdentifier: string): ProjectionDefinition | undefined {
+        const accepted = Array.from(this._accepted.values()).filter(definition =>
+            definition.ReadModel === readModelIdentifier && !this._runtime.has(String(definition.Identifier)));
         return accepted.length === 1 ? accepted[0] : undefined;
     }
 
@@ -443,7 +444,7 @@ export class Projections implements IProjections {
      * @returns The resolved event sequence identifier.
      */
     private resolveEventSequenceIdFor(projectionId: string, types?: { readonly declarative?: Constructor; readonly modelBound?: Constructor }): string {
-        const known = this._runtime.eventSequenceIdFor(projectionId) ?? this._eventSequenceIds.get(projectionId);
+        const known = this._runtime.eventSequenceIdFor(projectionId) ?? this._accepted.get(projectionId)?.EventSequenceId;
         if (known !== undefined) return known;
 
         const modelBoundType = types ? types.modelBound : this._modelBound.get(projectionId);
