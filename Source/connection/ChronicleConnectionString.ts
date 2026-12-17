@@ -3,6 +3,7 @@
 
 import * as grpc from '@grpc/grpc-js';
 import * as tls from 'node:tls';
+import { REDACTED, redactConnectionString } from './ConnectionStringDiagnostics.js';
 import { formatServerAddress } from './formatServerAddress.js';
 import { LoadBalancerMode } from './LoadBalancerMode.js';
 import { loadTlsMaterial, type ChronicleTlsMaterial } from './ChronicleTlsMaterial.js';
@@ -71,7 +72,7 @@ function parseHostAndPort(entry: string): ChronicleServerAddress {
     if (trimmed.startsWith('[')) {
         const closingIndex = trimmed.indexOf(']');
         if (closingIndex === -1) {
-            throw new Error(`Invalid server address: ${trimmed}`);
+            throw new Error(`Invalid server address: ${REDACTED}`);
         }
 
         host = trimmed.slice(1, closingIndex);
@@ -83,7 +84,7 @@ function parseHostAndPort(entry: string): ChronicleServerAddress {
     }
 
     if (host.length === 0) {
-        throw new Error(`Invalid server address: ${trimmed}`);
+        throw new Error(`Invalid server address: ${REDACTED}`);
     }
 
     if (portPart.length === 0) {
@@ -92,7 +93,7 @@ function parseHostAndPort(entry: string): ChronicleServerAddress {
 
     const port = Number(portPart);
     if (!Number.isInteger(port)) {
-        throw new Error(`Invalid server address: ${trimmed}`);
+        throw new Error(`Invalid server address: ${REDACTED}`);
     }
 
     return { host, port };
@@ -626,10 +627,26 @@ export class ChronicleConnectionString {
 
     private readonly _builder: ChronicleConnectionStringBuilder;
     private readonly _serverAddresses: ChronicleServerAddress[];
+    private readonly _redacted: string;
 
     constructor(connectionString: string) {
         this._builder = new ChronicleConnectionStringBuilder(connectionString);
         this._serverAddresses = this._builder.hosts;
+        this._redacted = ChronicleConnectionString.redact(connectionString);
+    }
+
+    /**
+     * Redacts raw connection string text for diagnostics without throwing.
+     * @param value - The connection string text.
+     * @returns A validated endpoint with masked user info, or the opaque `REDACTED` fallback.
+     */
+    static redact(value: string): string {
+        return redactConnectionString(value, DEFAULT_PORT);
+    }
+
+    /** A log-safe form of the connection string, or `REDACTED` if it contains a query or cannot be safely attributed. */
+    get redacted(): string {
+        return this._redacted;
     }
 
     /**
@@ -789,6 +806,7 @@ export class ChronicleConnectionString {
         return grpc.credentials.createSsl();
     }
 
+    /** Returns the complete connection string, including credentials. Do not log it; use {@link redacted} instead. */
     toString(): string {
         return this._builder.build();
     }

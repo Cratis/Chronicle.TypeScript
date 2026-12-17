@@ -96,6 +96,12 @@ chronicle+srv://[<client-id>:<client-secret>@]<service-host>[/?<option>=<value>&
 
 Spans always use the `cratis.chronicle.client.*` convention names. For upgrade actions, see [Telemetry naming cutoff](./observability.md#telemetry-naming-cutoff).
 
+### Log a connection string safely
+
+Use `connectionString.redacted` when logging a `ChronicleConnectionString`, or `ChronicleConnectionString.redact(text)` for raw text. Both preserve only a validated scheme, host or host list, and ports, and replace any rendered username and password with `REDACTED`. Any query string, path, fragment, or input that cannot be safely attributed returns the single word `REDACTED`; no option names or values are included. The static method does not throw on malformed input.
+
+Do not log the original text or `connectionString.toString()`: both can contain credentials. The redacted form is for diagnostics, not for connecting.
+
 ## Resolve namespaces from application context
 
 For a shared client serving several tenants, configure `namespaceResolver` in `ChronicleOptions.fromConnectionString(...)` or `ChronicleOptions.development(...)`. The exported `EventStoreNamespaceResolver` callback returns a `string`, an `EventStoreNamespaceName`, or a promise of either. Without a resolver, omitting the namespace still selects `EventStoreNamespaceName.default` (`Default`).

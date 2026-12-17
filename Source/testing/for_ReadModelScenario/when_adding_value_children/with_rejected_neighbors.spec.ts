@@ -65,6 +65,7 @@ describe('when value children neighbor the proven plain-string shape', () => {
         { name: 'explicit root mapping', mutate: ({ definition }) => { definition.From[1].Value!.Properties.name = 'value'; } },
         { name: 'root AutoMap overlap', mutate: ({ event }) => { event.properties!.name = { type: 'string' }; } },
         { name: 'missing root subscription', mutate: ({ definition }) => { definition.From = definition.From.slice(0, 1); } },
+        { name: 'value children on a child-only root', mutate: ({ definition }) => { definition.From = []; } },
         { name: 'initial state', mutate: ({ definition }) => { definition.InitialModelState = '{"name":"initial"}'; } },
         { name: 'numeric target', mutate: ({ compiled }) => {
             const schema = JSON.parse(compiled.readModels[0].Schema) as JsonSchema;

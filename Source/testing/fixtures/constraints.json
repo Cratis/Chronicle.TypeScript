@@ -4,8 +4,8 @@
   "oracle": "eventScenario",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -33,6 +33,7 @@
       ]
     },
     {
+      "rejectRefreshedClaim": true,
       "mode": "single",
       "events": [
         {
@@ -63,6 +64,7 @@
       ]
     },
     {
+      "rejectRefreshedClaim": true,
       "mode": "batch",
       "events": [
         {
@@ -193,6 +195,7 @@
       ]
     },
     {
+      "rejectRefreshedClaim": true,
       "mode": "batch",
       "events": [
         {
@@ -283,6 +286,7 @@
       ]
     },
     {
+      "rejectRefreshedClaim": true,
       "mode": "single",
       "events": [
         {
@@ -308,6 +312,7 @@
       ]
     },
     {
+      "rejectRefreshedClaim": true,
       "mode": "single",
       "events": [
         {
@@ -381,10 +386,10 @@
         "wireViolations": [
           {
             "EventTypeId": "OracleKeyClaimed",
-            "SequenceNumber": "1",
+            "SequenceNumber": "0",
             "ConstraintType": 1,
             "ConstraintName": "OracleKey",
-            "Message": "Event 'OracleKeyClaimed' on member 'key' violated a unique constraint on sequence number 1",
+            "Message": "Event 'OracleKeyClaimed' on member 'key' violated a unique constraint on sequence number 0",
             "Details": {
               "PropertyName": "key",
               "PropertyValue": "Alpha"
@@ -490,10 +495,10 @@
         "wireViolations": [
           {
             "EventTypeId": "OracleKeyShared",
-            "SequenceNumber": "1",
+            "SequenceNumber": "0",
             "ConstraintType": 1,
             "ConstraintName": "OracleKey",
-            "Message": "Event 'OracleKeyShared' on member 'key' violated a unique constraint on sequence number 1",
+            "Message": "Event 'OracleKeyShared' on member 'key' violated a unique constraint on sequence number 0",
             "Details": {
               "PropertyName": "key",
               "PropertyValue": "Alpha"
@@ -1198,10 +1203,10 @@
         "wireViolations": [
           {
             "EventTypeId": "OracleKeyShared",
-            "SequenceNumber": "1",
+            "SequenceNumber": "0",
             "ConstraintType": 1,
             "ConstraintName": "OracleKey",
-            "Message": "Event 'OracleKeyShared' on member 'key' violated a unique constraint on sequence number 1",
+            "Message": "Event 'OracleKeyShared' on member 'key' violated a unique constraint on sequence number 0",
             "Details": {
               "PropertyName": "key",
               "PropertyValue": "Alpha"
@@ -1886,7 +1891,7 @@
         "violations": [
           {
             "id": "BatchUniqueKey",
-            "message": "Event 'BatchUniqueRecorded' on member 'key' violated a unique constraint on sequence number 12",
+            "message": "Event 'BatchUniqueRecorded' on member 'key' violated a unique constraint on sequence number 11",
             "details": {
               "PropertyName": "key",
               "PropertyValue": "claim"
@@ -1897,10 +1902,10 @@
         "wireViolations": [
           {
             "EventTypeId": "BatchUniqueRecorded",
-            "SequenceNumber": "12",
+            "SequenceNumber": "11",
             "ConstraintType": 1,
             "ConstraintName": "BatchUniqueKey",
-            "Message": "Event 'BatchUniqueRecorded' on member 'key' violated a unique constraint on sequence number 12",
+            "Message": "Event 'BatchUniqueRecorded' on member 'key' violated a unique constraint on sequence number 11",
             "Details": {
               "PropertyName": "key",
               "PropertyValue": "claim"
@@ -2100,7 +2105,7 @@
         "violations": [
           {
             "id": "BatchUniqueKey",
-            "message": "Event 'BatchUniqueRecorded' on member 'key' violated a unique constraint on sequence number 14",
+            "message": "Event 'BatchUniqueRecorded' on member 'key' violated a unique constraint on sequence number 13",
             "details": {
               "PropertyName": "key",
               "PropertyValue": "Batch"
@@ -2111,10 +2116,10 @@
         "wireViolations": [
           {
             "EventTypeId": "BatchUniqueRecorded",
-            "SequenceNumber": "14",
+            "SequenceNumber": "13",
             "ConstraintType": 1,
             "ConstraintName": "BatchUniqueKey",
-            "Message": "Event 'BatchUniqueRecorded' on member 'key' violated a unique constraint on sequence number 14",
+            "Message": "Event 'BatchUniqueRecorded' on member 'key' violated a unique constraint on sequence number 13",
             "Details": {
               "PropertyName": "key",
               "PropertyValue": "Batch"

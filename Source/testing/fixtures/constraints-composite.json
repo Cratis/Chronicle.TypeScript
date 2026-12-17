@@ -4,8 +4,8 @@
   "oracle": "eventScenario",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -289,6 +289,7 @@
       ]
     },
     {
+      "rejectRefreshedClaim": true,
       "mode": "single",
       "events": [
         {
@@ -1744,10 +1745,10 @@
         "wireViolations": [
           {
             "EventTypeId": "OracleCompositeName",
-            "SequenceNumber": "7",
+            "SequenceNumber": "0",
             "ConstraintType": 1,
             "ConstraintName": "OracleFullName",
-            "Message": "Event 'OracleCompositeName' on member 'first' violated a unique constraint on sequence number 7",
+            "Message": "Event 'OracleCompositeName' on member 'first' violated a unique constraint on sequence number 0",
             "Details": {
               "PropertyName": "first",
               "PropertyValue": "Ada"
@@ -1755,10 +1756,10 @@
           },
           {
             "EventTypeId": "OracleCompositeName",
-            "SequenceNumber": "7",
+            "SequenceNumber": "0",
             "ConstraintType": 1,
             "ConstraintName": "OracleFullName",
-            "Message": "Event 'OracleCompositeName' on member 'last' violated a unique constraint on sequence number 7",
+            "Message": "Event 'OracleCompositeName' on member 'last' violated a unique constraint on sequence number 0",
             "Details": {
               "PropertyName": "last",
               "PropertyValue": "Lovelace"

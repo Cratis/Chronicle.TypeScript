@@ -4,8 +4,8 @@
   "oracle": "eventScenario",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -110,6 +110,7 @@
       ]
     },
     {
+      "rejectRefreshedClaim": true,
       "mode": "single",
       "events": [
         {
@@ -450,10 +451,10 @@
         "wireViolations": [
           {
             "EventTypeId": "OracleDomainText",
-            "SequenceNumber": "1",
+            "SequenceNumber": "0",
             "ConstraintType": 1,
             "ConstraintName": "OracleHandle",
-            "Message": "Event 'OracleDomainText' on member 'key' violated a unique constraint on sequence number 1",
+            "Message": "Event 'OracleDomainText' on member 'key' violated a unique constraint on sequence number 0",
             "Details": {
               "PropertyName": "key",
               "PropertyValue": "ALICE"

@@ -7,21 +7,16 @@ extern alias KernelStorage;
 extern alias KernelInfrastructure;
 
 using System.Collections.Immutable;
-using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using Cratis.Chronicle.Events;
 using Cratis.Chronicle.Events.Constraints;
 using Cratis.Chronicle.Testing.EventSequences;
 using KernelContracts::Cratis.Chronicle.Contracts.Sequences;
-using KernelServiceAccessor = KernelContracts::Cratis.Chronicle.Contracts.IChronicleServicesAccessor;
 using KernelStore = KernelStorage::Cratis.Chronicle.Storage.IStorage;
 using KernelStoreName = KernelConcepts::Cratis.Chronicle.Concepts.EventStoreName;
 using KernelUnique = KernelConcepts::Cratis.Chronicle.Concepts.Events.Constraints.UniqueConstraintDefinition;
 using KernelEventTypeId = KernelConcepts::Cratis.Chronicle.Concepts.Events.EventTypeId;
 using KernelGeneration = KernelConcepts::Cratis.Chronicle.Concepts.Events.EventTypeGeneration;
-using KernelEventType = KernelConcepts::Cratis.Chronicle.Concepts.Events.EventType;
-using KernelEventTypeSchema = KernelConcepts::Cratis.Chronicle.Concepts.EventTypes.EventTypeSchema;
 using KernelSchema = KernelInfrastructure::Cratis.Chronicle.Schemas.JsonSchema;
 using KernelConstraints = KernelContracts::Cratis.Chronicle.Contracts.Events.Constraints;
 
@@ -113,18 +108,17 @@ static class FieldCombinationOracle
     static async Task Install(KernelStore storage, JsonObject test, UniqueConstraintDefinition[] definitions)
     {
         var store = storage.GetEventStore((KernelStoreName)"test-event-store");
-        var installed = (await store.Constraints.GetDefinitions()).ToArray();
+        // The kernel's constraint storage does not promise enumeration order; match installed definitions by their distinct names.
+        var installed = (await store.Constraints.GetDefinitions())
+            .OrderBy(installedDefinition => Array.FindIndex(definitions, definition => definition.Name.Value == installedDefinition.Name.Value))
+            .ToArray();
         if (installed.Length != definitions.Length) throw new InvalidOperationException("Unexpected installed constraints.");
         for (var index = 0; index < definitions.Length; index++)
             AssertDefinition((KernelUnique)installed[index], definitions[index]);
-        // The packaged adapter's registration methods are no-ops. Replace this scenario's schemas only,
-        // then read them back, as in FieldConstraintOracle: Number must be the client's unformatted number.
-        var eventTypes = store.EventTypes;
-        var catalogField = eventTypes.GetType().GetField("_schemas", BindingFlags.Instance | BindingFlags.NonPublic);
-        if (catalogField?.GetValue(eventTypes) is not Lazy<Dictionary<KernelEventType, KernelEventTypeSchema>> catalog)
-            throw new InvalidOperationException("The packaged discovered-schema catalog changed shape.");
+        // Replace this scenario's schemas only through the kernel storage's ReplaceSchema, then read them
+        // back, as in FieldConstraintOracle: Number must be the client's unformatted number.
         foreach (var (_, declaration) in test["eventSchemas"]!.AsObject())
-            await InstallSchema(storage, catalog.Value, declaration!);
+            await InstallSchema(storage, declaration!);
     }
 
     static void AssertDefinition(KernelUnique actual, UniqueConstraintDefinition definition)
@@ -143,7 +137,7 @@ static class FieldCombinationOracle
         if (matches.Any(match => !match)) throw new InvalidOperationException("Installed field combination definition differs from fixture.");
     }
 
-    static async Task InstallSchema(KernelStore storage, Dictionary<KernelEventType, KernelEventTypeSchema> catalog, JsonNode declaration)
+    static async Task InstallSchema(KernelStore storage, JsonNode declaration)
     {
         var eventTypes = storage.GetEventStore((KernelStoreName)"test-event-store").EventTypes;
         var id = declaration["eventTypeId"]!.GetValue<string>();
@@ -154,7 +148,8 @@ static class FieldCombinationOracle
                 : new JsonObject { ["type"] = kind.GetValue<string>() };
         var schema = new JsonObject { ["type"] = "object", ["properties"] = properties,
             ["required"] = new JsonArray(properties.Select(property => (JsonNode?)property.Key).ToArray()), ["additionalProperties"] = false };
-        catalog[registered.Type] = registered with { Schema = KernelSchema.FromJson(schema.ToJsonString()) };
+        if (!await eventTypes.ReplaceSchema(registered.Type.Id, registered.Type.Generation, KernelSchema.FromJson(schema.ToJsonString())))
+            throw new InvalidOperationException("The packaged event type storage did not replace the field combination schema.");
         var effective = await eventTypes.GetFor((KernelEventTypeId)id, (KernelGeneration)1);
         if (!JsonNode.DeepEquals(JsonNode.Parse(effective.Schema.ToJson())!["properties"], properties))
             throw new InvalidOperationException("Installed field combination schema differs from fixture.");
@@ -165,10 +160,8 @@ static class FieldCombinationOracle
         var definitions = test["constraintDefinitions"]!.AsArray().Select((node, index) =>
             Definition(node!, wire["scopes"]![index]!, test["eventSchemas"]!.AsObject())).ToArray();
         using var scenario = new EventScenario(new OracleConstraintProvider(definitions.Cast<IConstraintDefinition>().ToImmutableArray()));
-        var created = (ITuple)typeof(EventScenario).GetField("_created", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(scenario)!;
-        var services = ((KernelServiceAccessor)created[1]!).Services;
-        var storage = (KernelStore)services.Sequences.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
-            .Single(field => field.FieldType == typeof(KernelStore)).GetValue(services.Sequences)!;
+        var services = ScenarioServices.For(scenario).Services;
+        var storage = ScenarioServices.Storage(scenario);
         await Install(storage, test, definitions);
         var operations = test["isolatedConstraintOperations"]!.AsArray();
         if (operations.Count == 0) throw new InvalidOperationException("Field combination operations must be nonempty.");

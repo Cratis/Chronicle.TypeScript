@@ -3,8 +3,8 @@
   "kind": "kernelSemantics",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.30.0",
-    "commit": "dfa5ea4"
+    "version": "19.251.0",
+    "commit": "7be082c"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -270,14 +270,14 @@
       "sequenceNumber": "0",
       "engineState": {
         "cart-1": {
-          "__initialized": false,
-          "id": "cart-1",
           "lines": [
             {
               "lineId": "a",
               "name": "first"
             }
           ],
+          "__initialized": true,
+          "id": "cart-1",
           "__subject": "cart-1"
         }
       },
@@ -297,8 +297,6 @@
       "sequenceNumber": "1",
       "engineState": {
         "cart-1": {
-          "__initialized": false,
-          "id": "cart-1",
           "lines": [
             {
               "lineId": "a",
@@ -309,6 +307,8 @@
               "name": "second"
             }
           ],
+          "__initialized": true,
+          "id": "cart-1",
           "__subject": "cart-1"
         }
       },
@@ -332,8 +332,6 @@
       "sequenceNumber": "2",
       "engineState": {
         "cart-1": {
-          "__initialized": false,
-          "id": "cart-1",
           "lines": [
             {
               "lineId": "a",
@@ -344,6 +342,8 @@
               "name": "renamed"
             }
           ],
+          "__initialized": true,
+          "id": "cart-1",
           "__subject": "cart-1"
         }
       },
@@ -367,14 +367,14 @@
       "sequenceNumber": "3",
       "engineState": {
         "cart-1": {
-          "__initialized": false,
-          "id": "cart-1",
           "lines": [
             {
               "lineId": "b",
               "name": "renamed"
             }
           ],
+          "__initialized": true,
+          "id": "cart-1",
           "__subject": "cart-1"
         }
       },
@@ -394,14 +394,14 @@
       "sequenceNumber": "4",
       "engineState": {
         "cart-1": {
-          "__initialized": false,
-          "id": "cart-1",
           "lines": [
             {
               "lineId": "b",
               "name": "renamed"
             }
           ],
+          "__initialized": true,
+          "id": "cart-1",
           "__subject": "cart-1"
         }
       },
@@ -421,8 +421,6 @@
       "sequenceNumber": "5",
       "engineState": {
         "cart-1": {
-          "__initialized": false,
-          "id": "cart-1",
           "lines": [
             {
               "lineId": "b",
@@ -433,6 +431,8 @@
               "name": "back"
             }
           ],
+          "__initialized": true,
+          "id": "cart-1",
           "__subject": "cart-1"
         }
       },
@@ -456,8 +456,6 @@
       "sequenceNumber": "6",
       "engineState": {
         "cart-1": {
-          "__initialized": false,
-          "id": "cart-1",
           "lines": [
             {
               "lineId": "b",
@@ -468,6 +466,8 @@
               "name": "back"
             }
           ],
+          "__initialized": true,
+          "id": "cart-1",
           "__subject": "cart-1"
         },
         "cart-2": {
