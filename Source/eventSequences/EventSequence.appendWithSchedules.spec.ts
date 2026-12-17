@@ -10,6 +10,8 @@ import { EventSequence } from './EventSequence.js';
 import { EventSequenceId } from './EventSequenceId.js';
 import { appendWithSchedulesCapability, ScheduleAppendStatus, scheduledAppendsCapability } from './ScheduledAppends.js';
 import { ScheduledAppendsNotSupported } from './ScheduledAppendsNotSupported.js';
+import { eventSource, eventStream, EventSources, type IEventSources } from '../eventSources/index.js';
+import type { IClientArtifactsProvider } from '../artifacts/index.js';
 
 class TrialGrantedWithEnd {
     constructor(readonly days: number = 0) {}
@@ -21,9 +23,14 @@ class TrialExpiredWithEnd {
 }
 eventType('trial-expired-with-end')(TrialExpiredWithEnd);
 
+@eventSource({ name: 'Subscription' })
+@eventStream('Monthly')
+@eventStream('Annual')
+class SubscriptionEventSource {}
+
 const due = new Date('2026-12-15T10:00:00.000Z');
 
-function createEventSequence(capabilities: string[] = [scheduledAppendsCapability, appendWithSchedulesCapability]) {
+function createEventSequence(capabilities: string[] = [scheduledAppendsCapability, appendWithSchedulesCapability], eventSources?: IEventSources) {
     const appendManyForEventSources = vi.fn().mockResolvedValue({
         Response: {
             SequenceNumbers: [7n],
@@ -37,7 +44,7 @@ function createEventSequence(capabilities: string[] = [scheduledAppendsCapabilit
     const hasKernelCapability = vi.fn().mockImplementation(async (capability: string) => capabilities.includes(capability));
     const connection = { eventSequences, hasKernelCapability, observers: {} } as unknown as ChronicleConnection;
     const eventSequence = new EventSequence(
-        EventSequenceId.eventLog, 'my-event-store', 'my-namespace', connection, {} as IUnitOfWorkManager);
+        EventSequenceId.eventLog, 'my-event-store', 'my-namespace', connection, {} as IUnitOfWorkManager, undefined, undefined, eventSources);
     return { eventSequence, appendManyForEventSources };
 }
 
@@ -80,6 +87,20 @@ describe('EventSequence append with schedules', () => {
             expect(routing).toEqual([
                 ['shared-stream', 'shared-source', 'shared-type', 'shared-subject'],
                 ['own-stream', 'own-source', 'own-type', 'own-subject']]);
+        });
+    });
+
+    describe('when the options share a stream of a registered event source and a schedule names another of its streams', () => {
+        it('should route the schedule to its own stream and the others to the shared one', async () => {
+            const sources = new EventSources('my-event-store', {} as ChronicleConnection, { eventSources: [SubscriptionEventSource] } as unknown as IClientArtifactsProvider);
+            await sources.discover();
+            const { eventSequence, appendManyForEventSources } = createEventSequence(undefined, sources);
+
+            await eventSequence.appendManyWithSchedules(granted, [expiry(), { ...expiry('annual'), eventStreamType: 'Annual' }],
+                { eventSource: SubscriptionEventSource, eventStream: 'Monthly' });
+
+            const streamTypes = appendManyForEventSources.mock.calls[0][0].Schedules.map(({ Event }: { Event: Record<string, string> }) => Event.EventStreamType);
+            expect(streamTypes).toEqual(['Monthly', 'Annual']);
         });
     });
 

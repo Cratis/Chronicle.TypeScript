@@ -62,7 +62,7 @@ import { fromContractsGuid, toContractsGuid, type Guid } from '../connection/Gui
 import { ensureCommandResponse, ensureCommandSuccess, ensureQuerySuccess, type CallResultLike } from '../connection/callResults.js';
 import type { ConcurrencyScope } from './ConcurrencyScope.js';
 import type { IEventSources } from '../eventSources/IEventSources.js';
-import { resolveBatchRouting, resolveSingleRouting } from './resolveEventSourceRouting.js';
+import { resolveBatchRouting, resolveScheduleRouting, resolveSingleRouting } from './resolveEventSourceRouting.js';
 import {
     CancelScheduledAppendStatus,
     ScheduleAppendStatus,
@@ -244,6 +244,11 @@ export class EventSequence implements IEventSequence {
     /** @inheritdoc */
     getKernelVersion(): Promise<string | undefined> {
         return this._connection.getKernelVersion();
+    }
+
+    /** @inheritdoc */
+    hasKernelCapability(capability: string): Promise<boolean> {
+        return this._connection.hasKernelCapability(capability);
     }
 
     /** @inheritdoc */
@@ -734,7 +739,7 @@ export class EventSequence implements IEventSequence {
     private toScheduledEventContract(schedule: ScheduledEvent, options: AppendOptions | undefined) {
         const eventType = getEventTypeFor(schedule.event.constructor as Function);
         const tags = mergeTags(getTagsFor(schedule.event.constructor as Function), schedule.tags, options?.tags);
-        const routing = resolveSingleRouting(this._eventSources, options);
+        const routing = resolveScheduleRouting(this._eventSources, schedule, options);
         return {
             Key: schedule.key,
             Due: { Value: schedule.due.toISOString() },

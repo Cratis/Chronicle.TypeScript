@@ -36,6 +36,9 @@ export interface IEventSequence {
     /** Gets the connected kernel version, when available, after checking contract compatibility. */
     getKernelVersion?(): Promise<string | undefined>;
 
+    /** Whether the connected kernel advertises a capability, such as appending with schedules, when available. */
+    hasKernelCapability?(capability: string): Promise<boolean>;
+
     /** Transactional append operations for this event sequence. */
     readonly transactional: ITransactionalEventSequence;
 

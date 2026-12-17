@@ -98,6 +98,27 @@ describe('UnitOfWork scheduled events', () => {
         });
     });
 
+    describe('when constructed without settings and the event log says the kernel cannot commit schedules', () => {
+        const appendMany = vi.fn().mockResolvedValue([result()]);
+        const appendManyWithSchedules = vi.fn().mockResolvedValue({ events: [result()], schedules: [], errors: [], isSuccess: true });
+        const hasKernelCapability = vi.fn().mockResolvedValue(false);
+        const eventStore = {
+            eventLog: { hasKernelCapability },
+            getEventSequence: vi.fn().mockReturnValue({ appendMany, appendManyWithSchedules })
+        } as unknown as IEventStore;
+        const unitOfWork = new UnitOfWork(Guid.create(), vi.fn(), eventStore);
+
+        it('should refuse before sending anything', async () => {
+            unitOfWork.addEvent(EventSequenceId.eventLog, 'vessel-1', new TrialGranted(14));
+            unitOfWork.addScheduledEvent(EventSequenceId.eventLog, expiry('later'));
+
+            await expect(unitOfWork.commit()).rejects.toBeInstanceOf(ScheduledAppendsNotSupported);
+            expect(hasKernelCapability).toHaveBeenCalledWith(appendWithSchedulesCapability);
+            expect(appendMany).not.toHaveBeenCalled();
+            expect(appendManyWithSchedules).not.toHaveBeenCalled();
+        });
+    });
+
     describe('when there are schedules but no events', () => {
         const { unitOfWork, appendManyWithSchedules } = createUnitOfWork();
 

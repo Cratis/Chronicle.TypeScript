@@ -150,3 +150,19 @@ describe('when a unit of work commits differing guards for a store that does not
         appendMany.mock.calls.length.should.equal(1);
     });
 });
+
+describe('when a unit of work for a store that does not derive scopes holds an unknown event source after a valid group', () => {
+    it('should reject on commit before any group is written', async () => {
+        class UnregisteredEventSource {}
+        const c = await create();
+        const appendMany = vi.fn().mockResolvedValue([]);
+        const store = { eventSources: c.sources, getEventSequence: () => ({ appendMany }) } as unknown as IEventStore;
+        const unitOfWork = new UnitOfWork(Guid.create(), () => {}, store, { concurrencyScopeStrategy: ConcurrencyScopeStrategies.none });
+        unitOfWork.addEvent(EventSequenceId.eventLog, 'ok-1', new Booked(), { eventSource: ArchiveEventSource });
+        unitOfWork.addEvent(new EventSequenceId('other'), 'a-1', new Booked(), { eventSource: UnregisteredEventSource });
+        let error: Error | undefined;
+        try { await unitOfWork.commit(); } catch (e) { error = e as Error; }
+        (error?.message ?? '').should.contain('UnregisteredEventSource');
+        appendMany.mock.calls.length.should.equal(0);
+    });
+});
