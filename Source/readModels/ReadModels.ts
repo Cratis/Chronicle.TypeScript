@@ -214,7 +214,7 @@ export class ReadModels implements IReadModels {
                 continue;
             }
 
-            yield await this.toChangeset(readModelType, readModel, changeset);
+            yield await this.toChangeset(readModelType, changeset);
         }
     }
 
@@ -231,7 +231,7 @@ export class ReadModels implements IReadModels {
                 ReadModelIdentifier: readModel.identifier,
                 EventSequenceId: readModel.resolveEventSequenceId()
             }, { signal: streamSignal }),
-            changeset => this.toChangeset(readModelType, readModel, changeset),
+            changeset => this.toChangeset(readModelType, changeset),
             signal,
             this._lifecycle,
             options
@@ -436,15 +436,14 @@ export class ReadModels implements IReadModels {
         return typeof value === 'string' && value.length > 0;
     }
 
-    private async toChangeset<TReadModel>(readModelType: Constructor<TReadModel>, readModel: ResolvedReadModel, changeset: ContractReadModelChangeset): Promise<ReadModelChangeset<TReadModel>> {
+    private async toChangeset<TReadModel>(readModelType: Constructor<TReadModel>, changeset: ContractReadModelChangeset): Promise<ReadModelChangeset<TReadModel>> {
         const instance = this.deserializeReadModel(readModelType, changeset.ReadModel);
         const occurred = changeset.Occurred?.Value ? new Date(changeset.Occurred.Value) : undefined;
-        const requiresRelease = !changeset.Removed && readModel.observerType === ContractReadModelObserverType.Reducer &&
-            this.schemaHasComplianceMetadata(readModel.schema);
         return {
             namespace: changeset.Namespace,
             key: changeset.ModelKey,
-            readModel: requiresRelease ? await this.release(readModelType, instance) : instance,
+            // The kernel releases compliance values in Watch for projections and reducers alike.
+            readModel: instance,
             removed: changeset.Removed,
             changeType: changeset.ChangeType === ContractReadModelChangeType.Added ? ReadModelChangeType.Added :
                 changeset.ChangeType === ContractReadModelChangeType.Removed ? ReadModelChangeType.Removed : ReadModelChangeType.Modified,
