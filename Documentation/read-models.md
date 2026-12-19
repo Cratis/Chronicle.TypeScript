@@ -81,6 +81,18 @@ Chronicle and the code that reads the collection must agree on the name. Arc's M
 
 For an existing model with a custom identifier, move the identifier to `static readonly readModelId = 'existing-id'` on the model before removing its deprecated `@readModel('existing-id')` decorator. The decorator remains supported for compatibility. Never change the identifier of a model with stored instances unless you plan a data migration. Two different model types with the same identifier fail registration rather than silently overwriting each other.
 
+## Observe a collection
+
+`store.readModels.observe(Model, filter?, { signal })` yields the whole materialized collection of a projection- or reducer-backed read model, first as it is and again after each change. The optional filter runs on the client, after protected values are released, so it only narrows what you receive:
+
+```typescript
+for await (const accounts of store.readModels.observe(Account, account => account.balance > 0)) {
+    render(accounts);
+}
+```
+
+Ending the loop, aborting the signal or disposing the client closes the stream. `observe` throws `ReadModelCannotBeObserved` for a passive read model, which has no materialized sink, and the unknown read model error for a type no projection, reducer or model-bound mapping produces, before it opens a stream. `ReactorScenario` throws `UnsupportedReactorOperation` when you call it.
+
 ## Watch readiness and lifetime
 
 If you need to react to changes after the initial query, use a watch. Subscribe before making the append whose change you want to see: call `store.readModels.createWatcher(Model)` and await `watcher.subscribed`. Appending first can miss the change. The watcher starts immediately, even without iteration, and is an async iterable. Readiness only tells you that the subscription is established; it is not the observer-completion wait described above. See the [watching example](/chronicle/read-models/watching-read-models/) for readiness and cancellation together.

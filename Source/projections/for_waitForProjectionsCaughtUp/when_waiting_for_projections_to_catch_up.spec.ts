@@ -1,0 +1,96 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import { afterEach, beforeEach, chai, describe, it, vi } from 'vitest';
+import { WaitForObserverCompletionResponse, type WaitForObserversCaughtUpRequest } from '@cratis/chronicle.contracts';
+import { ClientError, Status } from 'nice-grpc-common';
+import { KernelDoesNotSupportCaughtUpWait } from '../KernelDoesNotSupportCaughtUpWait.js';
+import type { ProjectionCaughtUpResult } from '../ProjectionCaughtUpResult.js';
+import { waitForProjectionsCaughtUp, type CaughtUpWaitService } from '../waitForProjectionsCaughtUp.js';
+
+chai.should();
+
+type Wait = (request: WaitForObserversCaughtUpRequest, options?: { signal?: AbortSignal }) => Promise<WaitForObserverCompletionResponse>;
+const serviceWith = (wait: Wait) => ({ waitForCaughtUp: vi.fn(wait) });
+const asService = (service: { waitForCaughtUp: unknown }) => service as unknown as CaughtUpWaitService;
+
+const untilAborted: Wait = (_request, options) => new Promise((_resolve, reject) => {
+    options?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+});
+
+describe('when waiting for projections on two event sequences', () => {
+    let service: ReturnType<typeof serviceWith>;
+    let result: ProjectionCaughtUpResult;
+    beforeEach(async () => {
+        service = serviceWith(async request => WaitForObserverCompletionResponse.fromPartial(request.EventSequenceId === 'event-log'
+            ? { IsSuccess: true }
+            : { IsSuccess: false, TimedOut: true, OutstandingObservers: ['outbox-projection'] }));
+        result = await waitForProjectionsCaughtUp(asService(service), 'store', 'tenant', [
+            { id: 'a', eventSequenceId: 'event-log' },
+            { id: 'b', eventSequenceId: 'event-log' },
+            { id: 'a', eventSequenceId: 'event-log' },
+            { id: 'outbox-projection', eventSequenceId: 'outbox' }
+        ], { timeoutMs: 2500 });
+    });
+
+    it('should ask once per sequence with its distinct projections', () => {
+        service.waitForCaughtUp.mock.calls.map(([request]) => request).should.deep.equal([
+            { EventStore: 'store', Namespace: 'tenant', EventSequenceId: 'event-log', ObserverIds: ['a', 'b'], TimeoutMilliseconds: 2500n },
+            { EventStore: 'store', Namespace: 'tenant', EventSequenceId: 'outbox', ObserverIds: ['outbox-projection'], TimeoutMilliseconds: 2500n }
+        ]);
+    });
+    it('should not be caught up when one sequence is not', () => result.isCaughtUp.should.be.false);
+    it('should report the timeout', () => result.timedOut.should.be.true);
+    it('should report the outstanding projections', () => result.outstandingProjections.should.deep.equal(['outbox-projection']));
+});
+
+describe('when waiting with a boundary timeout', () => {
+    const cases: [string, number, bigint][] = [['zero checks once', 0, 1n], ['Infinity disables the deadline', Infinity, 0n]];
+    for (const [reason, timeoutMs, wire] of cases) {
+        it(`should send ${wire} when ${reason}`, async () => {
+            const service = serviceWith(async () => WaitForObserverCompletionResponse.fromPartial({ IsSuccess: true }));
+            await waitForProjectionsCaughtUp(asService(service), 'store', 'tenant', [{ id: 'a', eventSequenceId: 'event-log' }], { timeoutMs });
+            service.waitForCaughtUp.mock.calls[0][0].TimeoutMilliseconds.should.equal(wire);
+        });
+    }
+
+    it('should refuse a negative timeout without calling the kernel', async () => {
+        const service = serviceWith(async () => WaitForObserverCompletionResponse.fromPartial({ IsSuccess: true }));
+        const error = await waitForProjectionsCaughtUp(asService(service), 'store', 'tenant', [{ id: 'a', eventSequenceId: 'event-log' }], { timeoutMs: -1 })
+            .catch(caught => caught);
+        error.should.be.instanceOf(RangeError);
+        service.waitForCaughtUp.should.not.have.been.called;
+    });
+});
+
+describe('when the kernel does not serve the wait', () => {
+    it('should say the kernel does not support it', async () => {
+        const service = serviceWith(async () => { throw new ClientError('/WaitForCaughtUp', Status.UNIMPLEMENTED, 'no'); });
+        const error = await waitForProjectionsCaughtUp(asService(service), 'store', 'tenant', [{ id: 'a', eventSequenceId: 'event-log' }])
+            .catch(caught => caught);
+        error.should.be.instanceOf(KernelDoesNotSupportCaughtUpWait);
+    });
+});
+
+describe('when the server does not answer within the client deadline', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('should report a timed out result after the timeout and the grace period', async () => {
+        const waiting = waitForProjectionsCaughtUp(asService(serviceWith(untilAborted)), 'store', 'tenant',
+            [{ id: 'a', eventSequenceId: 'event-log' }], { timeoutMs: 1000 });
+        await vi.advanceTimersByTimeAsync(1200);
+        (await waiting).should.deep.equal({ isCaughtUp: false, timedOut: true, failedPartitions: [], outstandingProjections: [] });
+    });
+});
+
+describe('when the caller aborts the wait', () => {
+    it('should reject with the abort reason', async () => {
+        const controller = new AbortController();
+        const reason = new Error('stopped');
+        const waiting = waitForProjectionsCaughtUp(asService(serviceWith(untilAborted)), 'store', 'tenant',
+            [{ id: 'a', eventSequenceId: 'event-log' }], { signal: controller.signal });
+        controller.abort(reason);
+        (await waiting.catch(caught => caught)).should.equal(reason);
+    });
+});

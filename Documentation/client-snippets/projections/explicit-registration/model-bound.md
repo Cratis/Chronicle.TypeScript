@@ -1,4 +1,17 @@
-```text
-TypeScript does not support this workflow yet.
-Track https://github.com/Cratis/Chronicle.TypeScript/issues/194 before using this API from this language.
+```typescript
+import { eventType, fromEvent, IEventStore } from '@cratis/chronicle';
+
+@eventType()
+class ExplicitProjectionSupplierOnboarded {
+    name = '';
+}
+
+@fromEvent(ExplicitProjectionSupplierOnboarded)
+class ExplicitProjectionSupplier {
+    name = '';
+}
+
+async function registerSupplier(store: IEventStore): Promise<void> {
+    await store.projections.registerModelBound(ExplicitProjectionSupplier);
+}
 ```

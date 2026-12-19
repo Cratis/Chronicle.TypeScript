@@ -91,7 +91,36 @@ seed(builder: IEventSeedingBuilder): void {
 }
 ```
 
-The scoped builder supports the same `for`/`forEventSource` methods as the top-level builder. Each namespace receives only its own scoped events in addition to any global events.
+The scoped builder supports the same `for`/`forEventSource`/`forEvents` methods as the top-level builder. Each namespace receives only its own scoped events in addition to any global events.
+
+## Seed into an event stream
+
+Pass routing as the last argument of `for` or `forEventSource` to write the seeded events to an event stream, and optionally an event source type:
+
+```typescript
+seed(builder: IEventSeedingBuilder): void {
+    builder.for('company-123', [new OfficeOpened('Oslo')], {
+        eventStreamType: 'Offices',
+        eventStreamId: 'office-1',
+        eventSourceType: 'Company'
+    });
+}
+```
+
+Use `forEvents` when each event carries its own event source identifier or routing. An event can name a registered [event source](./event-sources.md) and one of its declared streams instead of spelling out the types:
+
+```typescript
+seed(builder: IEventSeedingBuilder): void {
+    builder.forEvents([
+        { eventSourceId: 'company-123', event: new OfficeOpened('Bergen'), eventSource: CompanyEventSource, eventStream: 'Offices', eventStreamId: 'office-2' },
+        { eventSourceId: 'company-456', event: new OfficeOpened('Trondheim'), tags: ['north'] }
+    ]);
+}
+```
+
+Seed data carries the event, its event source identifier, tags and routing. `forEvents` throws `EventSeedingFieldNotSupported` for an event that sets `occurred`, `subject`, `namedTags`, `correlationId`, `causedBy`, `generation` or `sourceSequenceNumber`, instead of dropping the value.
+
+Routing needs a kernel that supports it. When any seed data has routing and the kernel does not support it, registration throws `EventSeedingRoutingNotSupported` and seeds nothing. Seed data without routing works with any kernel.
 
 ## When seeding runs
 
