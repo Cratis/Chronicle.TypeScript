@@ -9,13 +9,14 @@ chai.should();
 
 describe('when the kernel returns a zero continuation cursor', () => {
     it.each([
-        { direction: EventSequenceReadDirection.backward, last: 1n, next: 0n },
-        { direction: EventSequenceReadDirection.backward, last: 0n, next: undefined },
-        { direction: EventSequenceReadDirection.forward, last: 1n, next: undefined }
-    ])('should interpret zero after $last in the $direction direction', async ({ direction, last, next }) => {
+        { direction: EventSequenceReadDirection.backward, count: 1, last: 1n, next: 0n },
+        { direction: EventSequenceReadDirection.backward, count: 5, last: 1n, next: undefined },
+        { direction: EventSequenceReadDirection.backward, count: 1, last: 0n, next: undefined },
+        { direction: EventSequenceReadDirection.forward, count: 1, last: 1n, next: undefined }
+    ])('should interpret zero after $last in the $direction direction with count $count', async ({ direction, count, last, next }) => {
         const { sequence, page } = createSequence();
         page.mockResolvedValue({ Data: { Events: [wireEvent(last)], Next: 0n } });
-        const result = await sequence.getPage({ count: 1, direction, from: new EventSequenceNumber(1n) });
+        const result = await sequence.getPage({ count, direction, from: new EventSequenceNumber(1n) });
         [result.next?.value, result.hasMore].should.deep.equal([next, next !== undefined]);
     });
 });

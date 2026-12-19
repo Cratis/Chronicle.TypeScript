@@ -11,7 +11,9 @@ describe('when a page is bounded to sequence zero', () => {
     const zero = new EventSequenceNumber(0n);
     it.each<{ request: EventSequencePageRequest; returned: bigint; expected: bigint[] }>([
         { request: { count: 5, direction: EventSequenceReadDirection.backward, from: zero }, returned: 0n, expected: [0n] },
-        { request: { count: 5, until: zero }, returned: 2n, expected: [] }
+        { request: { count: 5, until: zero }, returned: 2n, expected: [] },
+        { request: { count: 5, from: new EventSequenceNumber(5n), until: zero }, returned: 0n, expected: [] },
+        { request: { count: 5, direction: EventSequenceReadDirection.backward, from: zero, until: new EventSequenceNumber(5n) }, returned: 0n, expected: [] }
     ])('should read only zero even when the kernel cannot receive an explicit zero bound', async ({ request, returned, expected }) => {
         const { sequence, page } = createSequence();
         page.mockResolvedValue({ Data: { Events: [wireEvent(returned)], Next: returned + 1n } });

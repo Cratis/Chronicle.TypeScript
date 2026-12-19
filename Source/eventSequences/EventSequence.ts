@@ -733,7 +733,7 @@ export class EventSequence implements IEventSequence {
     /** @inheritdoc */
     async getPage(request: EventSequencePageRequest, options?: { signal?: AbortSignal }): Promise<EventSequencePage> {
         return this.observeSequenceRead('getPage', PagedReadsNotSupported, async span => {
-            const { window, onlyZero } = toPageWindow(request);
+            const { window, onlyZero, empty } = toPageWindow(request);
             const { filter } = request;
             options?.signal?.throwIfAborted();
             setEventSourceId(span, filter?.eventSourceId, this._telemetry);
@@ -748,7 +748,8 @@ export class EventSequence implements IEventSequence {
             }, options);
             const data = ensureQuerySuccess('get event sequence page', response)!;
             const events = data.Events.map(event => this.toClientAppendedEvent(event));
-            return toEventSequencePage(events, data.Next, window.Backward, onlyZero);
+            if (empty) return { events: [], next: undefined, hasMore: false };
+            return toEventSequencePage(events, data.Next, window, onlyZero);
         });
     }
 
