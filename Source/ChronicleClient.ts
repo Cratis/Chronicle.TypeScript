@@ -340,56 +340,74 @@ export class ChronicleClient implements IChronicleClient {
 
         while (!this._isDisposed) {
             try {
-                // Resolve (DNS SRV, when applicable) and select (load balancer strategy) a
-                // server address and rebuild the gRPC channel from scratch on every attempt,
-                // including the first — so membership and load changes are picked up. Verify
-                // the new channel's descriptor before registration or append can produce effects.
-                // Disposal can happen during any await; a disposed client starts no keep-alive and runs no callbacks.
-                // A terminal failure stored by another path ends the attempt before its next I/O.
-                if (this.attemptStopped()) break;
-                await this._connection.resetChannel();
-                if (this.attemptStopped()) break;
-                await this._connection.connect();
-                if (this.attemptStopped()) break;
-
-                this._logger.debug('Connecting to Chronicle kernel', { attempt: attempt + 1 });
-
-                // Probe with a real RPC call. gRPC connects lazily on the first call,
-                // so this effectively waits until the channel reaches READY or fails.
-                await this._connection.server.getVersionInfo({}, { signal: AbortSignal.timeout(10_000) });
-                if (this.attemptStopped()) break;
-
-                this._consecutiveCredentialRejections = 0;
-                this._logger.info('Connected to Chronicle kernel');
-                await this.startKernelKeepAlive();
-                if (this.attemptStopped()) break;
-                this._sessionEstablishedAt = this._timing.now();
-                await this._lifecycle.connected(error => {
-                    this._logger.error('Connected lifecycle callback failed', {
-                        error
-                    });
-                });
-                if (this.attemptStopped()) break;
-                return;
-
-
+                if (await this.tryConnectOnce(attempt)) return;
+                break;
             } catch (error) {
                 // An error caused by disposal is not a failed attempt.
                 if (this._isDisposed) break;
-                // A terminal failure stored meanwhile (for example by an in-flight RPC) ends the loop.
-                if (this._connectionFailure) this.endWithStoredFailure();
-                const terminal = this.terminalConnectionError(error);
-                if (terminal) {
-                    this.failConnection(terminal);
-                    throw terminal;
-                }
-                attempt++;
-                const delayMs = await this.backOff(attempt, 'Connection attempt failed, retrying', error);
-                this._logger.verbose('Backed off before next connection attempt', { attempt, delayMs });
+                attempt = await this.backOffAfterFailedAttempt(attempt, error);
             }
         }
 
         throw new Error('ChronicleClient was disposed during connection attempt.');
+    }
+
+    /**
+     * Makes one connection attempt.
+     * @param attempt - The number of attempts that already failed.
+     * @returns True when connected; false when the attempt was stopped by disposal or a stored failure.
+     */
+    private async tryConnectOnce(attempt: number): Promise<boolean> {
+        // Resolve (DNS SRV, when applicable) and select (load balancer strategy) a
+        // server address and rebuild the gRPC channel from scratch on every attempt,
+        // including the first — so membership and load changes are picked up. Verify
+        // the new channel's descriptor before registration or append can produce effects.
+        // Disposal can happen during any await; a disposed client starts no keep-alive and runs no callbacks.
+        // A terminal failure stored by another path ends the attempt before its next I/O.
+        if (this.attemptStopped()) return false;
+        await this._connection.resetChannel();
+        if (this.attemptStopped()) return false;
+        await this._connection.connect();
+        if (this.attemptStopped()) return false;
+
+        this._logger.debug('Connecting to Chronicle kernel', { attempt: attempt + 1 });
+
+        // Probe with a real RPC call. gRPC connects lazily on the first call,
+        // so this effectively waits until the channel reaches READY or fails.
+        await this._connection.server.getVersionInfo({}, { signal: AbortSignal.timeout(10_000) });
+        if (this.attemptStopped()) return false;
+
+        this._consecutiveCredentialRejections = 0;
+        this._logger.info('Connected to Chronicle kernel');
+        await this.startKernelKeepAlive();
+        if (this.attemptStopped()) return false;
+        this._sessionEstablishedAt = this._timing.now();
+        await this._lifecycle.connected(error => {
+            this._logger.error('Connected lifecycle callback failed', {
+                error
+            });
+        });
+        return !this.attemptStopped();
+    }
+
+    /**
+     * Ends the loop on a terminal failure, otherwise backs off before the next attempt.
+     * @param attempt - The number of attempts that already failed.
+     * @param error - The error the attempt failed with.
+     * @returns The number of failed attempts including this one.
+     */
+    private async backOffAfterFailedAttempt(attempt: number, error: unknown): Promise<number> {
+        // A terminal failure stored meanwhile (for example by an in-flight RPC) ends the loop.
+        if (this._connectionFailure) this.endWithStoredFailure();
+        const terminal = this.terminalConnectionError(error);
+        if (terminal) {
+            this.failConnection(terminal);
+            throw terminal;
+        }
+        const failedAttempts = attempt + 1;
+        const delayMs = await this.backOff(failedAttempts, 'Connection attempt failed, retrying', error);
+        this._logger.verbose('Backed off before next connection attempt', { attempt: failedAttempts, delayMs });
+        return failedAttempts;
     }
 
     private async validateClientObservers(): Promise<void> {
@@ -409,22 +427,24 @@ export class ChronicleClient implements IChronicleClient {
 
         // Callers arriving during recovery must share its verdict, not create a competing channel.
         if (this._reconnectOperation) await this._reconnectOperation;
-        if (this._isDisposed) throw new Error('ChronicleClient was disposed during connection attempt.');
-        if (this._connectionFailure) throw this._connectionFailure;
+        this.assertUsableAfterWait();
 
         if (this._lifecycle.isConnected) {
             return;
         }
 
-        if (!this._connectOperation) {
-            this._connectOperation = runInBackgroundContext(() => this.connectWithRetry()).finally(() => {
-                this._connectOperation = undefined;
-            });
-        }
+        this._connectOperation ??= runInBackgroundContext(() => this.connectWithRetry()).finally(() => {
+            this._connectOperation = undefined;
+        });
 
         await this._connectOperation;
-        if (this._isDisposed) throw new Error('ChronicleClient was disposed during connection attempt.');
         // The connect this caller waited on can succeed while a terminal failure is stored; never issue an RPC on a failed client.
+        this.assertUsableAfterWait();
+    }
+
+    /** Throws when the client was disposed or stored a terminal failure while the caller waited. */
+    private assertUsableAfterWait(): void {
+        if (this._isDisposed) throw new Error('ChronicleClient was disposed during connection attempt.');
         if (this._connectionFailure) throw this._connectionFailure;
     }
 
