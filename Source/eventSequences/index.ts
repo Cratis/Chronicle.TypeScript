@@ -23,6 +23,8 @@ export { CompleteStreamError } from './CompleteStreamError.js';
 export { NamedTagsWithRegisteredEventSourceNotSupported } from './NamedTagsWithRegisteredEventSourceNotSupported.js';
 export type { CompleteStreamResult } from './CompleteStreamResult.js';
 export type { ConcurrencyScope } from './ConcurrencyScope.js';
+export { ConcurrencyScopeBuilder } from './ConcurrencyScopeBuilder.js';
+export { ConcurrencyScopeStreamDoesNotMatchAppend } from './ConcurrencyScopeStreamDoesNotMatchAppend.js';
 export { ConcurrencyScopeStrategies } from './ConcurrencyScopeStrategies.js';
 export type { ConcurrencyScopeStrategy } from './ConcurrencyScopeStrategy.js';
 export type { ConcurrencyScopeStrategyContext } from './ConcurrencyScopeStrategyContext.js';

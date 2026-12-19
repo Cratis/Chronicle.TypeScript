@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { Constructor, PropertyAccessor } from '@cratis/fundamentals';
+import type { UniqueConstraintMode } from './UniqueConstraintMode.js';
 
 /**
  * Defines the builder for building unique constraints.
@@ -15,6 +16,13 @@ export interface IUniqueConstraintBuilder {
      * @returns This builder for fluent chaining.
      */
     withName(name: string): IUniqueConstraintBuilder;
+
+    /**
+     * Specifies how claimed values are retained. The default keeps one value per event source.
+     * @param mode - The retention mode.
+     * @returns This builder for fluent chaining.
+     */
+    withMode(mode: UniqueConstraintMode): IUniqueConstraintBuilder;
 
     /**
      * Constrains on specific properties of an event type.
@@ -33,6 +41,17 @@ export interface IUniqueConstraintBuilder {
     /**
      * Adds an event type that removes this unique property constraint (e.g. a deletion event).
      * Repeated calls retain distinct event types in registration order.
+     * In per-value mode, the properties name the value the event releases, in the same order as the
+     * constrained properties; without properties the event releases every value its event source holds.
+     * Per-event-source mode always releases the one value the event source holds.
+     * @param eventType - The event constructor that removes the constraint.
+     * @param properties - Optional property accessors carrying the value to release in per-value mode.
+     * @returns This builder for fluent chaining.
+     */
+    removedWith<TEvent>(eventType: Constructor<TEvent>, ...properties: PropertyAccessor<TEvent>[]): IUniqueConstraintBuilder;
+
+    /**
+     * Adds an event type that removes this unique property constraint, releasing every value its event source holds.
      * @param eventType - The event constructor that removes the constraint.
      * @returns This builder for fluent chaining.
      */

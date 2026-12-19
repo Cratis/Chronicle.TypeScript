@@ -2,8 +2,11 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { Constructor, PropertyAccessor, PropertyPathResolverProxyHandler } from '@cratis/fundamentals';
-import { getEventTypeFor } from '../eventTypeDecorator.js';
+import type { JsonSchema } from '../../schemas/JsonSchema.js';
+import { getEventTypeFor, getEventTypeJsonSchemaFor } from '../eventTypeDecorator.js';
+import { PropertyDoesNotExistOnEventType } from './PropertyDoesNotExistOnEventType.js';
 import { IUniqueConstraintBuilder } from './IUniqueConstraintBuilder.js';
+import { UniqueConstraintMode } from './UniqueConstraintMode.js';
 
 /** Resolves a property path string from a {@link PropertyAccessor}. */
 function resolvePropertyPath<T>(accessor: PropertyAccessor<T>): string {
@@ -11,6 +14,30 @@ function resolvePropertyPath<T>(accessor: PropertyAccessor<T>): string {
     const proxy = new Proxy({}, handler);
     accessor(proxy as T);
     return handler.path;
+}
+
+/**
+ * Throws when the schema of an event type declares its properties and a path names one it does not have.
+ * Segments below a property whose shape the schema does not describe are not checked; a segment below a scalar is refused.
+ */
+function throwIfPropertyIsMissing(eventType: Function, paths: string[]): void {
+    const schema = getEventTypeJsonSchemaFor(eventType);
+    for (const path of paths) {
+        let current: JsonSchema | undefined = schema;
+        for (const segment of path.split('.')) {
+            // Inherited object members are never event properties, whatever the schema describes.
+            if (segment in Object.prototype || isScalar(current)) throw new PropertyDoesNotExistOnEventType(getEventTypeFor(eventType).id.value, path);
+            const properties: Record<string, JsonSchema> | undefined = current?.items?.properties ?? current?.properties;
+            if (!properties || Object.keys(properties).length === 0) break;
+            current = Object.hasOwn(properties, segment) ? properties[segment] : undefined;
+            if (!current) throw new PropertyDoesNotExistOnEventType(getEventTypeFor(eventType).id.value, path);
+        }
+    }
+}
+
+function isScalar(schema: JsonSchema | undefined): boolean {
+    const type = schema?.items?.type ?? schema?.type;
+    return type !== undefined && type !== 'object' && type !== 'array';
 }
 
 /** Captured definition of a unique constraint event entry. */
@@ -28,6 +55,10 @@ export interface UniqueConstraintCapture {
     removedWithEventTypeId?: string;
     /** Distinct removal event types in registration order. */
     removedWithEventTypeIds?: string[];
+    /** Removal event types that name the value they release in per-value mode. */
+    removalEventDefinitions?: UniqueConstraintEventEntry[];
+    /** How claimed values are retained; omitted means one value per event source. */
+    mode?: UniqueConstraintMode;
     message?: string;
 }
 
@@ -45,6 +76,12 @@ export class UniqueConstraintBuilder implements IUniqueConstraintBuilder {
     /** @inheritdoc */
     withName(name: string): IUniqueConstraintBuilder {
         this._capture.name = name;
+        return this;
+    }
+
+    /** @inheritdoc */
+    withMode(mode: UniqueConstraintMode): IUniqueConstraintBuilder {
+        this._capture.mode = mode;
         return this;
     }
 
@@ -68,7 +105,7 @@ export class UniqueConstraintBuilder implements IUniqueConstraintBuilder {
     }
 
     /** @inheritdoc */
-    removedWith(eventType: Function): IUniqueConstraintBuilder {
+    removedWith<TEvent>(eventType: Constructor<TEvent> | Function, ...properties: PropertyAccessor<TEvent>[]): IUniqueConstraintBuilder {
         const eventTypeId = getEventTypeFor(eventType).id.value;
         const removalEventTypeIds = this._capture.removedWithEventTypeIds ??=
             this._capture.removedWithEventTypeId ? [this._capture.removedWithEventTypeId] : [];
@@ -76,6 +113,16 @@ export class UniqueConstraintBuilder implements IUniqueConstraintBuilder {
             removalEventTypeIds.push(eventTypeId);
         }
         this._capture.removedWithEventTypeId = eventTypeId;
+
+        // The latest declaration for an event type decides which value it releases, as in the .NET builder.
+        const definitions = (this._capture.removalEventDefinitions ?? []).filter(d => d.eventTypeId !== eventTypeId);
+        if (properties.length > 0) {
+            const paths = properties.map(p => resolvePropertyPath(p));
+            throwIfPropertyIsMissing(eventType, paths);
+            definitions.push({ eventTypeId, properties: paths });
+        }
+        if (definitions.length > 0) this._capture.removalEventDefinitions = definitions;
+        else delete this._capture.removalEventDefinitions;
         return this;
     }
 

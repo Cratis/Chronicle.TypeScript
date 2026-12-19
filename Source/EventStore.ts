@@ -52,6 +52,9 @@ import type { ReadModelReactorErrorHandler } from './readModels/ReadModelReactor
 import { EventSeeding } from './seeding/EventSeeding.js';
 import { IEventSeeding } from './seeding/IEventSeeding.js';
 import { observeOperation } from './telemetry/observeOperation.js';
+import type { Guid } from '@cratis/fundamentals';
+import { NamespaceBindings } from './namespaces/NamespaceBindings.js';
+import type { NamespaceBinding } from './namespaces/NamespaceBinding.js';
 import { DefaultClientArtifactsProvider } from './artifacts/DefaultClientArtifactsProvider.js';
 import type { IClientArtifactsProvider } from './artifacts/IClientArtifactsProvider.js';
 import { validateArtifactSchemas } from './artifacts/validateArtifactSchemas.js';
@@ -343,5 +346,15 @@ export class EventStore implements IEventStore {
                 span.end();
             }
         });
+    }
+
+    /** @inheritdoc */
+    lookupNamespaceBinding(namespace: string | EventStoreNamespaceName): Promise<NamespaceBinding> {
+        return new NamespaceBindings(this.name, this._connection.namespaces).lookup(namespace);
+    }
+
+    /** @inheritdoc */
+    removeNamespace(namespace: string | EventStoreNamespaceName, incarnation?: string | Guid): Promise<void> {
+        return new NamespaceBindings(this.name, this._connection.namespaces).remove(namespace, incarnation);
     }
 }

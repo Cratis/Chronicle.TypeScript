@@ -1,5 +1,5 @@
 ```typescript
-import { eventType, getEventTypeFor, IEventLog } from '@cratis/chronicle';
+import { ConcurrencyScopeBuilder, eventType, IEventLog } from '@cratis/chronicle';
 import { field } from '@cratis/fundamentals';
 
 @eventType()
@@ -24,13 +24,15 @@ class ConcurrencyAccountTransactionService {
     constructor(private readonly eventLog: IEventLog) {}
 
     async processTransaction(accountId: string, amount: number): Promise<void> {
-        await this.eventLog.append(accountId, new ConcurrencyMoneyDeposited(amount), {
-            concurrencyScope: {
-                sequenceNumber: 15n,
-                eventStreamType: 'Transactions',
-                eventTypes: [getEventTypeFor(ConcurrencyMoneyDeposited), getEventTypeFor(ConcurrencyMoneyWithdrawn)]
-            }
-        });
+        const concurrencyScope = new ConcurrencyScopeBuilder()
+            .withEventSourceId()
+            .withSequenceNumber(15n)
+            .withEventStreamType('Transactions')
+            .withEventType(ConcurrencyMoneyDeposited)
+            .withEventType(ConcurrencyMoneyWithdrawn)
+            .build();
+
+        await this.eventLog.append(accountId, new ConcurrencyMoneyDeposited(amount), { concurrencyScope });
     }
 }
 ```

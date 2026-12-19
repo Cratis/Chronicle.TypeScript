@@ -6,6 +6,7 @@ import { ChronicleClassOrPropertyDecorator, decorateClassOrProperty, getProperty
 import { TypeIntrospector } from '../../types/TypeIntrospector.js';
 import { normalizeConstraintEventSequences } from './ConstraintEventSequences.js';
 import type { UniqueOptions } from './UniqueOptions.js';
+import type { UniqueConstraintMode } from './UniqueConstraintMode.js';
 
 const CLASS_KEY = 'chronicle:constraint:unique:class';
 const PROPERTY_KEY = 'chronicle:constraint:unique:property';
@@ -15,6 +16,8 @@ interface UniqueMetadata {
     message?: string;
     /** Normalized event sequence identifiers; omitted means every event sequence. */
     eventSequences?: string[];
+    /** Retention mode of a property constraint; omitted means one value per event source. */
+    mode?: UniqueConstraintMode;
 }
 
 /**
@@ -41,7 +44,8 @@ export function unique(nameOrOptions?: string | UniqueOptions, message?: string)
     const metadata: UniqueMetadata = {
         name: options.name,
         message: options.message,
-        ...(eventSequences.length > 0 ? { eventSequences } : {})
+        ...(eventSequences.length > 0 ? { eventSequences } : {}),
+        ...(options.mode !== undefined ? { mode: options.mode } : {})
     };
     return decorateClassOrProperty((target, property) => {
         if (property !== undefined) {

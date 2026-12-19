@@ -11,6 +11,7 @@ import { compileConstraints } from '../events/constraints/Constraints.js';
 import type { IConstraint } from '../events/constraints/IConstraint.js';
 import type { IConstraintBuilder } from '../events/constraints/IConstraintBuilder.js';
 import { removeConstraint } from '../events/constraints/removeConstraint.js';
+import { UniqueConstraintMode } from '../events/constraints/UniqueConstraintMode.js';
 import { EventScenario, UnsupportedEventSequenceOperation } from './index.js';
 import { InProcessConstraints } from './InProcessConstraints.js';
 import { expectRefreshedClaimRejection } from './for_EventScenario/refreshed_claim_rejection.fixture.js';
@@ -210,6 +211,30 @@ describe('fixture-backed unique-property lifecycle', () => {
         await unsupported(() => new EventScenario({ artifacts: {
             eventTypes: [FirstClaim, SecondClaim, SharedRemoval], constraints: [FirstKey, SecondKey]
         } }), 'Removal type shared by several definitions is not fixture-backed.');
+    });
+
+    it('rejects per-value retention without claiming kernel semantics', async () => {
+        class PerValueClaim { @field(String) key = 'Alpha'; }
+        eventType('PerValueClaim')(PerValueClaim);
+        class PerValueRelease { @field(String) key = 'Alpha'; }
+        eventType('PerValueRelease')(PerValueRelease);
+        class PerValueKey implements IConstraint {
+            define(builder: IConstraintBuilder) {
+                builder.unique(key => key.on(PerValueClaim, event => event.key).withMode(UniqueConstraintMode.PerValue));
+            }
+        }
+        constraint('PerValueKey')(PerValueKey);
+        class ValueNamingRemoval implements IConstraint {
+            define(builder: IConstraintBuilder) {
+                builder.unique(key => key.on(PerValueClaim, event => event.key).removedWith(PerValueRelease, event => event.key));
+            }
+        }
+        constraint('ValueNamingRemoval')(ValueNamingRemoval);
+        for (const definition of [PerValueKey, ValueNamingRemoval]) {
+            await unsupported(() => new EventScenario({ artifacts: {
+                eventTypes: [PerValueClaim, PerValueRelease], constraints: [definition]
+            } }), 'Per-value retention and removal events that name a value are not fixture-backed.');
+        }
     });
 
     it('rejects unresolved removal names and unproven cross-definition interactions before mutation', async () => {

@@ -79,6 +79,7 @@ import { ensureCommandResponse, ensureCommandSuccess, ensureQuerySuccess, type C
 import type { ConcurrencyScope } from './ConcurrencyScope.js';
 import type { IEventSources } from '../eventSources/IEventSources.js';
 import { resolveBatchRouting, resolveScheduleRouting, resolveSingleRouting } from './resolveEventSourceRouting.js';
+import { validateConcurrencyScopeRoute, validateConcurrencyScopeRoutes } from './validateConcurrencyScopeRoute.js';
 import {
     CancelScheduledAppendStatus,
     ScheduleAppendStatus,
@@ -166,6 +167,7 @@ export class EventSequence implements IEventSequence {
         shouldPublish: (result: TResult) => boolean = () => true
     ): Promise<TResult> {
         const routing = resolveSingleRouting(this._eventSources, options);
+        validateConcurrencyScopeRoute(options?.concurrencyScope, routing);
         const prepared: PreparedSourceAppend = { ...prepareSingleAppend(event, options), eventSourceId, event };
         if (this._eventEnrichmentProviders.length > 0) {
             prepared.content = await this.enrichContent(prepared);
@@ -387,6 +389,7 @@ export class EventSequence implements IEventSequence {
 
         const wireEvents: WireBatchEvent[] = eventsToAppend;
         const routings = eventsForEventSourceIds.map(event => resolveBatchRouting(this._eventSources, event, appendOptions));
+        validateConcurrencyScopeRoutes(concurrencyScopes, eventsForEventSourceIds, routings);
         if (this._eventEnrichmentProviders.length > 0) {
             for (const [index, { eventSourceId, event }] of eventsForEventSourceIds.entries()) {
                 wireEvents[index].Content = await this.enrichContent({ eventSourceId, event, content: wireEvents[index].Content, correlationId });
@@ -849,6 +852,7 @@ export class EventSequence implements IEventSequence {
         const { eventsForEventSourceIds, appendOptions, correlationId, concurrencyScopes, eventsToAppend } = prepared;
         const wireEvents: WireBatchEvent[] = eventsToAppend;
         const routings = eventsForEventSourceIds.map(event => resolveBatchRouting(this._eventSources, event, appendOptions));
+        validateConcurrencyScopeRoutes(concurrencyScopes, eventsForEventSourceIds, routings);
         this.applyBatchRouting(wireEvents, routings);
         await this.verifyNamedTagBatch(prepared, routings);
         const scheduledEvents = schedules.map(schedule => this.toScheduledEventContract(schedule, appendOptions));

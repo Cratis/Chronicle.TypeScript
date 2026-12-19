@@ -135,6 +135,25 @@ Call `getEventStore` inside the application's tenant context. The client calls t
 
 Do not keep a mutable current tenant on the shared client or in a global variable. Concurrent callbacks run in their callers' contexts; the client does not retain a resolved namespace as its default. Obtain the store for the current request rather than sharing one tenant's store with other tenants. Throw when context is missing or invalid: a thrown error, rejected promise, empty or whitespace-only name, or invalid runtime result rejects `getEventStore` without falling back to `Default`.
 
+## Remove a namespace
+
+`store.removeNamespace(namespace)` removes a namespace from the event store, together with its observers, their reminders and the data Chronicle stores for it. Stop every client that uses the namespace first. Removing a namespace that does not exist does nothing, and the kernel refuses to remove the default namespace.
+
+To remove only the namespace you inspected, and not one recreated under the same name since, look up its binding first and pass the incarnation:
+
+```typescript
+import { NamespaceBindingStatus } from '@cratis/chronicle';
+
+const binding = await store.lookupNamespaceBinding!('tenant-a');
+if (binding.status === NamespaceBindingStatus.open) {
+    await store.removeNamespace!('tenant-a', binding.incarnation);
+}
+```
+
+`lookupNamespaceBinding` never creates or recreates a namespace. It returns the canonical name, the lifecycle status (`preparing`, `open`, `closing`, `removed` or `recoveryRequired`), the protocol version and, only while the namespace is open, its `incarnation`. A pinned removal succeeds when that incarnation is current or already removed, and refuses without changing anything when another incarnation is current. An empty incarnation throws `RangeError` before any call.
+
+Both operations throw `NamespaceBindingsNotSupported` when the kernel cannot serve them safely: it does not implement the call, or it reports a protocol version, status or identity the client does not understand. A pinned removal on such a kernel never falls back to an unpinned one; nothing is removed. Both members are optional on `IEventStore` so custom implementations keep compiling; the built-in event store always provides them.
+
 ## Authenticate
 
 The client supports two authentication methods. Use one per connection string.

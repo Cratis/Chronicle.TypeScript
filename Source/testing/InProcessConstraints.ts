@@ -5,6 +5,7 @@ import type { ConstraintViolation as ContractsConstraintViolation } from '@crati
 import type { AppendedEvent } from '../events/AppendedEvent.js';
 import type { ConstraintCapture } from '../events/constraints/ConstraintBuilder.js';
 import { resolveConstraintMessage } from '../events/constraints/Constraints.js';
+import { UniqueConstraintMode } from '../events/constraints/UniqueConstraintMode.js';
 import type { ConstraintViolation } from '../eventSequences/ConstraintViolation.js';
 import type { JsonSchema } from '../schemas/JsonSchema.js';
 import { UnsupportedEventSequenceOperation } from './UnsupportedEventSequenceOperation.js';
@@ -38,6 +39,12 @@ export class InProcessConstraints {
             }
             if (capture.uniqueConstraint) {
                 const unique = capture.uniqueConstraint;
+                // Every pinned fixture registers the default per-event-source retention; per-value claims and
+                // removal events that name a value have no recorded kernel behavior to replay.
+                if ((unique.mode ?? UniqueConstraintMode.PerEventSource) !== UniqueConstraintMode.PerEventSource ||
+                    unique.removalEventDefinitions?.length) {
+                    throw this.unsupported(name, 'Per-value retention and removal events that name a value are not fixture-backed.');
+                }
                 // constraints-composite.json installs one, two and three flat properties per event type.
                 // The kernel keys properties by path with ToDictionary, so duplicate paths are not a key shape.
                 if (unique.eventDefinitions.length === 0 || unique.eventDefinitions.some(entry =>
