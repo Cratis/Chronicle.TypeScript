@@ -45,7 +45,11 @@ describe('when waiting for projections on two event sequences', () => {
 });
 
 describe('when waiting with a boundary timeout', () => {
-    const cases: [string, number, bigint][] = [['zero checks once', 0, 1n], ['Infinity disables the deadline', Infinity, 0n]];
+    const cases: [string, number, bigint][] = [
+        ['zero checks once', 0, 1n],
+        ['Infinity disables the deadline', Infinity, 0n],
+        ['the client deadline would overflow', 2_147_483_448, 2_147_483_448n]
+    ];
     for (const [reason, timeoutMs, wire] of cases) {
         it(`should send ${wire} when ${reason}`, async () => {
             const service = serviceWith(async () => WaitForObserverCompletionResponse.fromPartial({ IsSuccess: true }));
@@ -76,11 +80,29 @@ describe('when the server does not answer within the client deadline', () => {
     beforeEach(() => { vi.useFakeTimers(); });
     afterEach(() => { vi.useRealTimers(); });
 
-    it('should report a timed out result after the timeout and the grace period', async () => {
+    it.each([1000, 2_147_483_447])('should time out after %d ms plus the grace period', async timeoutMs => {
         const waiting = waitForProjectionsCaughtUp(asService(serviceWith(untilAborted)), 'store', 'tenant',
-            [{ id: 'a', eventSequenceId: 'event-log' }], { timeoutMs: 1000 });
-        await vi.advanceTimersByTimeAsync(1200);
+            [{ id: 'a', eventSequenceId: 'event-log' }], { timeoutMs });
+        await vi.advanceTimersByTimeAsync(timeoutMs + 200);
         (await waiting).should.deep.equal({ isCaughtUp: false, timedOut: true, failedPartitions: [], outstandingProjections: [] });
+    });
+});
+
+describe('when the timeout plus grace period exceeds the client timer range', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('should wait for the kernel to report the timeout and outstanding projections', async () => {
+        let complete!: (response: WaitForObserverCompletionResponse) => void;
+        const response = new Promise<WaitForObserverCompletionResponse>(resolve => { complete = resolve; });
+        const service = serviceWith((request, options) => Promise.race([response, untilAborted(request, options)]));
+        const waiting = waitForProjectionsCaughtUp(asService(service), 'store', 'tenant',
+            [{ id: 'a', eventSequenceId: 'event-log' }], { timeoutMs: 2_147_483_448 });
+
+        await vi.advanceTimersByTimeAsync(2_147_483_648);
+        complete(WaitForObserverCompletionResponse.fromPartial({ TimedOut: true, OutstandingObservers: ['a'] }));
+
+        (await waiting).should.deep.equal({ isCaughtUp: false, timedOut: true, failedPartitions: [], outstandingProjections: ['a'] });
     });
 });
 

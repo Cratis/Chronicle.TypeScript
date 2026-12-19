@@ -19,6 +19,7 @@ export interface CaughtUpTarget {
 
 const defaultTimeoutMs = 5000;
 const clientGraceMs = 200;
+const maxClientTimerMs = 2_147_483_647;
 
 /**
  * Waits for projections to catch up, checking each event sequence separately so projections on one sequence share
@@ -71,7 +72,9 @@ async function waitForSequence(
     signal: AbortSignal | undefined
 ): Promise<ProjectionCaughtUpResult> {
     const deadline = new AbortController();
-    const timer = timeoutMs === Infinity ? undefined : setTimeout(() => deadline.abort(), timeoutMs + clientGraceMs);
+    const clientDelayMs = timeoutMs + clientGraceMs;
+    // Oversized delays would fire immediately in Node. Keep the kernel's finite timeout instead.
+    const timer = clientDelayMs <= maxClientTimerMs ? setTimeout(() => deadline.abort(), clientDelayMs) : undefined;
     const combined = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
     try {
         const response = await observers.waitForCaughtUp(request, { signal: combined });
