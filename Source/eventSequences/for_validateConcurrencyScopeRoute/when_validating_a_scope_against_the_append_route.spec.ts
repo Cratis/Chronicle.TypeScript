@@ -47,6 +47,15 @@ describe('when validating a scope against the append route', () => {
         (() => validateConcurrencyScopeRoute(copyConcurrencyScope(itemsScope), routeTo(RouteOrder, 'Payment'))).should.throw(ConcurrencyScopeStreamDoesNotMatchAppend);
     });
 
+    it('should refuse it through a spread copy of the scope', () => {
+        (() => validateConcurrencyScopeRoute({ ...itemsScope, eventStreamId: 'copy' }, routeTo(RouteOrder, 'Payment')))
+            .should.throw(ConcurrencyScopeStreamDoesNotMatchAppend);
+    });
+
+    it('should accept a spread copy narrowed to the appended stream', () => {
+        (() => validateConcurrencyScopeRoute({ ...itemsScope, eventStreamType: 'Payment' }, routeTo(RouteOrder, 'Payment'))).should.not.throw();
+    });
+
     it('should treat the All stream as no stream', () => {
         const all = new ConcurrencyScopeBuilder().forEventSource(RouteOrder).withEventStreamType('All').build();
         (() => validateConcurrencyScopeRoute(all, routeTo(RouteOrder, 'Payment'))).should.not.throw();

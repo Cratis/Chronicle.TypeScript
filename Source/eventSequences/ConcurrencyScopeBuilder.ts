@@ -9,7 +9,14 @@ import { UnknownEventSource } from '../eventSources/UnknownEventSource.js';
 import type { ConcurrencyScope } from './ConcurrencyScope.js';
 import { EventSequenceNumber } from './EventSequenceNumber.js';
 
-const definitions = new WeakMap<ConcurrencyScope, Function>();
+// An enumerable symbol property travels with spread copies (like a .NET record `with`) but never reaches the wire,
+// which only reads the named fields.
+const definitionKey = Symbol('ConcurrencyScope.definition');
+type LinkedScope = ConcurrencyScope & { [definitionKey]?: Function };
+
+const link = (scope: ConcurrencyScope, definition: Function): void => {
+    Object.defineProperty(scope, definitionKey, { value: definition, enumerable: true, writable: false, configurable: false });
+};
 
 /**
  * Gets the event source definition a scope was built for with {@link ConcurrencyScopeBuilder.forEventSource}.
@@ -17,7 +24,7 @@ const definitions = new WeakMap<ConcurrencyScope, Function>();
  * @returns The class decorated with `@eventSource`, or undefined when the scope was not built for one.
  */
 export function getConcurrencyScopeDefinition(scope: ConcurrencyScope): Function | undefined {
-    return definitions.get(scope);
+    return (scope as LinkedScope)[definitionKey];
 }
 
 /**
@@ -27,8 +34,8 @@ export function getConcurrencyScopeDefinition(scope: ConcurrencyScope): Function
  */
 export function copyConcurrencyScope(scope: ConcurrencyScope): ConcurrencyScope {
     const copy: ConcurrencyScope = { ...scope, ...(scope.eventTypes ? { eventTypes: [...scope.eventTypes] } : {}) };
-    const definition = definitions.get(scope);
-    if (definition) definitions.set(copy, definition);
+    const definition = getConcurrencyScopeDefinition(scope);
+    if (definition && getConcurrencyScopeDefinition(copy) !== definition) link(copy, definition);
     return copy;
 }
 
@@ -186,7 +193,7 @@ export class ConcurrencyScopeBuilder {
             ...(this._eventSourceType !== undefined ? { eventSourceType: this._eventSourceType } : {}),
             ...(eventTypes.length > 0 ? { eventTypes } : {})
         };
-        if (this._definition) definitions.set(scope, this._definition);
+        if (this._definition) link(scope, this._definition);
         return scope;
     }
 }

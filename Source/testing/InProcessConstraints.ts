@@ -39,11 +39,11 @@ export class InProcessConstraints {
             }
             if (capture.uniqueConstraint) {
                 const unique = capture.uniqueConstraint;
-                // Every pinned fixture registers the default per-event-source retention; per-value claims and
-                // removal events that name a value have no recorded kernel behavior to replay.
-                if ((unique.mode ?? UniqueConstraintMode.PerEventSource) !== UniqueConstraintMode.PerEventSource ||
-                    unique.removalEventDefinitions?.length) {
-                    throw this.unsupported(name, 'Per-value retention and removal events that name a value are not fixture-backed.');
+                // Every pinned fixture registers the default per-event-source retention; per-value claims have no
+                // recorded kernel behavior to replay. Outside per-value mode the kernel ignores the value a removal
+                // event names and releases the event source's claim, so such a removal acts like a plain removedWith.
+                if ((unique.mode ?? UniqueConstraintMode.PerEventSource) !== UniqueConstraintMode.PerEventSource) {
+                    throw this.unsupported(name, 'Per-value retention is not fixture-backed.');
                 }
                 // constraints-composite.json installs one, two and three flat properties per event type.
                 // The kernel keys properties by path with ToDictionary, so duplicate paths are not a key shape.
