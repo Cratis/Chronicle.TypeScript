@@ -83,6 +83,13 @@ describe('when building a concurrency scope for an event source definition', () 
         getConcurrencyScopeDefinition({ ...scope, eventStreamId: 'copy' })!.should.equal(ScopeAccountEventSource);
     });
 
+    it('should let a scope be updated in place with Object.assign', () => {
+        const scope = new ConcurrencyScopeBuilder().forEventSource(ScopeAccountEventSource, 'Ledger').build();
+        Object.assign(scope, { ...scope, eventStreamId: '2026' });
+        scope.eventStreamId!.should.equal('2026');
+        getConcurrencyScopeDefinition(scope)!.should.equal(ScopeAccountEventSource);
+    });
+
     it('should refuse a stream the event source does not declare', () => {
         (() => new ConcurrencyScopeBuilder().forEventSource(ScopeAccountEventSource, 'Invoices'))
             .should.throw(EventStreamDoesNotBelongToEventSource);

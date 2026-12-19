@@ -15,7 +15,8 @@ const definitionKey = Symbol('ConcurrencyScope.definition');
 type LinkedScope = ConcurrencyScope & { [definitionKey]?: Function };
 
 const link = (scope: ConcurrencyScope, definition: Function): void => {
-    Object.defineProperty(scope, definitionKey, { value: definition, enumerable: true, writable: false, configurable: false });
+    // A plain property, so Object.assign and spreading onto an existing scope keep working.
+    (scope as LinkedScope)[definitionKey] = definition;
 };
 
 /**
