@@ -40,6 +40,8 @@ import type { IReadModelWatcher } from './IReadModelWatcher.js';
 import { ReadModelWatcher } from './ReadModelWatcher.js';
 import type { ReadModelChangeset } from './ReadModelChangeset.js';
 import type { ReadModelWatchOptions } from './ReadModelWatchOptions.js';
+import type { ReadModelObserveOptions } from './ReadModelObserveOptions.js';
+import { ReadModelCannotBeObserved } from './ReadModelCannotBeObserved.js';
 import { ReadModelChangeType } from './ReadModelChangeType.js';
 import type { ReadModelSnapshot } from './ReadModelSnapshot.js';
 
@@ -245,6 +247,42 @@ export class ReadModels implements IReadModels {
             this._lifecycle,
             options
         );
+    }
+
+    /** @inheritdoc */
+    observe<TReadModel>(readModelType: Constructor<TReadModel>, filter?: (instance: TReadModel) => boolean, options?: ReadModelObserveOptions): AsyncIterable<TReadModel[]> {
+        const readModel = this.resolveReadModel(readModelType);
+        if (!readModel.isActive) {
+            throw new ReadModelCannotBeObserved(readModelType, 'passive read models have no materialized sink');
+        }
+        return this.observeInstances(readModelType, readModel, filter, options?.signal);
+    }
+
+    private async *observeInstances<TReadModel>(
+        readModelType: Constructor<TReadModel>,
+        readModel: ResolvedReadModel,
+        filter: ((instance: TReadModel) => boolean) | undefined,
+        signal: AbortSignal | undefined
+    ): AsyncIterable<TReadModel[]> {
+        const streamSignal = AbortSignal.any(signal ? [signal, this._watchCancellation.signal] : [this._watchCancellation.signal]);
+        const releases = this.schemaHasComplianceMetadata(readModel.schema);
+        const stream = this._connection.materializedReadModels.observeInstances({
+            EventStore: this._eventStore,
+            Namespace: this._namespace,
+            ReadModel: readModel.identifier,
+            Page: 0,
+            PageSize: Number.MAX_SAFE_INTEGER
+        }, { signal: streamSignal });
+        try {
+            for await (const response of stream) {
+                const deserialized = response.Instances.map(instance => this.deserializeReadModel(readModelType, instance));
+                const instances = releases ? await this.releaseMany(readModelType, deserialized) : deserialized;
+                yield filter ? instances.filter(filter) : instances;
+            }
+        } catch (error) {
+            if (streamSignal.aborted) return;
+            throw error;
+        }
     }
 
     /** Stops all watchers created through createWatcher for this event store. */

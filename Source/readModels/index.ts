@@ -26,3 +26,5 @@ export type { ReadModelNamingPolicy } from './ReadModelNamingPolicy.js';
 export { readModel, getReadModelMetadata, isReadModel } from './readModel.js';
 export type { ReadModelMetadata } from './readModel.js';
 export * from './decisionReads/index.js';
+export { ReadModelCannotBeObserved } from './ReadModelCannotBeObserved.js';
+export type { ReadModelObserveOptions } from './ReadModelObserveOptions.js';
