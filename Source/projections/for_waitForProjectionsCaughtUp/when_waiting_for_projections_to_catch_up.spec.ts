@@ -89,20 +89,48 @@ describe('when the server does not answer within the client deadline', () => {
 });
 
 describe('when the timeout plus grace period exceeds the client timer range', () => {
+    const timeoutMs = 2_147_483_448;
+    const deadlineMs = timeoutMs + 200;
+    const target = [{ id: 'a', eventSequenceId: 'event-log' }];
     beforeEach(() => { vi.useFakeTimers(); });
     afterEach(() => { vi.useRealTimers(); });
 
-    it('should wait for the kernel to report the timeout and outstanding projections', async () => {
-        let complete!: (response: WaitForObserverCompletionResponse) => void;
-        const response = new Promise<WaitForObserverCompletionResponse>(resolve => { complete = resolve; });
-        const service = serviceWith((request, options) => Promise.race([response, untilAborted(request, options)]));
-        const waiting = waitForProjectionsCaughtUp(asService(service), 'store', 'tenant',
-            [{ id: 'a', eventSequenceId: 'event-log' }], { timeoutMs: 2_147_483_448 });
+    it('should still time out a silent kernel at the full deadline, neither early nor never', async () => {
+        let settled = false;
+        const waiting = waitForProjectionsCaughtUp(asService(serviceWith(untilAborted)), 'store', 'tenant', target, { timeoutMs })
+            .finally(() => { settled = true; });
 
-        await vi.advanceTimersByTimeAsync(2_147_483_648);
-        complete(WaitForObserverCompletionResponse.fromPartial({ TimedOut: true, OutstandingObservers: ['a'] }));
+        await vi.advanceTimersByTimeAsync(deadlineMs - 1);
+        settled.should.be.false;
+        await vi.advanceTimersByTimeAsync(1);
 
-        (await waiting).should.deep.equal({ isCaughtUp: false, timedOut: true, failedPartitions: [], outstandingProjections: ['a'] });
+        (await waiting).should.deep.equal({ isCaughtUp: false, timedOut: true, failedPartitions: [], outstandingProjections: [] });
+        vi.getTimerCount().should.equal(0);
+    });
+
+    it('should use the kernel answer and leave no timer behind', async () => {
+        const service = serviceWith(async () => WaitForObserverCompletionResponse.fromPartial({ TimedOut: true, OutstandingObservers: ['a'] }));
+        const result = await waitForProjectionsCaughtUp(asService(service), 'store', 'tenant', target, { timeoutMs });
+
+        result.outstandingProjections.should.deep.equal(['a']);
+        vi.getTimerCount().should.equal(0);
+    });
+
+    it('should leave no timer behind when the caller aborts', async () => {
+        const controller = new AbortController();
+        const waiting = waitForProjectionsCaughtUp(asService(serviceWith(untilAborted)), 'store', 'tenant', target, { timeoutMs, signal: controller.signal });
+        controller.abort(new Error('stopped'));
+        await waiting.catch(() => undefined);
+        vi.getTimerCount().should.equal(0);
+    });
+
+    it('should never time out the client when the timeout is Infinity', async () => {
+        let settled = false;
+        waitForProjectionsCaughtUp(asService(serviceWith(untilAborted)), 'store', 'tenant', target, { timeoutMs: Infinity })
+            .finally(() => { settled = true; });
+        vi.getTimerCount().should.equal(0);
+        await vi.advanceTimersByTimeAsync(deadlineMs * 3);
+        settled.should.be.false;
     });
 });
 

@@ -7,11 +7,14 @@ import { field } from '@cratis/fundamentals';
 import { describe, expect, it, vi } from 'vitest';
 import type { ChronicleConnection } from '../connection/index.js';
 import { pii } from '../compliance/pii.js';
-import { subject } from '../compliance/subject.js';
+import { reducer } from '../reducers/reducer.js';
+import { fromEvent } from '../projections/modelBound/fromEvent.js';
 import { MaterializedReadModels } from './MaterializedReadModels.js';
 
 // Decorators are applied as plain function calls (rather than `@decorator` syntax) so these
 // fixtures don't depend on the test runner's decorator-syntax support.
+
+class SomeEvent { value = ''; }
 
 function createMaterializedReadModels(instancesJson: string[], releaseResponse: Record<string, unknown> = { HasError: false, Payload: '{}' }) {
     const release = vi.fn().mockResolvedValue(releaseResponse);
@@ -72,80 +75,67 @@ describe('MaterializedReadModels', () => {
         });
     });
 
-    describe('when a read model has a property decorated with @subject()', () => {
-        class Employee {
-            id = '';
-            personId = '';
-            ssn = '';
-        }
-        field(String)(Employee.prototype, 'id');
-        field(String)(Employee.prototype, 'personId');
-        field(String)(Employee.prototype, 'ssn');
-        pii()(Employee.prototype, 'ssn');
-        subject()(Employee.prototype, 'personId');
+    describe('when reading compliance-bearing read models', () => {
+        class ProjectedCustomer { id = ''; ssn = ''; }
+        field(String)(ProjectedCustomer.prototype, 'id');
+        field(String)(ProjectedCustomer.prototype, 'ssn');
+        pii()(ProjectedCustomer.prototype, 'ssn');
+        fromEvent(SomeEvent)(ProjectedCustomer);
 
-        it('should release using the decorated property as the subject', async () => {
-            const json = JSON.stringify({ id: 'employee-1', personId: 'person-42', ssn: '123-45-6789' });
-            const { readModels, release } = createMaterializedReadModels([json]);
+        class ReducedCustomer { id = ''; ssn = ''; }
+        field(String)(ReducedCustomer.prototype, 'id');
+        field(String)(ReducedCustomer.prototype, 'ssn');
+        pii()(ReducedCustomer.prototype, 'ssn');
+        class CustomerReducer {}
+        reducer('MaterializedCustomerReducer', undefined, ReducedCustomer)(CustomerReducer);
 
-            await readModels.getInstances(Employee);
+        const json = '{"id":"a","ssn":"released by the kernel"}';
 
-            expect(release).toHaveBeenCalledWith(expect.objectContaining({ Subject: 'person-42' }));
-        });
+        it.each([['projection', ProjectedCustomer], ['reducer', ReducedCustomer]] as const)(
+            'should return the kernel-released values as received without releasing again for a %s', async (_producer, type) => {
+                const observed = { materializedReadModels: { observeInstances: async function* () { yield { Instances: [json] }; } } };
+                const { readModels, release } = createMaterializedReadModels([json]);
+                const observing = new MaterializedReadModels('store', 'tenant', { ...observed, compliance: { release } } as unknown as ChronicleConnection);
+
+                const paged = await readModels.getInstances(type);
+                const page = (await observing.observeInstances(type)[Symbol.asyncIterator]().next()).value;
+
+                expect(paged[0].ssn).toBe('released by the kernel');
+                expect(page?.[0].ssn).toBe('released by the kernel');
+                expect(release).not.toHaveBeenCalled();
+            });
     });
 
-    describe('when a read model has no property decorated with @subject() but has an id property', () => {
-        class Customer {
-            id = '';
-            ssn = '';
-        }
-        field(String)(Customer.prototype, 'id');
-        field(String)(Customer.prototype, 'ssn');
-        pii()(Customer.prototype, 'ssn');
+    describe('when the requested range does not fit the wire', () => {
+        class Model { id = ''; }
 
-        it('should fall back to the id property as the subject, unchanged from today', async () => {
-            const json = JSON.stringify({ id: 'customer-7', ssn: '987-65-4321' });
-            const { readModels, release } = createMaterializedReadModels([json]);
+        it.each([
+            ['take above int32', 0, 2_147_483_648],
+            ['skip above int32', 2_147_483_648, 10],
+            ['fractional take', 0, 1.5],
+            ['fractional skip', 0.5, 10],
+            ['non-finite take', 0, Infinity]
+        ])('should refuse a %s without calling the kernel', async (_reason, skip, take) => {
+            const getInstances = vi.fn();
+            const observeInstances = vi.fn();
+            const readModels = new MaterializedReadModels('store', 'tenant',
+                { materializedReadModels: { getInstances, observeInstances } } as unknown as ChronicleConnection);
 
-            await readModels.getInstances(Customer);
-
-            expect(release).toHaveBeenCalledWith(expect.objectContaining({ Subject: 'customer-7' }));
-        });
-    });
-
-    describe('when a read model has neither a decorated property nor an id property', () => {
-        class Anonymous {
-            ssn = '';
-        }
-        field(String)(Anonymous.prototype, 'ssn');
-        pii()(Anonymous.prototype, 'ssn');
-
-        it('should fail closed without a subject', async () => {
-            const json = JSON.stringify({ ssn: '000-00-0000' });
-            const { readModels, release } = createMaterializedReadModels([json]);
-
-            await expect(readModels.getInstances(Anonymous)).rejects.toThrow(/subject/);
-            expect(release).not.toHaveBeenCalled();
+            await expect(readModels.getInstances(Model, skip, take)).rejects.toBeInstanceOf(RangeError);
+            await expect(readModels.observeInstances(Model, skip, take)[Symbol.asyncIterator]().next()).rejects.toBeInstanceOf(RangeError);
+            expect(getInstances).not.toHaveBeenCalled();
+            expect(observeInstances).not.toHaveBeenCalled();
         });
 
-        it('should not return the unreleased instance', async () => {
-            const json = JSON.stringify({ ssn: '000-00-0000' });
-            const { readModels } = createMaterializedReadModels([json]);
+        it('should accept the largest int32 values on the wire', async () => {
+            const getInstances = async (request: Partial<GetInstancesRequest>) => {
+                GetInstancesRequest.encode(GetInstancesRequest.fromPartial(request)).finish();
+                return { Instances: [] };
+            };
+            const readModels = new MaterializedReadModels('store', 'tenant',
+                { materializedReadModels: { getInstances } } as unknown as ChronicleConnection);
 
-            await expect(readModels.getInstances(Anonymous)).rejects.toThrow(/subject/);
-        });
-    });
-
-    describe('when the compliance service rejects release', () => {
-        class PrivateCustomer { id = ''; ssn = ''; }
-        field(String)(PrivateCustomer.prototype, 'id');
-        field(String)(PrivateCustomer.prototype, 'ssn');
-        pii()(PrivateCustomer.prototype, 'ssn');
-
-        it('should reject instead of returning encrypted content', async () => {
-            const { readModels } = createMaterializedReadModels(
-                ['{"id":"a","ssn":"ciphertext"}'], { HasError: true, Error: 'denied' });
-            await expect(readModels.getInstances(PrivateCustomer)).rejects.toThrow('Failed to release PII: denied');
+            await expect(readModels.getInstances(Model, 2_147_483_647, 2_147_483_647)).resolves.toEqual([]);
         });
     });
 });

@@ -135,10 +135,6 @@ export class ReadModels implements IReadModels {
 
         const instance = this.deserializeReadModel(readModelType, response.ReadModel);
 
-        if (readModel.observerType === ContractReadModelObserverType.Reducer && this.schemaHasComplianceMetadata(readModel.schema)) {
-            return this.release(readModelType, instance);
-        }
-
         return instance;
     }
 
@@ -159,10 +155,6 @@ export class ReadModels implements IReadModels {
         }
         const instance = this.deserializeReadModel(readModelType, response.ReadModel);
 
-        if (readModel.observerType === ContractReadModelObserverType.Reducer && this.schemaHasComplianceMetadata(readModel.schema)) {
-            return this.release(readModelType, instance);
-        }
-
         return instance;
     }
 
@@ -178,10 +170,6 @@ export class ReadModels implements IReadModels {
         });
 
         const instances = response.Instances.map(instance => this.deserializeReadModel(readModelType, instance));
-
-        if (readModel.observerType === ContractReadModelObserverType.Reducer && this.schemaHasComplianceMetadata(readModel.schema)) {
-            return this.releaseMany(readModelType, instances);
-        }
 
         return instances;
     }

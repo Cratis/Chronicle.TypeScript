@@ -72,9 +72,7 @@ async function waitForSequence(
     signal: AbortSignal | undefined
 ): Promise<ProjectionCaughtUpResult> {
     const deadline = new AbortController();
-    const clientDelayMs = timeoutMs + clientGraceMs;
-    // Oversized delays would fire immediately in Node. Keep the kernel's finite timeout instead.
-    const timer = clientDelayMs <= maxClientTimerMs ? setTimeout(() => deadline.abort(), clientDelayMs) : undefined;
+    const cancelDeadline = startDeadline(timeoutMs + clientGraceMs, () => deadline.abort());
     const combined = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
     try {
         const response = await observers.waitForCaughtUp(request, { signal: combined });
@@ -90,6 +88,29 @@ async function waitForSequence(
         if (deadline.signal.aborted) return { isCaughtUp: false, timedOut: true, failedPartitions: [], outstandingProjections: [] };
         throw error;
     } finally {
-        if (timer !== undefined) clearTimeout(timer);
+        cancelDeadline();
     }
+}
+
+/**
+ * Calls `onElapsed` once `delayMs` has passed, re-arming bounded timers because Node fires a longer one immediately.
+ * An infinite delay never elapses.
+ * @returns A function that stops the pending timer.
+ */
+function startDeadline(delayMs: number, onElapsed: () => void): () => void {
+    if (delayMs === Infinity) return () => undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = (remainingMs: number): void => {
+        const chunkMs = Math.min(remainingMs, maxClientTimerMs);
+        timer = setTimeout(() => {
+            timer = undefined;
+            if (remainingMs > chunkMs) arm(remainingMs - chunkMs);
+            else onElapsed();
+        }, chunkMs);
+    };
+    arm(delayMs);
+    return () => {
+        if (timer !== undefined) clearTimeout(timer);
+        timer = undefined;
+    };
 }
