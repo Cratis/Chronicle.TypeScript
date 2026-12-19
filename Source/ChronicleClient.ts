@@ -372,8 +372,6 @@ export class ChronicleClient implements IChronicleClient {
                 });
                 if (this.attemptStopped()) break;
                 return;
-
-
             } catch (error) {
                 // An error caused by disposal is not a failed attempt.
                 if (this._isDisposed) break;
@@ -410,22 +408,24 @@ export class ChronicleClient implements IChronicleClient {
 
         // Callers arriving during recovery must share its verdict, not create a competing channel.
         if (this._reconnectOperation) await this._reconnectOperation;
-        if (this._isDisposed) throw new Error('ChronicleClient was disposed during connection attempt.');
-        if (this._connectionFailure) throw this._connectionFailure;
+        this.assertUsableAfterWait();
 
         if (this._lifecycle.isConnected) {
             return;
         }
 
-        if (!this._connectOperation) {
-            this._connectOperation = runInBackgroundContext(() => this.connectWithRetry()).finally(() => {
-                this._connectOperation = undefined;
-            });
-        }
+        this._connectOperation ??= runInBackgroundContext(() => this.connectWithRetry()).finally(() => {
+            this._connectOperation = undefined;
+        });
 
         await this._connectOperation;
-        if (this._isDisposed) throw new Error('ChronicleClient was disposed during connection attempt.');
         // The connect this caller waited on can succeed while a terminal failure is stored; never issue an RPC on a failed client.
+        this.assertUsableAfterWait();
+    }
+
+    /** Throws when the client was disposed or stored a terminal failure while the caller waited. */
+    private assertUsableAfterWait(): void {
+        if (this._isDisposed) throw new Error('ChronicleClient was disposed during connection attempt.');
         if (this._connectionFailure) throw this._connectionFailure;
     }
 
