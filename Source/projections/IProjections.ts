@@ -8,6 +8,9 @@ import { ProjectionId } from './ProjectionId.js';
 import { ProjectionQueryResult } from './ProjectionQueryResult.js';
 import { ProjectionState } from './ProjectionState.js';
 import type { IProjectionBuilderFor } from './declarative/IProjectionBuilderFor.js';
+import type { FastForwardResult } from '../observation/FastForwardResult.js';
+import type { ProjectionCaughtUpResult } from './ProjectionCaughtUpResult.js';
+import type { WaitTillCaughtUpOptions } from './WaitTillCaughtUpOptions.js';
 
 /**
  * Defines a system to work with projections, including discovery, registration and operating
@@ -113,6 +116,31 @@ export interface IProjections {
      * @returns The {@link JobId} of the replay job that was started or resumed.
      */
     replayForModel(readModelType: Constructor): Promise<JobId>;
+
+    /**
+     * Moves a projection to the tail of its event sequence, skipping every event it has not handled without invoking it.
+     * Inspect {@link FastForwardResult.outcome}: a replaying or unavailable projection is not moved.
+     * @param projectionId - Identifier of the projection to fast forward.
+     * @returns What Chronicle did and where the projection is now.
+     */
+    fastForward(projectionId: ProjectionId | string): Promise<FastForwardResult>;
+
+    /**
+     * Moves the projection that maintains a specific read model to the tail of its event sequence.
+     * @param readModelType - Type of read model whose projection to fast forward.
+     * @returns What Chronicle did and where the projection is now.
+     */
+    fastForwardForModel(readModelType: Constructor): Promise<FastForwardResult>;
+
+    /**
+     * Waits for projections to catch up with the events they handle as of the call. Each event sequence is checked
+     * separately; projections on the same sequence share a snapshot.
+     * @param projections - Projection identifiers, declarative projection classes or the read model types their projections maintain.
+     * @param options - Timeout and abort options.
+     * @returns Whether every projection caught up, and any failed partitions or outstanding projections Chronicle reported.
+     * @throws {@link KernelDoesNotSupportCaughtUpWait} when the connected kernel does not support the wait.
+     */
+    waitTillCaughtUp(projections: Iterable<ProjectionId | string | Constructor>, options?: WaitTillCaughtUpOptions): Promise<ProjectionCaughtUpResult>;
 
     /**
      * Query a projection declaration against the event log without registering it.

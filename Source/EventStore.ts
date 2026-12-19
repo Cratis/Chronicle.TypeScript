@@ -185,7 +185,7 @@ export class EventStore implements IEventStore {
         this._implicitSubscriptions = new ImplicitSubscriptions(this.subscriptions);
         this._projections[subscribeForRuntimeProjections] = (definitions, register) => this._implicitSubscriptions.registerWith(
             `runtime:${namespace.value}/${definitions.map(definition => definition.Identifier).join(',')}`, resolveProjectionSubscriptions(definitions), register);
-        this.seeding = new EventSeeding(name.value, _connection, artifacts);
+        this.seeding = new EventSeeding(name.value, _connection, artifacts, this.eventSources);
         this.externalServices = new ExternalServices(name.value, _connection);
         this.identities = new IdentityManager(name.value, namespace.value, _connection);
         this.pii = new PIIManager(name.value, namespace.value, _connection);

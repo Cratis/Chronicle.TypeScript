@@ -11,6 +11,8 @@ import { EventSequenceNumber } from '../eventSequences/EventSequenceNumber.js';
 import { JobId } from '../jobs/JobId.js';
 import { FailedPartition } from '../observation/FailedPartition.js';
 import { FailedPartitions } from '../observation/FailedPartitions.js';
+import type { FastForwardResult } from '../observation/FastForwardResult.js';
+import { toFastForwardResult } from '../observation/toFastForwardResult.js';
 import { toObserverRunningState } from '../observation/toObserverRunningState.js';
 import type { ReadModelNamingPolicy } from '../readModels/ReadModelNamingPolicy.js';
 import type { ProjectionReadModelBinding } from '../readModels/ReadModels.js';
@@ -33,6 +35,9 @@ import { UnableToQueryProjection } from './UnableToQueryProjection.js';
 import type { IProjectionBuilderFor } from './declarative/IProjectionBuilderFor.js';
 import type { CompiledProjectionDefinitions } from './CompiledProjectionDefinitions.js';
 import { RuntimeProjectionDefinitions } from './RuntimeProjectionDefinitions.js';
+import type { ProjectionCaughtUpResult } from './ProjectionCaughtUpResult.js';
+import type { WaitTillCaughtUpOptions } from './WaitTillCaughtUpOptions.js';
+import { waitForProjectionsCaughtUp } from './waitForProjectionsCaughtUp.js';
 
 type RecordProjectionOutcome = (outcome: ProjectionRegistrationOutcome) => void;
 
@@ -397,6 +402,33 @@ export class Projections implements IProjections {
     }
 
     /** @inheritdoc */
+    async fastForward(projectionId: ProjectionId | string): Promise<FastForwardResult> {
+        const response = await this._connection.observers.fastForward({
+            EventStore: this._eventStore,
+            Namespace: this._namespace,
+            ObserverId: this.toProjectionIdValue(projectionId),
+
+            // As for replay, the kernel resolves the observer's own event sequence from its identifier.
+            EventSequenceId: ''
+        });
+        return toFastForwardResult(response);
+    }
+
+    /** @inheritdoc */
+    fastForwardForModel(readModelType: Constructor): Promise<FastForwardResult> {
+        return this.fastForward(this.resolveProjectionIdForModel(readModelType));
+    }
+
+    /** @inheritdoc */
+    waitTillCaughtUp(projections: Iterable<ProjectionId | string | Constructor>, options?: WaitTillCaughtUpOptions): Promise<ProjectionCaughtUpResult> {
+        const targets = [...projections].map(projection => {
+            const id = typeof projection === 'function' ? this.resolveProjectionIdForType(projection) : this.toProjectionIdValue(projection);
+            return { id, eventSequenceId: this.resolveEventSequenceIdFor(id) };
+        });
+        return waitForProjectionsCaughtUp(this._connection.observers, this._eventStore, this._namespace, targets, options);
+    }
+
+    /** @inheritdoc */
     async query(declaration: string, eventSequenceId: string = EventSequenceId.eventLog.value): Promise<ProjectionQueryResult> {
         const result = await this._connection.projections.preview({
             EventStore: this._eventStore,
@@ -412,6 +444,11 @@ export class Projections implements IProjections {
         return {
             readModelEntries: result.Value0?.ReadModelEntries ?? []
         };
+    }
+
+    private resolveProjectionIdForType(type: Constructor): string {
+        const declarative = Array.from(this._declarative).find(([, projectionType]) => projectionType === type)?.[0];
+        return declarative ?? this.resolveProjectionIdForModel(type).value;
     }
 
     private toProjectionIdValue(projectionId: ProjectionId | string): string {

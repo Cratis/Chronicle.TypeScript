@@ -53,6 +53,7 @@ import { runConcurrently } from '../observation/batches/runConcurrently.js';
 import { ObserverOperations } from '../observation/ObserverOperations.js';
 import type { FailedPartition } from '../observation/FailedPartition.js';
 import type { ObserverReplayResult } from '../observation/ObserverReplayResult.js';
+import type { FastForwardResult } from '../observation/FastForwardResult.js';
 import type { PartitionRetryOutcome } from '../observation/PartitionRetryOutcome.js';
 import { ObservationReconnectBackoff, type ObservationReconnectBackoffOptions } from '../observation/ObservationReconnectBackoff.js';
 import { classifyStreamError, StreamErrorKind } from '../observation/classifyStreamError.js';
@@ -204,6 +205,12 @@ export class Reducers implements IReducers {
     async replay(reducer: ReducerId | string | Constructor): Promise<ObserverReplayResult> {
         const target = this.targetOf(reducer);
         return this._operations.replay(target.id, target.eventSequenceId);
+    }
+
+    /** @inheritdoc */
+    async fastForward(reducer: ReducerId | string | Constructor): Promise<FastForwardResult> {
+        const target = this.targetOf(reducer);
+        return this._operations.fastForward(target.id, target.eventSequenceId);
     }
 
     /** @inheritdoc */

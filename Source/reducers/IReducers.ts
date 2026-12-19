@@ -4,6 +4,7 @@
 import type { Constructor } from '@cratis/fundamentals';
 import type { FailedPartition } from '../observation/FailedPartition.js';
 import type { ObserverReplayResult } from '../observation/ObserverReplayResult.js';
+import type { FastForwardResult } from '../observation/FastForwardResult.js';
 import type { PartitionRetryOutcome } from '../observation/PartitionRetryOutcome.js';
 import type { ReducerId } from './ReducerId.js';
 import type { ReducerState } from './ReducerState.js';
@@ -37,6 +38,13 @@ export interface IReducers {
      * @param reducer - A reducer id, id value or decorated class.
      */
     replay(reducer: ReducerId | string | Constructor): Promise<ObserverReplayResult>;
+
+    /**
+     * Asks Chronicle to move a reducer to the tail of its event sequence, skipping every event it has not handled
+     * without invoking it. Inspect {@link FastForwardResult.outcome}: a replaying or unavailable reducer is not moved.
+     * @param reducer - A reducer id, id value or decorated class.
+     */
+    fastForward(reducer: ReducerId | string | Constructor): Promise<FastForwardResult>;
 
     /**
      * Asks Chronicle to retry a failed partition of a reducer and returns the outcome Chronicle reports.

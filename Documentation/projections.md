@@ -55,6 +55,17 @@ Both methods return `Promise<void>` and resolve only after the kernel acknowledg
 
 Acknowledged definitions survive `discover()` and are sent again when a cached event store reconnects. `hasForModel()`, `getProjectionIdFor()`, `getStateForModel()`, failed-partition lookup and replay work with their read model constructors. Keep event types discoverable for event-log operations; explicitly registering a projection does not register its event types.
 
+## Fast forward and wait for projections to catch up
+
+`fastForward(projectionId)` and `fastForwardForModel(ReadModel)` move a projection to the tail of its event sequence without applying the events it skips. Check `outcome` on the result: a replaying or unavailable projection is not moved.
+
+`waitTillCaughtUp(projections, { timeoutMs, signal })` waits until the given projections have handled the events they observe as of the call. Pass projection identifiers, declarative projection classes or read model constructors. Each event sequence is checked separately, and projections on one sequence share a snapshot. The server timeout defaults to 5000 ms; `0` checks once and `Infinity` waits without a deadline. Otherwise the client gives up 200 ms after the server timeout and returns `timedOut: true` with no outstanding projections listed. The result reports `isCaughtUp`, `timedOut`, `failedPartitions` and `outstandingProjections`. A kernel without the wait rejects with `KernelDoesNotSupportCaughtUpWait`, and an aborted `signal` rejects with its reason.
+
+```typescript
+const result = await store.projections.waitTillCaughtUp([NameSummary], { timeoutMs: 2000 });
+if (!result.isCaughtUp) console.log(`Still behind: ${result.outstandingProjections.join(', ')}`);
+```
+
 ## TypeScript client notes
 
 Choose a projection style in the shared guides, then use its TypeScript example. Check the feature-specific limits below before adapting a C# recipe.

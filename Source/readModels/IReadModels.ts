@@ -6,6 +6,7 @@ import type { IMaterializedReadModels } from './IMaterializedReadModels.js';
 import type { IReadModelWatcher } from './IReadModelWatcher.js';
 import type { ReadModelChangeset } from './ReadModelChangeset.js';
 import type { ReadModelWatchOptions } from './ReadModelWatchOptions.js';
+import type { ReadModelObserveOptions } from './ReadModelObserveOptions.js';
 import type { ReadModelSnapshot } from './ReadModelSnapshot.js';
 
 /**
@@ -85,6 +86,18 @@ export interface IReadModels {
      * is registered. Resumed watches retain received changes but do not replay outage gaps.
      */
     createWatcher<TReadModel>(readModelType: Constructor<TReadModel>, options?: ReadModelWatchOptions): IReadModelWatcher<TReadModel>;
+
+    /**
+     * Observes the full collection of a projection- or reducer-backed read model from its materialized sink,
+     * yielding the current instances first and again after each change.
+     * @param readModelType - The read model type to observe.
+     * @param filter - Optional filter applied on the client to each instance after release of protected values.
+     * @param options - Optional cancellation.
+     * @returns An async iterable of the instances that match the filter. Ending iteration closes the stream.
+     * @throws Error when no projection, reducer or model-bound mapping produces the read model.
+     * @throws ReadModelCannotBeObserved when the read model is passive and has no materialized sink.
+     */
+    observe<TReadModel>(readModelType: Constructor<TReadModel>, filter?: (instance: TReadModel) => boolean, options?: ReadModelObserveOptions): AsyncIterable<TReadModel[]>;
 
     /**
      * Dehydrates a read model session.
