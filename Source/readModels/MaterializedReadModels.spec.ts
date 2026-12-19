@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import 'reflect-metadata';
+import { GetInstancesRequest, ObserveInstancesRequest } from '@cratis/chronicle.contracts';
 import { field } from '@cratis/fundamentals';
 import { describe, expect, it, vi } from 'vitest';
 import type { ChronicleConnection } from '../connection/index.js';
@@ -44,6 +45,30 @@ describe('MaterializedReadModels', () => {
             const response = await readModels.observeInstances(Model)[Symbol.asyncIterator]().next();
             expect(response.value?.[0].name).toBe('stored');
             expect(response.value?.[0].occurred).toBeInstanceOf(Date);
+        });
+    });
+
+    describe('when requesting an unlimited page', () => {
+        class Model { name = ''; }
+        const response = { Instances: ['{"name":"stored"}'] };
+
+        it.each(['reading', 'observing'])('should accept the client request on the wire when %s', async operation => {
+            const connection = { materializedReadModels: {
+                getInstances: async (request: Partial<GetInstancesRequest>) => {
+                    GetInstancesRequest.encode(GetInstancesRequest.fromPartial(request)).finish();
+                    return response;
+                },
+                observeInstances: async function* (request: Partial<ObserveInstancesRequest>) {
+                    ObserveInstancesRequest.encode(ObserveInstancesRequest.fromPartial(request)).finish();
+                    yield response;
+                }
+            } } as unknown as ChronicleConnection;
+            const readModels = new MaterializedReadModels('store', 'tenant', connection);
+            const instances = operation === 'reading'
+                ? await readModels.getInstances(Model, 0, 0)
+                : (await readModels.observeInstances(Model, 0, 0)[Symbol.asyncIterator]().next()).value;
+
+            expect(instances).toEqual([Object.assign(new Model(), { name: 'stored' })]);
         });
     });
 

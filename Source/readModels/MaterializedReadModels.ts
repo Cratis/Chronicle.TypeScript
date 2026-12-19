@@ -9,6 +9,7 @@ import { getReadModelMetadata } from './readModel.js';
 import { ReadModelSubjectResolver } from './ReadModelSubjectResolver.js';
 import { deserializeReadModel } from './deserializeReadModel.js';
 import type { IMaterializedReadModels } from './IMaterializedReadModels.js';
+import { unlimitedPageSize } from './unlimitedPageSize.js';
 
 const defaultTake = 50;
 
@@ -73,7 +74,7 @@ export class MaterializedReadModels implements IMaterializedReadModels {
 
     private toPageParams(skip: number, take: number): { page: number; pageSize: number; skipWithinPage: number } {
         if (take <= 0) {
-            return { page: 0, pageSize: Number.MAX_SAFE_INTEGER, skipWithinPage: 0 };
+            return { page: 0, pageSize: unlimitedPageSize, skipWithinPage: 0 };
         }
 
         const page = skip > 0 ? Math.floor(skip / take) : 0;

@@ -44,6 +44,7 @@ import type { ReadModelObserveOptions } from './ReadModelObserveOptions.js';
 import { ReadModelCannotBeObserved } from './ReadModelCannotBeObserved.js';
 import { ReadModelChangeType } from './ReadModelChangeType.js';
 import type { ReadModelSnapshot } from './ReadModelSnapshot.js';
+import { unlimitedPageSize } from './unlimitedPageSize.js';
 
 const unlimitedEventCount = BigInt('18446744073709551615');
 
@@ -265,18 +266,17 @@ export class ReadModels implements IReadModels {
         signal: AbortSignal | undefined
     ): AsyncIterable<TReadModel[]> {
         const streamSignal = AbortSignal.any(signal ? [signal, this._watchCancellation.signal] : [this._watchCancellation.signal]);
-        const releases = this.schemaHasComplianceMetadata(readModel.schema);
         const stream = this._connection.materializedReadModels.observeInstances({
             EventStore: this._eventStore,
             Namespace: this._namespace,
             ReadModel: readModel.identifier,
             Page: 0,
-            PageSize: Number.MAX_SAFE_INTEGER
+            PageSize: unlimitedPageSize
         }, { signal: streamSignal });
         try {
             for await (const response of stream) {
-                const deserialized = response.Instances.map(instance => this.deserializeReadModel(readModelType, instance));
-                const instances = releases ? await this.releaseMany(readModelType, deserialized) : deserialized;
+                // ObserveInstances releases compliance values for both projections and reducers in the kernel.
+                const instances = response.Instances.map(instance => this.deserializeReadModel(readModelType, instance));
                 yield filter ? instances.filter(filter) : instances;
             }
         } catch (error) {
