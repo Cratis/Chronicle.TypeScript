@@ -99,6 +99,37 @@ function splitAuthorityAndQuery(rest: string): { authority: string; query: strin
 }
 
 /**
+ * Which credentials a connection string carries, read once.
+ */
+interface CredentialPresence {
+    username: boolean;
+    password: boolean;
+    apiKey: boolean;
+}
+
+/**
+ * Chooses the authentication mode for the credentials a connection string carries.
+ */
+function authenticationModeFor(presence: CredentialPresence): AuthenticationMode {
+    const hasClientCredentials = presence.username && presence.password;
+    if (hasClientCredentials && presence.apiKey) {
+        throw new Error('Cannot specify both username/password and apiKey in the connection string');
+    }
+
+    // No credentials at all means the development client credentials.
+    const hasNoCredentials = !presence.username && !presence.password && !presence.apiKey;
+    if (hasClientCredentials || hasNoCredentials) {
+        return AuthenticationMode.ClientCredentials;
+    }
+
+    if (presence.apiKey) {
+        return AuthenticationMode.ApiKey;
+    }
+
+    throw new Error('Incomplete authentication. Provide both username and password, or an apiKey, in the connection string');
+}
+
+/**
  * Parses a single `host:port` or `[ipv6]:port` entry, defaulting the port when omitted.
  */
 function parseHostAndPort(entry: string): ChronicleServerAddress {
@@ -257,46 +288,20 @@ export class ChronicleConnectionStringBuilder {
     }
 
     get authenticationMode(): AuthenticationMode {
+        // Read each credential once, in this order, so every check below sees one consistent snapshot.
+        const presence: CredentialPresence = {
+            username: !!this.username,
+            password: !!this.password,
+            apiKey: !!this.apiKey
+        };
+
         // Asking for no authentication is deliberate and beats anything else the connection string carries -
         // credentials left in place by a shared configuration must not quietly turn the exchange back on.
         if (this.noAuthentication) {
             return AuthenticationMode.None;
         }
 
-        this.assertNoConflictingCredentials();
-
-        if (this.hasApiKey) {
-            return AuthenticationMode.ApiKey;
-        }
-
-        // No credentials at all means the development client credentials.
-        if (this.hasClientCredentials || !this.hasUserCredentialPart) {
-            return AuthenticationMode.ClientCredentials;
-        }
-
-        throw new Error('Incomplete authentication. Provide both username and password, or an apiKey, in the connection string');
-    }
-
-    /** Throws when both username/password and an API key are set. */
-    private assertNoConflictingCredentials(): void {
-        if (this.hasClientCredentials && this.hasApiKey) {
-            throw new Error('Cannot specify both username/password and apiKey in the connection string');
-        }
-    }
-
-    /** Whether an API key is set. */
-    private get hasApiKey(): boolean {
-        return !!this.apiKey;
-    }
-
-    /** Whether both the username and the password are set. */
-    private get hasClientCredentials(): boolean {
-        return !!this.username && !!this.password;
-    }
-
-    /** Whether either the username or the password is set, even if the other is missing. */
-    private get hasUserCredentialPart(): boolean {
-        return !!this.username || !!this.password;
+        return authenticationModeFor(presence);
     }
 
     /**
