@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { ConstraintType } from '@cratis/chronicle.contracts';
+import { ConstraintType, UniqueConstraintMode as WireUniqueConstraintMode } from '@cratis/chronicle.contracts';
 import type { ConstraintViolation } from '../../eventSequences/ConstraintViolation.js';
 import type { IClientArtifactsProvider } from '../../artifacts/index.js';
 import type { ChronicleConnection } from '../../connection/index.js';
@@ -12,7 +12,8 @@ import { ConstraintBuilder, ConstraintCapture, ConstraintScopeCapture } from './
 import { UniqueConstraintBuilder } from './UniqueConstraintBuilder.js';
 import { getConstraintMetadata } from './constraint.js';
 import { getUniqueEventMetadata, getUniquePropertyMetadata } from './unique.js';
-import { getRemovedConstraintNames } from './removeConstraint.js';
+import { getRemovedConstraints } from './removeConstraint.js';
+import { UniqueConstraintMode } from './UniqueConstraintMode.js';
 import { TypeIntrospector } from '../../types/TypeIntrospector.js';
 import { getEventTypeFor } from '../eventTypeDecorator.js';
 import { combineConstraintEventSequences } from './ConstraintEventSequences.js';
@@ -80,11 +81,17 @@ export function compileConstraints(provider: Pick<IClientArtifactsProvider, 'eve
         }
 
         const removalEvents = new Map<string, Function[]>();
+        const removalProperties = new Map<Function, Map<string, string[]>>();
         for (const eventType of provider.eventTypes) {
-            for (const name of getRemovedConstraintNames(eventType)) {
-                const events = removalEvents.get(name) ?? [];
+            for (const removed of getRemovedConstraints(eventType)) {
+                const events = removalEvents.get(removed.name) ?? [];
                 events.push(eventType);
-                removalEvents.set(name, events);
+                removalEvents.set(removed.name, events);
+                if (removed.properties.length > 0) {
+                    const byName = removalProperties.get(eventType) ?? new Map<string, string[]>();
+                    byName.set(removed.name, removed.properties);
+                    removalProperties.set(eventType, byName);
+                }
             }
         }
 
@@ -128,6 +135,12 @@ export function compileConstraints(provider: Pick<IClientArtifactsProvider, 'eve
                 if (!capture.uniqueConstraint) throw new Error(`Constraint '${name}' is not a unique property constraint.`);
                 assertMatchingScope(name, capture.scope, decoratorScope);
                 if (capture.uniqueConstraint.ignoreCasing) throw new Error(`Conflicting ignoreCasing for unique property constraint '${name}'.`);
+                const declaredMode = metadata.mode ?? UniqueConstraintMode.PerEventSource;
+                if (capture.uniqueConstraint.eventDefinitions.length > 0 &&
+                    (capture.uniqueConstraint.mode ?? UniqueConstraintMode.PerEventSource) !== declaredMode) {
+                    throw new Error(`Unique constraint '${name}' declares conflicting retention modes.`);
+                }
+                if (declaredMode !== UniqueConstraintMode.PerEventSource) capture.uniqueConstraint.mode = declaredMode;
                 const unique = new UniqueConstraintBuilder(capture.uniqueConstraint);
                 const id = getEventTypeFor(eventType).id.value;
                 const existing = capture.uniqueConstraint.eventDefinitions.find(definition => definition.eventTypeId === id);
@@ -144,8 +157,15 @@ export function compileConstraints(provider: Pick<IClientArtifactsProvider, 'eve
             if (capture) {
                 if (capture.uniqueConstraint) {
                     const unique = new UniqueConstraintBuilder(capture.uniqueConstraint);
-                    eventTypes.forEach(eventType => unique.removedWith(eventType));
+                    eventTypes.forEach(eventType => {
+                        const properties = removalProperties.get(eventType)?.get(name) ?? [];
+                        unique.removedWith(eventType, ...properties.map(property => (event: unknown) => (event as Record<string, unknown>)[property]));
+                    });
                 } else if (capture.uniqueEventType) {
+                    const named = eventTypes.find(eventType => removalProperties.get(eventType)?.has(name));
+                    if (named) {
+                        throw new Error(`Event type '${named.name}' names removal properties for '${name}', which is not a unique property constraint.`);
+                    }
                     const removedWith = capture.uniqueEventType.removedWithEventTypeIds ??= [];
                     for (const eventType of eventTypes) {
                         const id = getEventTypeFor(eventType).id.value;
@@ -222,7 +242,12 @@ export class Constraints implements IConstraints {
                                 EventTypeId: ed.eventTypeId,
                                 Properties: ed.properties
                             })),
-                            IgnoreCasing: uc.ignoreCasing
+                            IgnoreCasing: uc.ignoreCasing,
+                            Mode: (uc.mode ?? UniqueConstraintMode.PerEventSource) as number as WireUniqueConstraintMode,
+                            RemovalEventDefinitions: (uc.removalEventDefinitions ?? []).map(ed => ({
+                                EventTypeId: ed.eventTypeId,
+                                Properties: ed.properties
+                            }))
                         },
                         Value1: undefined
                     },

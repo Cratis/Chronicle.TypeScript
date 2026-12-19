@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import type { ConstraintEventSequence } from './ConstraintEventSequences.js';
+import type { UniqueConstraintMode } from './UniqueConstraintMode.js';
 
 /** Options for the {@link unique} decorator. Mirrors the .NET UniqueAttribute. */
 export interface UniqueOptions {
@@ -17,4 +18,10 @@ export interface UniqueOptions {
      * declaration naming none keeps the constraint applying to every event sequence.
      */
     eventSequences?: ConstraintEventSequence[];
+
+    /**
+     * How a property constraint retains values; defaults to one value per event source. Properties that share a
+     * constraint name must declare the same mode. Class-level uniqueness stays one event per event source.
+     */
+    mode?: UniqueConstraintMode;
 }

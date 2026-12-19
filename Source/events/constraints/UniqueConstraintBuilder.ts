@@ -4,6 +4,7 @@
 import { Constructor, PropertyAccessor, PropertyPathResolverProxyHandler } from '@cratis/fundamentals';
 import { getEventTypeFor } from '../eventTypeDecorator.js';
 import { IUniqueConstraintBuilder } from './IUniqueConstraintBuilder.js';
+import { UniqueConstraintMode } from './UniqueConstraintMode.js';
 
 /** Resolves a property path string from a {@link PropertyAccessor}. */
 function resolvePropertyPath<T>(accessor: PropertyAccessor<T>): string {
@@ -28,6 +29,10 @@ export interface UniqueConstraintCapture {
     removedWithEventTypeId?: string;
     /** Distinct removal event types in registration order. */
     removedWithEventTypeIds?: string[];
+    /** Removal event types that name the value they release in per-value mode. */
+    removalEventDefinitions?: UniqueConstraintEventEntry[];
+    /** How claimed values are retained; omitted means one value per event source. */
+    mode?: UniqueConstraintMode;
     message?: string;
 }
 
@@ -45,6 +50,12 @@ export class UniqueConstraintBuilder implements IUniqueConstraintBuilder {
     /** @inheritdoc */
     withName(name: string): IUniqueConstraintBuilder {
         this._capture.name = name;
+        return this;
+    }
+
+    /** @inheritdoc */
+    withMode(mode: UniqueConstraintMode): IUniqueConstraintBuilder {
+        this._capture.mode = mode;
         return this;
     }
 
@@ -68,7 +79,7 @@ export class UniqueConstraintBuilder implements IUniqueConstraintBuilder {
     }
 
     /** @inheritdoc */
-    removedWith(eventType: Function): IUniqueConstraintBuilder {
+    removedWith<TEvent>(eventType: Constructor<TEvent> | Function, ...properties: PropertyAccessor<TEvent>[]): IUniqueConstraintBuilder {
         const eventTypeId = getEventTypeFor(eventType).id.value;
         const removalEventTypeIds = this._capture.removedWithEventTypeIds ??=
             this._capture.removedWithEventTypeId ? [this._capture.removedWithEventTypeId] : [];
@@ -76,6 +87,14 @@ export class UniqueConstraintBuilder implements IUniqueConstraintBuilder {
             removalEventTypeIds.push(eventTypeId);
         }
         this._capture.removedWithEventTypeId = eventTypeId;
+
+        // The latest declaration for an event type decides which value it releases, as in the .NET builder.
+        const definitions = (this._capture.removalEventDefinitions ?? []).filter(d => d.eventTypeId !== eventTypeId);
+        if (properties.length > 0) {
+            definitions.push({ eventTypeId, properties: properties.map(p => resolvePropertyPath(p)) });
+        }
+        if (definitions.length > 0) this._capture.removalEventDefinitions = definitions;
+        else delete this._capture.removalEventDefinitions;
         return this;
     }
 
