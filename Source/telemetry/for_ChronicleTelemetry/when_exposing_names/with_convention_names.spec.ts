@@ -26,10 +26,10 @@ describe('when exposing canonical names alongside retained compatibility APIs', 
         names.spans.should.deep.equal(legacySpans);
         expectTypeOf(names.spans).toEqualTypeOf<typeof legacySpans>();
     });
-    it('should expose a matching canonical span for every operation', () => {
+    it('should expose the exact canonical registry, including canonical-only operations', () => {
         names.conventionSpans.should.deep.equal(conventionSpans);
         expectTypeOf(names.conventionSpans).toEqualTypeOf<typeof conventionSpans>();
-        Object.keys(names.conventionSpans).should.deep.equal(Object.keys(names.spans));
+        Object.keys(names.conventionSpans).filter(key => Object.hasOwn(legacySpans, key)).should.deep.equal(Object.keys(names.spans));
     });
     it('should preserve the current and historical scopes', () => {
         names.scope.should.equal('Cratis.Chronicle.Client');

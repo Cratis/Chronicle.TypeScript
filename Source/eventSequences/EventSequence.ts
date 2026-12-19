@@ -61,6 +61,17 @@ import { IEventSequence } from './IEventSequence.js';
 import { ITransactionalEventSequence } from './ITransactionalEventSequence.js';
 import { EventSequenceId } from './EventSequenceId.js';
 import { EventSequenceNumber } from './EventSequenceNumber.js';
+import type { EventMetadata } from './EventMetadata.js';
+import type { EventSequenceFilter } from './EventSequenceFilter.js';
+import type { EventSequencePage } from './EventSequencePage.js';
+import type { EventSequencePageRequest } from './EventSequencePageRequest.js';
+import { EventSequenceReadDirection } from './EventSequenceReadDirection.js';
+import { PagedReadsNotSupported } from './PagedReadsNotSupported.js';
+import { EventMetadataReadsNotSupported } from './EventMetadataReadsNotSupported.js';
+import { ErasedPropertiesReadsNotSupported } from './ErasedPropertiesReadsNotSupported.js';
+import { collectEventMetadataLocators } from './collectEventMetadataLocators.js';
+import { toClientEventMetadata } from './toClientEventMetadata.js';
+import { toEventSequencePage, toPageFilters, toPageWindow } from './eventSequencePageContracts.js';
 import { TransactionalEventSequence } from './TransactionalEventSequence.js';
 import { WaitForCompletionResult } from './WaitForCompletionResult.js';
 import type { WaitForCompletionOptions } from './WaitForCompletionOptions.js';
@@ -720,6 +731,83 @@ export class EventSequence implements IEventSequence {
     }
 
     /** @inheritdoc */
+    async getPage(request: EventSequencePageRequest, options?: { signal?: AbortSignal }): Promise<EventSequencePage> {
+        return this.observeSequenceRead('getPage', PagedReadsNotSupported, async span => {
+            const { window, onlyZero, empty } = toPageWindow(request);
+            const { filter } = request;
+            options?.signal?.throwIfAborted();
+            setEventSourceId(span, filter?.eventSourceId, this._telemetry);
+            if (request.from) setSequenceNumber(span, request.from.value);
+            const eventTypeIds = this.joinEventTypeIds(filter?.eventTypes ?? []);
+            const response = await this._connection.eventSequences.page({
+                EventStore: this._eventStoreName,
+                Namespace: this._namespace,
+                EventSequenceId: this.id.value,
+                ...window,
+                ...toPageFilters(eventTypeIds, filter)
+            }, options);
+            const data = ensureQuerySuccess('get event sequence page', response)!;
+            const events = data.Events.map(event => this.toClientAppendedEvent(event));
+            if (empty) return { events: [], next: undefined, hasMore: false };
+            return toEventSequencePage(events, data.Next, window, onlyZero);
+        });
+    }
+
+    /** @inheritdoc */
+    getLatest(count: number, filter?: EventSequenceFilter, options?: { signal?: AbortSignal }): Promise<EventSequencePage> {
+        return this.getPage({ count, direction: EventSequenceReadDirection.backward, filter }, options);
+    }
+
+    /** @inheritdoc */
+    getMetadataAt(sequenceNumber: EventSequenceNumber): Promise<EventMetadata | undefined>;
+    /** @inheritdoc */
+    getMetadataAt(sequenceNumbers: Iterable<EventSequenceNumber>): Promise<Map<bigint, EventMetadata>>;
+    async getMetadataAt(sequenceNumbers: EventSequenceNumber | Iterable<EventSequenceNumber>): Promise<EventMetadata | Map<bigint, EventMetadata> | undefined> {
+        return this.observeSequenceRead('getMetadataAt', EventMetadataReadsNotSupported, async span => {
+            if (sequenceNumbers instanceof EventSequenceNumber) {
+                setSequenceNumber(span, sequenceNumbers.value);
+                const metadata = await this.readMetadataAt([sequenceNumbers.value]);
+                return metadata.get(sequenceNumbers.value);
+            }
+            const locators = collectEventMetadataLocators(sequenceNumbers);
+            return locators.length ? await this.readMetadataAt(locators) : new Map<bigint, EventMetadata>();
+        });
+    }
+
+    private async readMetadataAt(locators: bigint[]): Promise<Map<bigint, EventMetadata>> {
+        const response = await this._connection.eventSequences.metadataAt({
+            EventStore: this._eventStoreName,
+            Namespace: this._namespace,
+            EventSequenceId: this.id.value,
+            SequenceNumbers: locators
+        });
+        const entries = ensureQuerySuccess('get event metadata at sequence numbers', response);
+        return new Map(entries.map(entry => [entry.SequenceNumber, toClientEventMetadata(entry)]));
+    }
+
+    /** @inheritdoc */
+    async getFromSequenceNumberWithErasedProperties(
+        sequenceNumber: EventSequenceNumber,
+        eventSourceId?: string,
+        filterEventTypes?: Constructor[]
+    ): Promise<AppendedEvent[]> {
+        return this.observeSequenceRead('getFromSequenceNumberWithErasedProperties', ErasedPropertiesReadsNotSupported, async span => {
+            setSequenceNumber(span, sequenceNumber.value);
+            setEventSourceId(span, eventSourceId, this._telemetry);
+            const response = await this._connection.eventSequences.fromSequenceNumberWithErasedProperties({
+                EventStore: this._eventStoreName,
+                Namespace: this._namespace,
+                EventSequenceId: this.id.value,
+                FromEventSequenceNumber: sequenceNumber.value,
+                EventSourceId: eventSourceId ?? '',
+                EventTypeIds: this.joinEventTypeIds(filterEventTypes ?? [])
+            });
+            return ensureQuerySuccess('get events with erased properties from sequence number', response)
+                .map(event => this.toClientAppendedEvent(event));
+        });
+    }
+
+    /** @inheritdoc */
     async getFromSequenceNumber(
         sequenceNumber: EventSequenceNumber,
         eventSourceId?: string,
@@ -1131,6 +1219,27 @@ export class EventSequence implements IEventSequence {
         setTelemetryAttribute(span, 'eventSequenceId', this.id.value);
     }
 
+    private observeSequenceRead<T>(
+        operation: keyof typeof names.conventionSpans,
+        unsupported: new () => Error,
+        read: (span: Span) => Promise<T>
+    ): Promise<T> {
+        return observeOperation(operation, async span => {
+            this.setSequenceAttributes(span);
+            try {
+                const result = await read(span);
+                span.setStatus({ code: SpanStatusCode.OK });
+                return result;
+            } catch (error) {
+                const failure = error instanceof ClientError && error.code === Status.UNIMPLEMENTED ? new unsupported() : error;
+                recordSafeException(span, failure);
+                throw failure;
+            } finally {
+                span.end();
+            }
+        });
+    }
+
     private toClientCompleteStreamError(error: number): CompleteStreamError {
         // Mirrors the C# client's switch: any wire value other than DefaultStreamCannotBeCompleted
         // (including UNRECOGNIZED) is treated as AlreadyCompleted.
@@ -1146,7 +1255,8 @@ export class EventSequence implements IEventSequence {
         return {
             context,
             eventType: context.eventType,
-            content: JSON.parse(wireEvent.Content) as Record<string, unknown>
+            content: JSON.parse(wireEvent.Content) as Record<string, unknown>,
+            ...(wireEvent.ErasedProperties?.length ? { erasedProperties: [...wireEvent.ErasedProperties] } : {})
         };
     }
 
