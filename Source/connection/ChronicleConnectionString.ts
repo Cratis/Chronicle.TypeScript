@@ -62,26 +62,47 @@ function splitHostList(value: string): string[] {
 }
 
 /**
- * Parses a single `host:port` or `[ipv6]:port` entry, defaulting the port when omitted.
+ * Splits a trimmed `host:port` or `[ipv6]:port` entry into its host and its (possibly empty) port text.
  */
-function parseHostAndPort(entry: string): ChronicleServerAddress {
-    const trimmed = entry.trim();
-    let host: string;
-    let portPart: string;
-
+function splitHostAndPort(trimmed: string): { host: string; portPart: string } {
     if (trimmed.startsWith('[')) {
         const closingIndex = trimmed.indexOf(']');
         if (closingIndex === -1) {
             throw new Error(`Invalid server address: ${REDACTED}`);
         }
 
-        host = trimmed.slice(1, closingIndex);
-        portPart = trimmed.slice(closingIndex + 1).replace(/^:/, '');
-    } else {
-        const colonIndex = trimmed.lastIndexOf(':');
-        host = colonIndex === -1 ? trimmed : trimmed.slice(0, colonIndex);
-        portPart = colonIndex === -1 ? '' : trimmed.slice(colonIndex + 1);
+        return { host: trimmed.slice(1, closingIndex), portPart: trimmed.slice(closingIndex + 1).replace(/^:/, '') };
     }
+
+    const colonIndex = trimmed.lastIndexOf(':');
+    return {
+        host: colonIndex === -1 ? trimmed : trimmed.slice(0, colonIndex),
+        portPart: colonIndex === -1 ? '' : trimmed.slice(colonIndex + 1)
+    };
+}
+
+/**
+ * Splits what follows `://` into the authority (user information and hosts) and the query string.
+ * The authority ends at the first '/' or '?'; parsing tolerates an optional trailing slash
+ * immediately before the query string this way.
+ */
+function splitAuthorityAndQuery(rest: string): { authority: string; query: string } {
+    const pathIndex = [rest.indexOf('/'), rest.indexOf('?')]
+        .filter(index => index >= 0)
+        .sort((first, second) => first - second)[0];
+    if (pathIndex === undefined) {
+        return { authority: rest, query: '' };
+    }
+
+    const queryIndex = rest.indexOf('?', pathIndex);
+    return { authority: rest.slice(0, pathIndex), query: queryIndex === -1 ? '' : rest.slice(queryIndex + 1) };
+}
+
+/**
+ * Parses a single `host:port` or `[ipv6]:port` entry, defaulting the port when omitted.
+ */
+function parseHostAndPort(entry: string): ChronicleServerAddress {
+    const { host, portPart } = splitHostAndPort(entry.trim());
 
     if (host.length === 0) {
         throw new Error(`Invalid server address: ${REDACTED}`);
@@ -131,6 +152,23 @@ export class ChronicleConnectionStringBuilder {
     private static readonly _certificatePasswordKey = 'certificatePassword';
     private static readonly _loadBalancerKey = 'loadBalancer';
     private static readonly _srvNameServerKey = 'srvNameServer';
+
+    /** The options the builder writes through their own property, so they are not passed through as custom ones. */
+    private static readonly _reservedKeys = new Set([
+        ChronicleConnectionStringBuilder._usernameKey,
+        ChronicleConnectionStringBuilder._passwordKey,
+        ChronicleConnectionStringBuilder._schemeKey,
+        ChronicleConnectionStringBuilder._apiKeyKey,
+        ChronicleConnectionStringBuilder._authKey,
+        ChronicleConnectionStringBuilder._skipCompatibilityCheckKey,
+        ChronicleConnectionStringBuilder._caCertificatePathKey,
+        ChronicleConnectionStringBuilder._disableTlsKey,
+        ChronicleConnectionStringBuilder._skipTlsValidationKey,
+        ChronicleConnectionStringBuilder._certificatePathKey,
+        ChronicleConnectionStringBuilder._certificatePasswordKey,
+        ChronicleConnectionStringBuilder._loadBalancerKey,
+        ChronicleConnectionStringBuilder._srvNameServerKey
+    ]);
 
     private readonly _properties = new Map<string, string>();
     private _hosts: ChronicleServerAddress[] = [];
@@ -219,32 +257,46 @@ export class ChronicleConnectionStringBuilder {
     }
 
     get authenticationMode(): AuthenticationMode {
-        const hasUsername = !!this.username;
-        const hasPassword = !!this.password;
-        const hasClientCredentials = hasUsername && hasPassword;
-        const hasApiKey = !!this.apiKey;
-        const hasNoCredentials = !hasUsername && !hasPassword && !hasApiKey;
-
         // Asking for no authentication is deliberate and beats anything else the connection string carries -
         // credentials left in place by a shared configuration must not quietly turn the exchange back on.
         if (this.noAuthentication) {
             return AuthenticationMode.None;
         }
 
-        if (hasClientCredentials && hasApiKey) {
-            throw new Error('Cannot specify both username/password and apiKey in the connection string');
-        }
+        this.assertNoConflictingCredentials();
 
-        // No credentials at all means the development client credentials.
-        if (hasClientCredentials || hasNoCredentials) {
-            return AuthenticationMode.ClientCredentials;
-        }
-
-        if (hasApiKey) {
+        if (this.hasApiKey) {
             return AuthenticationMode.ApiKey;
         }
 
+        // No credentials at all means the development client credentials.
+        if (this.hasClientCredentials || !this.hasUserCredentialPart) {
+            return AuthenticationMode.ClientCredentials;
+        }
+
         throw new Error('Incomplete authentication. Provide both username and password, or an apiKey, in the connection string');
+    }
+
+    /** Throws when both username/password and an API key are set. */
+    private assertNoConflictingCredentials(): void {
+        if (this.hasClientCredentials && this.hasApiKey) {
+            throw new Error('Cannot specify both username/password and apiKey in the connection string');
+        }
+    }
+
+    /** Whether an API key is set. */
+    private get hasApiKey(): boolean {
+        return !!this.apiKey;
+    }
+
+    /** Whether both the username and the password are set. */
+    private get hasClientCredentials(): boolean {
+        return !!this.username && !!this.password;
+    }
+
+    /** Whether either the username or the password is set, even if the other is missing. */
+    private get hasUserCredentialPart(): boolean {
+        return !!this.username || !!this.password;
     }
 
     /**
@@ -430,75 +482,59 @@ export class ChronicleConnectionStringBuilder {
 
         result += this.hosts.map(formatServerAddress).join(',');
 
-        const queryParameters: string[] = [];
-
-        if (this.apiKey) {
-            queryParameters.push(`apiKey=${encodeURIComponent(this.apiKey)}`);
-        }
-
-        if (this.noAuthentication) {
-            queryParameters.push(`auth=${ChronicleConnectionStringBuilder._noAuthenticationValue}`);
-        }
-
-        if (this.disableTls) {
-            queryParameters.push('disableTls=true');
-        }
-
-        if (this.skipCompatibilityCheck) {
-            queryParameters.push('skipCompatibilityCheck=true');
-        }
-
-        this.appendSkipKeepAlive(queryParameters);
-
-        if (this.hasExplicitSkipTlsValidation) {
-            queryParameters.push(`skipTlsValidation=${this.skipTlsValidation}`);
-        }
-
-        if (this.certificatePath) {
-            queryParameters.push(`certificatePath=${encodeURIComponent(this.certificatePath)}`);
-        }
-
-        if (this.certificatePassword) {
-            queryParameters.push(`certificatePassword=${encodeURIComponent(this.certificatePassword)}`);
-        }
-
-        if (this.caCertificatePath) {
-            queryParameters.push(`caCertificatePath=${encodeURIComponent(this.caCertificatePath)}`);
-        }
-
-        if (this._properties.has(ChronicleConnectionStringBuilder._loadBalancerKey)) {
-            queryParameters.push(`loadBalancer=${encodeURIComponent(this.loadBalancer)}`);
-        }
-
-        if (this.srvNameServer) {
-            queryParameters.push(`srvNameServer=${encodeURIComponent(this.srvNameServer)}`);
-        }
-
-        for (const [key, value] of this.propertiesWithoutSkipKeepAlive()) {
-            if (
-                key !== ChronicleConnectionStringBuilder._usernameKey &&
-                key !== ChronicleConnectionStringBuilder._passwordKey &&
-                key !== ChronicleConnectionStringBuilder._schemeKey &&
-                key !== ChronicleConnectionStringBuilder._apiKeyKey &&
-                key !== ChronicleConnectionStringBuilder._authKey &&
-                key !== ChronicleConnectionStringBuilder._skipCompatibilityCheckKey &&
-                key !== ChronicleConnectionStringBuilder._caCertificatePathKey &&
-                key !== ChronicleConnectionStringBuilder._disableTlsKey &&
-                key !== ChronicleConnectionStringBuilder._skipTlsValidationKey &&
-                key !== ChronicleConnectionStringBuilder._certificatePathKey &&
-                key !== ChronicleConnectionStringBuilder._certificatePasswordKey &&
-                key !== ChronicleConnectionStringBuilder._loadBalancerKey &&
-                key !== ChronicleConnectionStringBuilder._srvNameServerKey
-            ) {
-                queryParameters.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`);
-            }
-        }
+        const queryParameters = [
+            ...this.authenticationQueryParameters(),
+            ...this.flagQueryParameters(),
+            ...this.certificateQueryParameters(),
+            ...this.routingQueryParameters(),
+            ...this.customQueryParameters()
+        ];
 
         if (queryParameters.length > 0) {
             result += `?${queryParameters.join('&')}`;
         }
 
         return result;
+    }
+
+    private authenticationQueryParameters(): string[] {
+        const queryParameters: string[] = [];
+        if (this.apiKey) queryParameters.push(`apiKey=${encodeURIComponent(this.apiKey)}`);
+        if (this.noAuthentication) queryParameters.push(`auth=${ChronicleConnectionStringBuilder._noAuthenticationValue}`);
+        return queryParameters;
+    }
+
+    private flagQueryParameters(): string[] {
+        const queryParameters: string[] = [];
+        if (this.disableTls) queryParameters.push('disableTls=true');
+        if (this.skipCompatibilityCheck) queryParameters.push('skipCompatibilityCheck=true');
+        this.appendSkipKeepAlive(queryParameters);
+        if (this.hasExplicitSkipTlsValidation) queryParameters.push(`skipTlsValidation=${this.skipTlsValidation}`);
+        return queryParameters;
+    }
+
+    private certificateQueryParameters(): string[] {
+        const queryParameters: string[] = [];
+        if (this.certificatePath) queryParameters.push(`certificatePath=${encodeURIComponent(this.certificatePath)}`);
+        if (this.certificatePassword) queryParameters.push(`certificatePassword=${encodeURIComponent(this.certificatePassword)}`);
+        if (this.caCertificatePath) queryParameters.push(`caCertificatePath=${encodeURIComponent(this.caCertificatePath)}`);
+        return queryParameters;
+    }
+
+    private routingQueryParameters(): string[] {
+        const queryParameters: string[] = [];
+        if (this._properties.has(ChronicleConnectionStringBuilder._loadBalancerKey)) {
+            queryParameters.push(`loadBalancer=${encodeURIComponent(this.loadBalancer)}`);
+        }
+        if (this.srvNameServer) queryParameters.push(`srvNameServer=${encodeURIComponent(this.srvNameServer)}`);
+        return queryParameters;
+    }
+
+    /** The options the builder has no property for, passed through as they were given. */
+    private customQueryParameters(): string[] {
+        return this.propertiesWithoutSkipKeepAlive()
+            .filter(([key]) => !ChronicleConnectionStringBuilder._reservedKeys.has(key))
+            .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`);
     }
 
     private booleanOption(key: string, defaultValue: boolean): boolean {
@@ -555,60 +591,64 @@ export class ChronicleConnectionStringBuilder {
 
             const rest = value.slice(schemeSeparatorIndex + 3);
 
-            // The authority (userinfo + hosts) ends at the first '/' or '?'; parsing tolerates
-            // an optional trailing slash immediately before the query string this way.
-            const pathIndex = [rest.indexOf('/'), rest.indexOf('?')]
-                .filter(index => index >= 0)
-                .sort((first, second) => first - second)[0];
-            const authority = pathIndex === undefined ? rest : rest.slice(0, pathIndex);
-            let query = '';
-            if (pathIndex !== undefined) {
-                const queryIndex = rest.indexOf('?', pathIndex);
-                query = queryIndex === -1 ? '' : rest.slice(queryIndex + 1);
-            }
+            const { authority, query } = splitAuthorityAndQuery(rest);
 
-            // An at sign in the query means the user information held a separator that was not percent-encoded
-            // and spilled into it - unless the option is one that may hold one.
             const pairs = query.length === 0 ? [] : query.split('&');
-            if (pairs.some(pair => ChronicleConnectionStringBuilder.hasMisplacedAtSign(pair))) {
-                throw new Error('The user information must be percent-encoded: it contains a separator');
-            }
+            ChronicleConnectionStringBuilder.rejectMisplacedAtSign(pairs);
 
-            // The userinfo separator is the LAST '@' in the authority, so a host portion never
-            // legitimately containing '@' can't be confused for one.
-            const authoritySeparatorIndex = authority.lastIndexOf('@');
-            let hostList = authority;
-            if (authoritySeparatorIndex >= 0) {
-                const userInfo = authority.slice(0, authoritySeparatorIndex);
-                hostList = authority.slice(authoritySeparatorIndex + 1);
-
-                const parts = userInfo.split(':');
-                this.username = decodeURIComponent(parts[0]);
-                if (parts.length > 1) {
-                    this.password = decodeURIComponent(parts[1]);
-                }
-            }
-
-            const hosts = splitHostList(hostList).map(parseHostAndPort);
-            if (this.isSrv && hosts.length > 1) {
-                throw new Error(`${SRV_SCHEME} connection strings support only a single host, found ${hosts.length}`);
-            }
-            this.hosts = hosts;
+            this.applyAuthority(authority);
 
             // Percent-decoding only: a literal '+' stays a plus, like the .NET client, and the value is decoded once.
-            for (const pair of pairs) {
-                const equalsIndex = pair.indexOf('=');
-                if (equalsIndex <= 0) {
-                    continue;
-                }
-
-                const key = decodeURIComponent(pair.slice(0, equalsIndex));
-                this._properties.set(
-                    ChronicleConnectionStringBuilder._knownKeys.get(key.toLowerCase()) ?? key,
-                    decodeURIComponent(pair.slice(equalsIndex + 1)));
-            }
+            this.applyQueryOptions(pairs);
         } catch (error) {
             throw new Error(`Invalid Chronicle connection string: ${error}`);
+        }
+    }
+
+    /**
+     * An at sign in the query means the user information held a separator that was not percent-encoded
+     * and spilled into it - unless the option is one that may hold one.
+     */
+    private static rejectMisplacedAtSign(pairs: string[]): void {
+        if (pairs.some(pair => ChronicleConnectionStringBuilder.hasMisplacedAtSign(pair))) {
+            throw new Error('The user information must be percent-encoded: it contains a separator');
+        }
+    }
+
+    /**
+     * Sets the user information and the hosts of the authority, allowing a single host only for the SRV scheme.
+     */
+    private applyAuthority(authority: string): void {
+        // The userinfo separator is the LAST '@' in the authority, so a host portion never
+        // legitimately containing '@' can't be confused for one.
+        const separatorIndex = authority.lastIndexOf('@');
+        if (separatorIndex >= 0) {
+            const parts = authority.slice(0, separatorIndex).split(':');
+            this.username = decodeURIComponent(parts[0]);
+            if (parts.length > 1) {
+                this.password = decodeURIComponent(parts[1]);
+            }
+        }
+
+        const hosts = splitHostList(authority.slice(separatorIndex + 1)).map(parseHostAndPort);
+        if (this.isSrv && hosts.length > 1) {
+            throw new Error(`${SRV_SCHEME} connection strings support only a single host, found ${hosts.length}`);
+        }
+        this.hosts = hosts;
+    }
+
+    /** Stores each `key=value` pair as an option, folding a differently cased known key to its canonical spelling. */
+    private applyQueryOptions(pairs: string[]): void {
+        for (const pair of pairs) {
+            const equalsIndex = pair.indexOf('=');
+            if (equalsIndex <= 0) {
+                continue;
+            }
+
+            const key = decodeURIComponent(pair.slice(0, equalsIndex));
+            this._properties.set(
+                ChronicleConnectionStringBuilder._knownKeys.get(key.toLowerCase()) ?? key,
+                decodeURIComponent(pair.slice(equalsIndex + 1)));
         }
     }
 }
