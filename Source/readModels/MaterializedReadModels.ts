@@ -10,6 +10,7 @@ import { unlimitedPageSize } from './unlimitedPageSize.js';
 
 const defaultTake = 50;
 const maxInt32 = 2_147_483_647;
+const minInt32 = -2_147_483_648;
 
 /**
  * Implements {@link IMaterializedReadModels} by working with the Chronicle materialized read model gRPC service.
@@ -74,8 +75,8 @@ export class MaterializedReadModels implements IMaterializedReadModels {
     private toPageParams(skip: number, take: number): { page: number; pageSize: number; skipWithinPage: number } {
         // The wire carries int32 values and the .NET client types skip and take as int, so out-of-range input is refused.
         for (const [name, value] of [['skip', skip], ['take', take]] as const) {
-            if (!Number.isInteger(value) || value > maxInt32) {
-                throw new RangeError(`The ${name} must be an integer no greater than ${maxInt32}.`);
+            if (!Number.isInteger(value) || value < minInt32 || value > maxInt32) {
+                throw new RangeError(`The ${name} must be an integer between ${minInt32} and ${maxInt32}.`);
             }
         }
 

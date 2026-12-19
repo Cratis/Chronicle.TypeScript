@@ -134,6 +134,36 @@ describe('when the timeout plus grace period exceeds the client timer range', ()
     });
 });
 
+describe('when one event sequence fails while another is still waiting', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('should reject with the failure and stop waiting on the other sequence', async () => {
+        const failure = new ClientError('/WaitForCaughtUp', Status.INTERNAL, 'broken');
+        let release: () => void = () => undefined;
+        const failed = new Promise<void>(resolve => { release = resolve; });
+        const signals: AbortSignal[] = [];
+        const service = serviceWith(async (request, options) => {
+            signals.push(options!.signal!);
+            if (request.EventSequenceId === 'event-log') {
+                await failed;
+                throw failure;
+            }
+            return untilAborted(request, options);
+        });
+
+        const waiting = waitForProjectionsCaughtUp(asService(service), 'store', 'tenant', [
+            { id: 'a', eventSequenceId: 'event-log' },
+            { id: 'b', eventSequenceId: 'outbox' }
+        ], { timeoutMs: 2_147_483_448 }).catch(caught => caught);
+        release();
+
+        (await waiting).should.equal(failure);
+        signals.every(signal => signal.aborted).should.be.true;
+        vi.getTimerCount().should.equal(0);
+    });
+});
+
 describe('when the caller aborts the wait', () => {
     it('should reject with the abort reason', async () => {
         const controller = new AbortController();

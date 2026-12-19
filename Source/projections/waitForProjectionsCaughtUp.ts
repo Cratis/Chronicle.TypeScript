@@ -49,13 +49,19 @@ export async function waitForProjectionsCaughtUp(
         groups.set(target.eventSequenceId, ids);
     }
 
+    // When one sequence fails the whole wait fails, so the other sequences stop waiting instead of running to their deadline.
+    const siblings = new AbortController();
+    const signal = options.signal ? AbortSignal.any([options.signal, siblings.signal]) : siblings.signal;
     const results = await Promise.all([...groups].map(([eventSequenceId, ids]) => waitForSequence(observers, {
         EventStore: eventStore,
         Namespace: namespace,
         EventSequenceId: eventSequenceId,
         ObserverIds: [...ids],
         TimeoutMilliseconds: timeoutMs === Infinity ? 0n : BigInt(Math.max(1, Math.floor(timeoutMs)))
-    }, timeoutMs, options.signal)));
+    }, timeoutMs, signal).catch((error: unknown) => {
+        siblings.abort(error);
+        throw error;
+    })));
 
     return {
         isCaughtUp: results.every(result => result.isCaughtUp),

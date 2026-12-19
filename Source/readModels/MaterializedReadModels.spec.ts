@@ -112,6 +112,8 @@ describe('MaterializedReadModels', () => {
         it.each([
             ['take above int32', 0, 2_147_483_648],
             ['skip above int32', 2_147_483_648, 10],
+            ['take below int32', 0, -2_147_483_649],
+            ['skip below int32', -2_147_483_649, 10],
             ['fractional take', 0, 1.5],
             ['fractional skip', 0.5, 10],
             ['non-finite take', 0, Infinity]
