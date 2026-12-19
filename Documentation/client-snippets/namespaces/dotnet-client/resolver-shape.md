@@ -1,3 +1,5 @@
-```text
-TypeScript does not support this workflow yet.
+```typescript
+import { EventStoreNamespaceName, EventStoreNamespaceResolver } from '@cratis/chronicle';
+
+const sampleNamespaceResolver: EventStoreNamespaceResolver = () => EventStoreNamespaceName.default;
 ```
