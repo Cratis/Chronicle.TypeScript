@@ -128,7 +128,8 @@ export class ChronicleClient implements IChronicleClient {
             maxReceiveMessageSize: options.maxReceiveMessageSize ?? undefined,
             maxSendMessageSize: options.maxSendMessageSize ?? undefined,
             connectTimeout: options.connectTimeout,
-            multiplexObservation: options.multiplexObservation
+            multiplexObservation: options.multiplexObservation,
+            authentication: options.authentication
         });
 
         this._logger.info('Created Chronicle client', {

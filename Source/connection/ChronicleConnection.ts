@@ -53,6 +53,8 @@ import { createLoadBalancerStrategy } from './LoadBalancerStrategyFactory.js';
 import { MultiplexedObservationChannel, type IMultiplexedObservationService } from '../observation/multiplexed/MultiplexedObservationChannel.js';
 import { multiplexingReactors, multiplexingReducers, shouldMultiplexObservation } from './MultiplexedObservation.js';
 import { ITokenProvider, NoOpTokenProvider, OAuthTokenProvider } from './TokenProvider.js';
+import { externalTokenEndpoint } from './ExternalTokenEndpoint.js';
+import type { ChronicleAuthenticationOptions } from '../ChronicleAuthenticationOptions.js';
 
 /**
  * Configuration options for Chronicle connection.
@@ -109,9 +111,12 @@ export interface ChronicleConnectionOptions {
     correlationId?: string;
 
     /**
-     * Optional authentication authority URL. If not set, uses the Chronicle server itself.
+     * Optional explicit host override for the Chronicle server's token endpoint.
      */
     authority?: string;
+
+    /** Optional external OAuth authority, token endpoint and scope. */
+    authentication?: ChronicleAuthenticationOptions;
 }
 
 /**
@@ -125,6 +130,7 @@ export class ChronicleConnection implements ChronicleServices {
     private _compatibility!: CompatibilityPreflight;
     private readonly _connectionString: ChronicleConnectionString;
     private readonly _tokenProviders = new Map<string, ITokenProvider>();
+    private readonly _externalTokenProvider?: ITokenProvider;
     private readonly _addressResolver: ChronicleServerAddressResolver;
     private readonly _loadBalancerStrategy: ILoadBalancerStrategy;
     private readonly _tlsMaterial: ChronicleTlsMaterial;
@@ -151,6 +157,7 @@ export class ChronicleConnection implements ChronicleServices {
             throw new Error('Connection string must contain both username and password, or neither');
         }
 
+        this._externalTokenProvider = this.createExternalTokenProvider(_options.authentication);
         this._addressResolver = new ChronicleServerAddressResolver();
         // Loaded once, up front: a missing or unreadable certificate file fails the connection setup here rather
         // than on every reconnect - or not at all until validation is switched on.
@@ -484,11 +491,7 @@ export class ChronicleConnection implements ChronicleServices {
 
         // Custom credentials replace the gRPC channel's TLS settings.
         const channelHosts = this._options.credentials ? [] : remoteOnly(candidateHosts);
-        // OAuth uses the same validation setting as the default gRPC credentials. Token requests
-        // go to the explicit authority when set, otherwise to the selected server.
-        const tokenHosts = this._connectionString.apiKey || this._connectionString.noAuthentication
-            ? []
-            : remoteOnly(this._options.authority ? [new URL(this._options.authority).hostname] : candidateHosts);
+        const tokenHosts = remoteOnly(this.kernelTokenHosts(candidateHosts));
         if (channelHosts.length === 0 && tokenHosts.length === 0) return;
 
         this._warnedAboutSkippedTlsValidation = true;
@@ -505,6 +508,29 @@ export class ChronicleConnection implements ChronicleServices {
             { hosts: [...new Set([...channelHosts, ...tokenHosts])] });
     }
 
+    private kernelTokenHosts(candidateHosts: string[]): string[] {
+        // External OAuth requests always validate TLS, independently of the gRPC channel.
+        if (this._externalTokenProvider || !this.usesClientCredentials()) return [];
+        return this._options.authority ? [new URL(this._options.authority).hostname] : candidateHosts;
+    }
+
+    private usesClientCredentials(): boolean {
+        return !this._connectionString.noAuthentication && !this._connectionString.apiKey;
+    }
+
+    private createExternalTokenProvider(authentication?: ChronicleAuthenticationOptions): ITokenProvider | undefined {
+        const endpoint = externalTokenEndpoint(authentication);
+        if (!endpoint || !this.usesClientCredentials()) return undefined;
+        const { username, password } = this._connectionString;
+        const usesDevelopmentCredentials = username === ChronicleConnectionString.DEVELOPMENT_CLIENT &&
+            password === ChronicleConnectionString.DEVELOPMENT_CLIENT_SECRET;
+        const hasCredentials = username && password;
+        if (!hasCredentials || usesDevelopmentCredentials) {
+            throw new TypeError('External OAuth2 requires explicit client credentials other than the development credentials');
+        }
+        return OAuthTokenProvider.forExternalEndpoint(endpoint, username, password);
+    }
+
     private createTokenProvider(selected: ChronicleServerAddress): ITokenProvider {
         const hasUsername = !!this._connectionString.username;
         const hasApiKey = !!this._connectionString.apiKey;
@@ -517,6 +543,8 @@ export class ChronicleConnection implements ChronicleServices {
         if (hasApiKey) {
             return new NoOpTokenProvider();
         }
+
+        if (this._externalTokenProvider) return this._externalTokenProvider;
 
         if (hasUsername) {
             return this.createOAuthTokenProvider(selected, this._connectionString.username!, this._connectionString.password!);

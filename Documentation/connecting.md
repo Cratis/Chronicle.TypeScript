@@ -167,9 +167,23 @@ When a connection string has both an API key and a client id and secret, the API
 A connection string without credentials does not fail. The client falls back to the public development client id and secret, which work only against a development kernel. A server that rejects them fails the connection with `RejectedChronicleCredentials`; see [How the client connects and recovers](#how-the-client-connects-and-recovers).
 :::
 
+### Get tokens from an external authority
+
+When the kernel trusts an external issuer, pass `authentication` to `ChronicleOptions.fromConnectionString`. Keep the external issuer's client id and secret in the connection string, loaded from your application's secret store. The SDK never sends its development credentials to an external issuer.
+
+| Option | What it does |
+| --- | --- |
+| `authentication.authority` | Fetches `<authority>/.well-known/openid-configuration` and uses its `token_endpoint`. |
+| `authentication.tokenEndpoint` | Sends the token request directly to this URL. Takes precedence over `authority` and skips discovery. |
+| `authentication.scope` | Includes the supplied OAuth scope in the token request. Requires `authority` or `tokenEndpoint`. |
+
+If neither URL is configured, the client still requests tokens from `/connect/token` on the selected Chronicle server. External OAuth settings are not connection-string parameters and do not change API-key authentication.
+
+The authority and both explicit and discovered token endpoints must be absolute HTTPS URLs without user information. Discovery and token requests do not follow redirects. They always validate certificates using Node.js trust settings, even if the connection string sets `disableTls=true` or skips TLS validation for the kernel. The kernel's CA and client certificate settings do not apply to external requests.
+
 ## Secure the connection with TLS
 
-The client uses TLS unless the connection string sets `disableTls=true`. Chronicle serves gRPC and the token endpoint over TLS on one port.
+The client uses TLS unless the connection string sets `disableTls=true`. Chronicle serves gRPC and its own token endpoint over TLS on one port.
 
 :::danger[Validate server certificates on shared and production servers]
 Set `validateTls=true` (or `skipTlsValidation=false`) when connecting to anything other than a local development kernel. The default still accepts the development image's self-signed certificate, but it also accepts any other server certificate. Without validation, someone who intercepts the connection can read credentials and events.
@@ -177,7 +191,7 @@ Set `validateTls=true` (or `skipTlsValidation=false`) when connecting to anythin
 
 If you set both options, `skipTlsValidation` takes precedence regardless of order. Remove `skipTlsValidation=true` from an existing connection string before opting in with `validateTls=true`.
 
-Validation covers the gRPC channel, OAuth token requests, and load-balancer probes. When the server uses a private CA, add `caCertificatePath` alongside `validateTls=true`, for example:
+Validation covers the gRPC channel, OAuth token requests to the Chronicle server, and load-balancer probes. When the server uses a private CA, add `caCertificatePath` alongside `validateTls=true`, for example:
 
 ```text
 chronicle://chronicle.example.com:35000?validateTls=true&caCertificatePath=%2Fetc%2Fchronicle%2Fca.pem
@@ -187,7 +201,7 @@ With validation enabled, the server certificate must match the host name and cha
 
 When TLS validation is skipped for a non-loopback host, the client logs a warning through the configured [logger](./observability.md#application-diagnostics). It names the affected hosts and is logged once per connection, not on each call or reconnect. Loopback hosts (`localhost`, `127.0.0.0/8`, and `::1`) do not trigger the warning.
 
-For mutual TLS, set `certificatePath` to a PKCS#12 file or to a PEM file that holds the certificate chain and the private key. The client presents the certificate on the gRPC channel, on token requests and on the load balancer's probes. A wrong `certificatePassword`, or a key that does not belong to the certificate, fails the connection setup.
+For mutual TLS, set `certificatePath` to a PKCS#12 file or to a PEM file that holds the certificate chain and the private key. The client presents the certificate on the gRPC channel, on token requests to the Chronicle server and on the load balancer's probes. A wrong `certificatePassword`, or a key that does not belong to the certificate, fails the connection setup.
 
 Option names are matched without regard to case, boolean options accept only `true` and `false`, and a literal `+` in a value stays a plus. Percent-encode reserved characters in the user name and password; a connection string whose user information leaks a separator into the options is rejected.
 
@@ -201,7 +215,7 @@ List several hosts, or use `chronicle+srv://`, to connect to a clustered deploym
 chronicle://my-service:<secret>@chronicle-1.internal:35000,chronicle-2.internal:35000/?skipTlsValidation=false&loadBalancer=round-robin
 ```
 
-The client talks to one server at a time. It resolves SRV records again and picks a server with the `loadBalancer` strategy on every connection and reconnection attempt, so it follows membership changes. With client credentials, it requests tokens from the selected server too, so each server must serve `/connect/token`.
+The client talks to one server at a time. It resolves SRV records again and picks a server with the `loadBalancer` strategy on every connection and reconnection attempt, so it follows membership changes. With client credentials and no external token endpoint or authority, it requests tokens from the selected server too, so each server must serve `/connect/token`.
 
 ## How the client connects and recovers
 

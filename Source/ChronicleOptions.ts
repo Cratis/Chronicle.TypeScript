@@ -14,6 +14,7 @@ import type { ReadModelNamingPolicy } from './readModels/ReadModelNamingPolicy.j
 import type { ChronicleTelemetryOptions } from './telemetry/ChronicleTelemetryOptions.js';
 import type { IChronicleLogger } from './logging/IChronicleLogger.js';
 import type { EventStoreNamespaceResolver } from './EventStoreNamespaceResolver.js';
+import type { ChronicleAuthenticationOptions } from './ChronicleAuthenticationOptions.js';
 
 import type { ReadModelReactorActivator } from './readModels/ReadModelReactorActivator.js';
 import type { ReadModelReactorResultHandler } from './readModels/ReadModelReactorResultHandler.js';
@@ -32,6 +33,7 @@ type ChronicleOptionsConstructorParams = ReadModelReactorOptions & {
     telemetry?: ChronicleTelemetryOptions;
     logger?: IChronicleLogger;
     connectionString: ChronicleConnectionString;
+    authentication?: ChronicleAuthenticationOptions;
     skipKeepAlive?: boolean;
     programIdentifier?: string;
     softwareVersion?: string;
@@ -50,6 +52,7 @@ type ChronicleOptionsConstructorParams = ReadModelReactorOptions & {
 };
 
 type ChronicleOptionsFactoryParams = ReadModelReactorOptions & {
+    authentication?: ChronicleAuthenticationOptions;
     concurrencyScopeStrategy?: ConcurrencyScopeStrategy;
     namespaceResolver?: EventStoreNamespaceResolver;
     eventEnrichmentProviders?: readonly EventEnrichmentProvider[];
@@ -192,9 +195,13 @@ export class ChronicleOptions {
      */
     readonly multiplexObservation: boolean;
 
+    /** Configures an external token source for client credentials; absent uses the Chronicle server. */
+    readonly authentication?: ChronicleAuthenticationOptions;
+
     private constructor(options: ChronicleOptionsConstructorParams) {
         this.namespaceResolver = options.namespaceResolver;
         this.connectionString = options.connectionString;
+        this.authentication = options.authentication && { ...options.authentication };
         this.skipKeepAlive = options.skipKeepAlive === true;
         this.programIdentifier = options.programIdentifier ?? 'Unknown';
         this.softwareVersion = options.softwareVersion ?? '0.0.0';
@@ -309,6 +316,7 @@ export class ChronicleOptions {
         return new ChronicleOptions({
             namespaceResolver: factoryOptions.namespaceResolver,
             connectionString: parsed,
+            authentication: factoryOptions.authentication,
             skipKeepAlive: ChronicleOptions.shouldSkipKeepAlive(parsed, options),
             clientArtifactsProvider: factoryOptions.clientArtifactsProvider,
             discoveryPatterns: factoryOptions.discoveryPatterns,

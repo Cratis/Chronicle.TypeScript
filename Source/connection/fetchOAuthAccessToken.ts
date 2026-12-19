@@ -5,24 +5,34 @@ import * as http from 'http';
 import * as https from 'https';
 import { ChronicleTlsMaterial } from './ChronicleTlsMaterial.js';
 
-/**
- * The shape of a successful OAuth2 token response.
- */
+const externalOAuthErrorCodes = new Set([
+    'invalid_request', 'invalid_client', 'invalid_grant', 'unauthorized_client', 'unsupported_grant_type', 'invalid_scope'
+]);
+
 export class OAuthTokenHttpError extends Error {
     readonly errorCode?: string;
 
-    constructor(readonly statusCode: number, body: string) {
-        super(`Token request failed with status ${statusCode}: ${body}`);
+    constructor(readonly statusCode: number, body: string, redactBody = false) {
+        const errorCode = readOAuthErrorCode(body);
+        const safeCode = externalOAuthErrorCodes.has(errorCode ?? '') ? errorCode : undefined;
+        const details = redactBody ? safeCode : body;
+        super(`Token request failed with status ${statusCode}${details !== undefined ? `: ${details}` : ''}`);
         this.name = 'OAuthTokenHttpError';
-        try {
-            const parsed = JSON.parse(body) as { error?: unknown };
-            if (parsed && typeof parsed.error === 'string') this.errorCode = parsed.error;
-        } catch {
-            // A proxy may return HTML or plain text instead of an OAuth error response.
-        }
+        this.errorCode = redactBody ? safeCode : errorCode;
     }
 }
 
+function readOAuthErrorCode(body: string): string | undefined {
+    try {
+        const parsed = JSON.parse(body) as { error?: unknown } | null;
+        return typeof parsed?.error === 'string' ? parsed.error : undefined;
+    } catch {
+        // A proxy may return HTML or plain text instead of an OAuth error response.
+        return undefined;
+    }
+}
+
+/** The shape of a successful OAuth2 token response. */
 export interface OAuthTokenResponse {
     access_token: string;
 
@@ -45,10 +55,7 @@ export function fetchOAuthAccessToken(
     skipTlsValidation: boolean,
     tlsMaterial: ChronicleTlsMaterial = ChronicleTlsMaterial.None
 ): Promise<OAuthTokenResponse> {
-    const params = new URLSearchParams();
-    params.append('grant_type', 'client_credentials');
-    params.append('client_id', clientId);
-    params.append('client_secret', clientSecret);
+    const params = clientCredentialsBody(clientId, clientSecret);
 
     const body = params.toString();
 
@@ -100,6 +107,10 @@ export function fetchOAuthAccessToken(
         request.write(body);
         request.end();
     });
+}
+
+export function clientCredentialsBody(clientId: string, clientSecret: string): URLSearchParams {
+    return new URLSearchParams({ grant_type: 'client_credentials', client_id: clientId, client_secret: clientSecret });
 }
 
 /**
