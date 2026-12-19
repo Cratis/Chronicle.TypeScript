@@ -25,7 +25,8 @@ function throwIfPropertyIsMissing(eventType: Function, paths: string[]): void {
     for (const path of paths) {
         let current: JsonSchema | undefined = schema;
         for (const segment of path.split('.')) {
-            if (isScalar(current)) throw new PropertyDoesNotExistOnEventType(getEventTypeFor(eventType).id.value, path);
+            // Inherited object members are never event properties, whatever the schema describes.
+            if (segment in Object.prototype || isScalar(current)) throw new PropertyDoesNotExistOnEventType(getEventTypeFor(eventType).id.value, path);
             const properties: Record<string, JsonSchema> | undefined = current?.items?.properties ?? current?.properties;
             if (!properties || Object.keys(properties).length === 0) break;
             current = Object.hasOwn(properties, segment) ? properties[segment] : undefined;

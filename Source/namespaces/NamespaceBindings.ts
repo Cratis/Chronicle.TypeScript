@@ -69,7 +69,7 @@ export class NamespaceBindings {
     private toBinding(requested: string, response: NamespaceBindingResponse | undefined): NamespaceBinding {
         if (!response || response.ProtocolVersion !== supportedProtocolVersion || !response.Namespace) throw new NamespaceBindingsNotSupported();
         // A binding for another namespace must never be mistaken for the one asked about; names compare without case.
-        if (response.Namespace.toLowerCase() !== requested.toLowerCase()) throw new NamespaceBindingsNotSupported();
+        if (!equalsOrdinalIgnoreCase(response.Namespace, requested)) throw new NamespaceBindingsNotSupported();
         const status = toStatus(response.Status);
         const incarnation = status === NamespaceBindingStatus.open ? fromContractsGuid(response.Incarnation) : undefined;
         if (incarnation?.equals(Guid.empty)) throw new NamespaceBindingsNotSupported();
@@ -82,6 +82,20 @@ export class NamespaceBindings {
             protocolVersion: response.ProtocolVersion
         };
     }
+}
+
+/** Compares like .NET StringComparison.OrdinalIgnoreCase, the kernel's comparison: per UTF-16 unit, simple uppercase mapping. */
+function equalsOrdinalIgnoreCase(first: string, second: string): boolean {
+    if (first.length !== second.length) return false;
+    for (let index = 0; index < first.length; index++) {
+        if (upper(first[index]) !== upper(second[index])) return false;
+    }
+    return true;
+}
+
+function upper(unit: string): string {
+    const mapped = unit.toUpperCase();
+    return mapped.length === 1 ? mapped : unit;
 }
 
 function nameOf(namespace: string | EventStoreNamespaceName): string {

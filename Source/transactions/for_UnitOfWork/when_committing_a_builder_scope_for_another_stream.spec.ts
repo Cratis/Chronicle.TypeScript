@@ -41,6 +41,12 @@ describe('when committing a builder scope for another stream of the event source
             eventStream: 'Payment',
             concurrencyScope: new ConcurrencyScopeBuilder().forEventSource(UowOrder, 'Items').build()
         });
+        // An equal scope without the definition link must not replace the linked one.
+        unitOfWork.addEvent(new EventSequenceId('outbox'), 'order-1', {}, {
+            eventSource: UowOrder as never,
+            eventStream: 'Payment',
+            concurrencyScope: new ConcurrencyScopeBuilder().withEventSourceType('UowOrder').withEventStreamType('Items').build()
+        });
         error = await unitOfWork.commit().catch(caught => caught);
     });
 

@@ -184,7 +184,18 @@ describe('when a removal path goes below a scalar or names an inherited key', ()
     };
     const cases: [string, new () => IConstraint][] = [
         ['below a scalar', declare('BelowScalarRemoval', event => (event.tag as unknown as { length: number }).length)],
-        ['an inherited key', declare('InheritedKeyRemoval', event => (event as unknown as { constructor: unknown }).constructor)]
+        ['an inherited key', declare('InheritedKeyRemoval', event => (event as unknown as { constructor: unknown }).constructor)],
+        ['an inherited key of an event without declared properties', (() => {
+            class EmptyRemoval implements IConstraint {
+                define(builder: IConstraintBuilder): void {
+                    builder.unique(tags => tags.withName('Tags').on(TagAdded, event => event.tag)
+                        .withMode(UniqueConstraintMode.PerValue)
+                        .removedWith(TagsCleared, event => (event as unknown as { constructor: string }).constructor));
+                }
+            }
+            constraint('EmptyInheritedKeyRemoval')(EmptyRemoval);
+            return EmptyRemoval;
+        })()]
     ];
 
     for (const [reason, declared] of cases) {

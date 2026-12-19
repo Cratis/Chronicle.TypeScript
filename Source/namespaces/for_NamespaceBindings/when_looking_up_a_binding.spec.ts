@@ -62,3 +62,12 @@ describe('when looking up a binding the client cannot trust', () => {
         });
     }
 });
+
+describe('when the binding names a namespace the kernel compares as different', () => {
+    it('should say bindings are not supported for the Kelvin sign against k', async () => {
+        const kernel = new a_kernel_namespaces_service();
+        kernel.binding = aBindingResponse({ Namespace: 'tenant-\u212A' });
+        const error = await kernel.bindings.lookup('tenant-k').catch(caught => caught);
+        error.should.be.instanceOf(NamespaceBindingsNotSupported);
+    });
+});

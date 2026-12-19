@@ -10,7 +10,7 @@ import { EventForEventSourceId } from '../eventSequences/EventForEventSourceId.j
 import { EventSequence } from '../eventSequences/EventSequence.js';
 import { EventSequenceId } from '../eventSequences/EventSequenceId.js';
 import { planDerivedGuards, resolveBatchRouting } from '../eventSequences/resolveEventSourceRouting.js';
-import { copyConcurrencyScope } from '../eventSequences/ConcurrencyScopeBuilder.js';
+import { copyConcurrencyScope, getConcurrencyScopeDefinition } from '../eventSequences/ConcurrencyScopeBuilder.js';
 import { validateConcurrencyScopeRoutes } from '../eventSequences/validateConcurrencyScopeRoute.js';
 import { ensureNamedTagBatchIsSupported } from '../eventSequences/ensureNamedTagBatchIsSupported.js';
 import { IEventStore } from '../IEventStore.js';
@@ -317,6 +317,11 @@ export class UnitOfWork implements IUnitOfWork {
         const scopes = this._concurrencyScopes.get(id.value) ?? new Map<string, ConcurrencyScope>();
         const enrolled = scopes.get(key);
         if (enrolled !== undefined && !concurrencyScopesAreEqual(enrolled, scope)) throw new ConflictingConcurrencyScopesInUnitOfWork(id.value);
+        const enrolledDefinition = enrolled && getConcurrencyScopeDefinition(enrolled);
+        const definition = getConcurrencyScopeDefinition(scope);
+        if (enrolledDefinition && definition && enrolledDefinition !== definition) throw new ConflictingConcurrencyScopesInUnitOfWork(id.value);
+        // An equal scope without a definition link must not replace one that has it, or route validation would be lost.
+        if (enrolledDefinition) return;
         scopes.set(key, copyConcurrencyScope(scope));
         this._concurrencyScopes.set(id.value, scopes);
     }
