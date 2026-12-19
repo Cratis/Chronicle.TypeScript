@@ -746,18 +746,23 @@ export class Reducers implements IReducers {
 }
 
 /**
+ * Determines whether an operation is a standalone replay notification, which has no pending kernel delivery to acknowledge.
+ * @param operation - The delivered operation.
+ * @param partitions - The partitions of the operation.
+ * @returns True if the operation only announces a replay transition.
+ */
+function isStandaloneReplayNotification(operation: ReduceOperationMessage, partitions: readonly DeliveredPartition[]): boolean {
+    return operation.ReplayState !== ReplayState.REPLAY_STATE_None && !operation.DeliveryId
+        && partitions.every(partition => !partition.events.length);
+}
+
+/**
  * Creates the result of a reduce operation: one result per event source for a page, or the legacy single-partition fields.
  * @param operation - The delivered operation.
  * @param partitions - The partitions of the operation.
  * @param outcomes - The outcome of each partition, in the same order.
  * @returns The {@link ReducerMessage}.
  */
-// Standalone replay notifications have no pending kernel delivery to acknowledge.
-function isStandaloneReplayNotification(operation: ReduceOperationMessage, partitions: readonly DeliveredPartition[]): boolean {
-    return operation.ReplayState !== ReplayState.REPLAY_STATE_None && !operation.DeliveryId
-        && partitions.every(partition => !partition.events.length);
-}
-
 function toResultMessage(operation: ReduceOperationMessage, partitions: readonly DeliveredPartition[],
     outcomes: readonly ReductionOutcome[]): ReducerMessage {
     if (!isPage(operation)) return outcomes[0].toMessage(operation.Partition, operation.DeliveryId ?? 0n);
