@@ -75,6 +75,35 @@ describe('MaterializedReadModels', () => {
         });
     });
 
+    describe('when requesting a window of instances', () => {
+        class Model { position = 0; }
+        const stored = Array.from({ length: 30 }, (_, position) => JSON.stringify({ position }));
+        const pageOf = (request: { Page?: number; PageSize?: number }) => {
+            const start = (request.Page ?? 0) * (request.PageSize ?? 0);
+            return { Instances: stored.slice(start, start + (request.PageSize ?? 0)) };
+        };
+        const connection = { materializedReadModels: {
+            getInstances: async (request: Partial<GetInstancesRequest>) => pageOf(request),
+            observeInstances: async function* (request: Partial<ObserveInstancesRequest>) { yield pageOf(request); }
+        } } as unknown as ChronicleConnection;
+        const readModels = new MaterializedReadModels('store', 'tenant', connection);
+
+        it.each([
+            ['a page-aligned skip', 10, 10, 10, 20],
+            ['a skip that is not a multiple of take', 5, 10, 5, 15],
+            ['a skip past the end of the instances', 25, 10, 25, 30],
+            ['an unlimited take with a skip', 7, 0, 7, 30],
+            ['a negative skip', -3, 10, 0, 10]
+        ])('should return exactly the requested instances for %s', async (_case, skip, take, from, to) => {
+            const expected = Array.from({ length: to - from }, (_, index) => from + index);
+            const read = await readModels.getInstances(Model, skip, take);
+            const observed = (await readModels.observeInstances(Model, skip, take)[Symbol.asyncIterator]().next()).value as Model[];
+
+            expect(read.map(instance => instance.position)).toEqual(expected);
+            expect(observed.map(instance => instance.position)).toEqual(expected);
+        });
+    });
+
     describe('when reading compliance-bearing read models', () => {
         class ProjectedCustomer { id = ''; ssn = ''; }
         field(String)(ProjectedCustomer.prototype, 'id');
