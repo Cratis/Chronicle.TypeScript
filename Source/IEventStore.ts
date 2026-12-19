@@ -8,6 +8,8 @@ import { EventStoreName } from './EventStoreName.js';
 import type { ArtifactRegistrationResult } from './ArtifactRegistrationResult.js';
 import { EventStoreNamespaceName } from './EventStoreNamespaceName.js';
 import type { IEventSources } from './eventSources/IEventSources.js';
+import type { Guid } from '@cratis/fundamentals';
+import type { NamespaceBinding } from './namespaces/NamespaceBinding.js';
 import { IEventTypes } from './events/IEventTypes.js';
 import { IConstraints } from './events/constraints/IConstraints.js';
 import { IProjections } from './projections/IProjections.js';
@@ -143,4 +145,28 @@ export interface IEventStore {
      * @returns An array of namespace names.
      */
     getNamespaces(): Promise<EventStoreNamespaceName[]>;
+
+    /**
+     * Looks up an authorized snapshot of an existing namespace: its canonical name, lifecycle status and, while open,
+     * its current incarnation. The lookup never creates or recreates the namespace.
+     * Optional so custom {@link IEventStore} implementations keep compiling; the built-in `EventStore` always provides it.
+     * @param namespace - The namespace to look up.
+     * @returns The {@link NamespaceBinding}.
+     * @throws {@link NamespaceBindingsNotSupported} when the kernel cannot safely supply a binding.
+     */
+    lookupNamespaceBinding?(namespace: string | EventStoreNamespaceName): Promise<NamespaceBinding>;
+
+    /**
+     * Removes a namespace together with its observers, their reminders and the data Chronicle stores for it. Clients
+     * connected to the namespace must stop using it first. Removing a namespace that does not exist does nothing; the
+     * default namespace cannot be removed. With an incarnation, the namespace is removed only when that incarnation is
+     * the current one: a different current incarnation refuses the removal and changes nothing, and removing an
+     * incarnation that is already removed succeeds.
+     * Optional so custom {@link IEventStore} implementations keep compiling; the built-in `EventStore` always provides it.
+     * @param namespace - The namespace to remove.
+     * @param incarnation - The incarnation the caller means to remove, for example from {@link lookupNamespaceBinding}.
+     * @throws {@link RangeError} when the incarnation is empty.
+     * @throws {@link NamespaceBindingsNotSupported} when an incarnation is given and the kernel cannot check it. Nothing was removed.
+     */
+    removeNamespace?(namespace: string | EventStoreNamespaceName, incarnation?: string | Guid): Promise<void>;
 }

@@ -62,6 +62,7 @@ export * from './seeding/index.js';
 export * from './readModels/index.js';
 export * from './projections/index.js';
 export * from './jobs/index.js';
+export * from './namespaces/index.js';
 export * from './patterns/index.js';
 export * from './webhooks/index.js';
 export * from './externalServices/index.js';
