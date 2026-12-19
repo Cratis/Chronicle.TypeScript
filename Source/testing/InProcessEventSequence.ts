@@ -268,6 +268,13 @@ export class InProcessEventSequence implements IEventSequence {
         return this._history.filter(event => event.context.sequenceNumber >= sequence.value && filter.matches(event)).map(event => this.snapshot(event));
     }
 
+    async getPage(): Promise<never> { throw this.unsupported('getPage', this.id.value, 'Paged reads are not fixture-backed.'); }
+    async getLatest(): Promise<never> { throw this.unsupported('getLatest', this.id.value, 'Paged reads are not fixture-backed.'); }
+    async getMetadataAt(): Promise<never> { throw this.unsupported('getMetadataAt', this.id.value, 'Metadata reads require kernel identity resolution.'); }
+    async getFromSequenceNumberWithErasedProperties(): Promise<never> {
+        throw this.unsupported('getFromSequenceNumberWithErasedProperties', this.id.value, 'Erased property paths require kernel compliance metadata.');
+    }
+
     async appendOnce(): Promise<never> { throw this.unsupported('appendOnce', this.id.value, 'Idempotent appends require kernel storage.'); }
     async appendManyOnce(): Promise<never> { throw this.unsupported('appendManyOnce', this.id.value, 'Idempotent appends require kernel storage.'); }
     async revise(): Promise<never> { throw this.unsupported('revise', this.id.value, 'Revisions require kernel storage.'); }

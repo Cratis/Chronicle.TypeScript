@@ -54,3 +54,16 @@ export type {
     ScheduledEvent
 } from './ScheduledAppends.js';
 export { ScheduledAppendsNotSupported } from './ScheduledAppendsNotSupported.js';
+export { EventSequenceReadDirection } from './EventSequenceReadDirection.js';
+export type { EventSequenceFilter } from './EventSequenceFilter.js';
+export type { EventSequencePageRequest } from './EventSequencePageRequest.js';
+export type { EventSequencePage } from './EventSequencePage.js';
+export { maxEventMetadataLocators } from './EventMetadata.js';
+export type { EventMetadata } from './EventMetadata.js';
+export type { ResolvedIdentity } from './ResolvedIdentity.js';
+export { InitiatorType } from './InitiatorType.js';
+export { IdentityResolution } from './IdentityResolution.js';
+export { TooManyEventLocators } from './TooManyEventLocators.js';
+export { EventMetadataReadsNotSupported } from './EventMetadataReadsNotSupported.js';
+export { ErasedPropertiesReadsNotSupported } from './ErasedPropertiesReadsNotSupported.js';
+export { PagedReadsNotSupported } from './PagedReadsNotSupported.js';
