@@ -7,7 +7,7 @@ import type { EventSourceDefinition } from '../../eventSources/EventSourceDefini
 import { eventSource, eventStream } from '../../eventSources/eventSource.js';
 import type { IEventSources } from '../../eventSources/IEventSources.js';
 import { ResolvedEventRouting } from '../../eventSources/ResolvedEventRouting.js';
-import { ConcurrencyScopeBuilder } from '../ConcurrencyScopeBuilder.js';
+import { ConcurrencyScopeBuilder, copyConcurrencyScope } from '../ConcurrencyScopeBuilder.js';
 import { ConcurrencyScopeStreamDoesNotMatchAppend } from '../ConcurrencyScopeStreamDoesNotMatchAppend.js';
 import { validateConcurrencyScopeRoute, validateConcurrencyScopeRoutes } from '../validateConcurrencyScopeRoute.js';
 
@@ -41,6 +41,15 @@ describe('when validating a scope against the append route', () => {
     it('should refuse it in a batch before anything is sent', () => {
         (() => validateConcurrencyScopeRoutes(new Map([['order-1', itemsScope]]), [{ eventSourceId: 'order-1' }], [routeTo(RouteOrder, 'Payment')]))
             .should.throw(ConcurrencyScopeStreamDoesNotMatchAppend);
+    });
+
+    it('should refuse it through a copy of the scope', () => {
+        (() => validateConcurrencyScopeRoute(copyConcurrencyScope(itemsScope), routeTo(RouteOrder, 'Payment'))).should.throw(ConcurrencyScopeStreamDoesNotMatchAppend);
+    });
+
+    it('should treat the All stream as no stream', () => {
+        const all = new ConcurrencyScopeBuilder().forEventSource(RouteOrder).withEventStreamType('All').build();
+        (() => validateConcurrencyScopeRoute(all, routeTo(RouteOrder, 'Payment'))).should.not.throw();
     });
 
     it('should accept an append to the same stream', () => {

@@ -18,19 +18,25 @@ function resolvePropertyPath<T>(accessor: PropertyAccessor<T>): string {
 
 /**
  * Throws when the schema of an event type declares its properties and a path names one it does not have.
- * Segments below a property whose shape the schema does not describe are not checked.
+ * Segments below a property whose shape the schema does not describe are not checked; a segment below a scalar is refused.
  */
 function throwIfPropertyIsMissing(eventType: Function, paths: string[]): void {
     const schema = getEventTypeJsonSchemaFor(eventType);
     for (const path of paths) {
         let current: JsonSchema | undefined = schema;
         for (const segment of path.split('.')) {
+            if (isScalar(current)) throw new PropertyDoesNotExistOnEventType(getEventTypeFor(eventType).id.value, path);
             const properties: Record<string, JsonSchema> | undefined = current?.items?.properties ?? current?.properties;
             if (!properties || Object.keys(properties).length === 0) break;
-            current = properties[segment];
+            current = Object.hasOwn(properties, segment) ? properties[segment] : undefined;
             if (!current) throw new PropertyDoesNotExistOnEventType(getEventTypeFor(eventType).id.value, path);
         }
     }
+}
+
+function isScalar(schema: JsonSchema | undefined): boolean {
+    const type = schema?.items?.type ?? schema?.type;
+    return type !== undefined && type !== 'object' && type !== 'array';
 }
 
 /** Captured definition of a unique constraint event entry. */

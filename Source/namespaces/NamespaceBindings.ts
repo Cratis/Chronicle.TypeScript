@@ -28,18 +28,19 @@ export class NamespaceBindings {
      * @throws {@link NamespaceBindingsNotSupported} when the kernel cannot safely supply a binding.
      */
     async lookup(namespace: string | EventStoreNamespaceName): Promise<NamespaceBinding> {
+        const name = nameOf(namespace);
         const response = await whenSupported(() => this._namespaces.lookupNamespaceBinding({
             EventStore: this._eventStore.value,
-            Namespace: nameOf(namespace)
+            Namespace: name
         }));
-        return this.toBinding(ensureQuerySuccess('look up namespace binding', response) as NamespaceBindingResponse | undefined);
+        return this.toBinding(name, ensureQuerySuccess('look up namespace binding', response) as NamespaceBindingResponse | undefined);
     }
 
     /**
      * Removes a namespace, or only the given incarnation of it.
      * @param namespace - The namespace to remove.
      * @param incarnation - The incarnation the caller means to remove; omit to remove whatever is current.
-     * @throws {@link RangeError} when the incarnation is empty.
+     * @throws {@link RangeError} when the incarnation is not a Guid or is empty.
      * @throws {@link NamespaceBindingsNotSupported} when an incarnation is given and the kernel cannot check it. Nothing was removed.
      */
     async remove(namespace: string | EventStoreNamespaceName, incarnation?: string | Guid): Promise<void> {
@@ -50,21 +51,25 @@ export class NamespaceBindings {
             return;
         }
 
-        const pinned = Guid.as(incarnation);
-        if (pinned.equals(Guid.empty)) throw new RangeError('The incarnation to remove must not be empty.');
+        if (typeof incarnation === 'string' && !Guid.isGuid(incarnation)) throw new RangeError(`The incarnation '${incarnation}' is not a Guid.`);
+        const pinned = typeof incarnation === 'string' ? Guid.parse(incarnation) : incarnation;
+        const encoded = toContractsGuid(pinned);
+        if (encoded.lo === 0n && encoded.hi === 0n) throw new RangeError('The incarnation to remove must not be empty.');
 
         // The route itself is the guard: a kernel that cannot check the incarnation answers Unimplemented for it, so it
         // never turns into an unpinned removal.
         const response = await whenSupported(() => this._namespaces.removeNamespaceIncarnation({
             EventStore: this._eventStore.value,
             Namespace: name,
-            Incarnation: toContractsGuid(pinned)
+            Incarnation: encoded
         }));
         ensureCommandSuccess('remove namespace incarnation', response);
     }
 
-    private toBinding(response: NamespaceBindingResponse | undefined): NamespaceBinding {
+    private toBinding(requested: string, response: NamespaceBindingResponse | undefined): NamespaceBinding {
         if (!response || response.ProtocolVersion !== supportedProtocolVersion || !response.Namespace) throw new NamespaceBindingsNotSupported();
+        // A binding for another namespace must never be mistaken for the one asked about; names compare without case.
+        if (response.Namespace.toLowerCase() !== requested.toLowerCase()) throw new NamespaceBindingsNotSupported();
         const status = toStatus(response.Status);
         const incarnation = status === NamespaceBindingStatus.open ? fromContractsGuid(response.Incarnation) : undefined;
         if (incarnation?.equals(Guid.empty)) throw new NamespaceBindingsNotSupported();

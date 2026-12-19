@@ -94,6 +94,13 @@ describe('when building a narrowed concurrency scope without a sequence number',
     });
 });
 
+describe('when building a concurrency scope that names only wildcards', () => {
+    it('should carry no expectation', () => {
+        new ConcurrencyScopeBuilder().withEventStreamType('All').withEventStreamId('Default').withEventSourceType('Default').build()
+            .sequenceNumber.should.equal(EventSequenceNumber.unset.value);
+    });
+});
+
 describe('when building a concurrency scope for a class that is not an event type', () => {
     it('should refuse it', () => {
         (() => new ConcurrencyScopeBuilder().withEventType(NotAnEventType)).should.throw('is not decorated with @eventType()');

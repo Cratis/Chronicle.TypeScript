@@ -45,14 +45,20 @@ describe('when removing a pinned incarnation on a kernel that cannot check it', 
     it('should never fall back to an unpinned removal', () => kernel.calls.map(call => call.operation).should.deep.equal(['removeIncarnation']));
 });
 
-describe('when removing an empty incarnation', () => {
-    let kernel: a_kernel_namespaces_service;
-    let error: unknown;
-    beforeEach(async () => {
-        kernel = new a_kernel_namespaces_service();
-        error = await kernel.bindings.remove('tenant-a', Guid.empty).catch(caught => caught);
-    });
+describe('when removing an incarnation that is not a usable Guid', () => {
+    const cases: [string, string | Guid][] = [
+        ['an empty Guid', Guid.empty],
+        ['an empty Guid string', Guid.empty.toString()],
+        ['a string that is not a Guid', 'not-a-guid'],
+        ['an empty string', '']
+    ];
 
-    it('should refuse it', () => error.should.be.instanceOf(RangeError));
-    it('should not call the kernel', () => kernel.calls.should.be.empty);
+    for (const [reason, value] of cases) {
+        it(`should refuse ${reason} without calling the kernel`, async () => {
+            const kernel = new a_kernel_namespaces_service();
+            const error = await kernel.bindings.remove('tenant-a', value).catch(caught => caught);
+            error.should.be.instanceOf(RangeError);
+            kernel.calls.should.be.empty;
+        });
+    }
 });

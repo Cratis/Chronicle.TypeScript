@@ -21,6 +21,30 @@ export function getConcurrencyScopeDefinition(scope: ConcurrencyScope): Function
 }
 
 /**
+ * Copies a concurrency scope, keeping the event source definition it was built for.
+ * @param scope - The concurrency scope.
+ * @returns An independent copy that validates like the original.
+ */
+export function copyConcurrencyScope(scope: ConcurrencyScope): ConcurrencyScope {
+    const copy: ConcurrencyScope = { ...scope, ...(scope.eventTypes ? { eventTypes: [...scope.eventTypes] } : {}) };
+    const definition = definitions.get(scope);
+    if (definition) definitions.set(copy, definition);
+    return copy;
+}
+
+/**
+ * Gets the event stream type a scope narrows to, treating wildcards ('' and 'All') as no narrowing, as .NET does.
+ * @param eventStreamType - The scope's event stream type.
+ * @returns The stream type, or undefined when it does not narrow.
+ */
+export function narrowingEventStreamType(eventStreamType: string | undefined): string | undefined {
+    return eventStreamType === undefined || eventStreamType === '' || eventStreamType === 'All' ? undefined : eventStreamType;
+}
+
+const narrowingEventStreamId = (value: string | undefined) => value === undefined || value === '' || value === 'Default' ? undefined : value;
+const narrowingEventSourceType = (value: string | undefined) => value === undefined || value === '' || value === 'Default' ? undefined : value;
+
+/**
  * Builds a {@link ConcurrencyScope} for an append. Mirrors the .NET ConcurrencyScopeBuilder.
  * A narrowed scope without a sequence number expects no matching event, as .NET does for an incomplete scope.
  * A builder that narrows nothing and sets no sequence number builds a scope that carries no expectation.
@@ -147,8 +171,10 @@ export class ConcurrencyScopeBuilder {
      */
     build(): ConcurrencyScope {
         const eventTypes = [...new Map(this._eventTypes.map(eventType => [eventType.toString(), eventType])).values()];
-        const narrowed = this._eventSourceId !== undefined || this._eventStreamType !== undefined || this._eventStreamId !== undefined ||
-            this._eventSourceType !== undefined || eventTypes.length > 0;
+        // Wildcards narrow nothing, as in .NET ReadProtectionPredicate.Normalize.
+        const narrowed = this._eventSourceId !== undefined || narrowingEventStreamType(this._eventStreamType) !== undefined ||
+            narrowingEventStreamId(this._eventStreamId) !== undefined || narrowingEventSourceType(this._eventSourceType) !== undefined ||
+            eventTypes.length > 0;
         const sequenceNumber = narrowed && this._sequenceNumber === EventSequenceNumber.unset.value
             ? EventSequenceNumber.beforeFirst.value
             : this._sequenceNumber;

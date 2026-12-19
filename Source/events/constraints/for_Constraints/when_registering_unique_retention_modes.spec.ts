@@ -17,7 +17,7 @@ import { PropertyDoesNotExistOnEventType } from '../PropertyDoesNotExistOnEventT
 
 chai.should();
 
-class TagAdded { tag = ''; }
+class TagAdded { tag = ''; label = ''; }
 class TagRemoved { tag = ''; }
 class TagsCleared {}
 for (const [type, id] of [
@@ -130,7 +130,7 @@ describe('when a later removal declaration names another value', () => {
                 .withMode(UniqueConstraintMode.PerValue)
                 .removedWith(TagAdded, event => event.tag)
                 .removedWith(TagRemoved, event => event.tag)
-                .removedWith(TagAdded, event => (event as unknown as { tag: string }).tag));
+                .removedWith(TagAdded, event => event.label));
         }
     }
     constraint('RenamedRemoval')(Renamed);
@@ -139,7 +139,7 @@ describe('when a later removal declaration names another value', () => {
         const [registered] = await register([], [Renamed]);
         registered.Definition.Value0.RemovalEventDefinitions.should.deep.equal([
             { EventTypeId: 'retention-tag-removed', Properties: ['tag'] },
-            { EventTypeId: 'retention-tag-added', Properties: ['tag'] }
+            { EventTypeId: 'retention-tag-added', Properties: ['label'] }
         ]);
     });
 });
@@ -168,4 +168,28 @@ describe('when a removal names a property its event does not declare', () => {
     it('should refuse the decorator', () => {
         (() => compileConstraints({ eventTypes: [LabelAdded, LabelDropped], constraints: [] })).should.throw(PropertyDoesNotExistOnEventType);
     });
+});
+
+describe('when a removal path goes below a scalar or names an inherited key', () => {
+    const declare = (name: string, path: (event: TagRemoved) => unknown) => {
+        class Declared implements IConstraint {
+            define(builder: IConstraintBuilder): void {
+                builder.unique(tags => tags.withName('Tags').on(TagAdded, event => event.tag)
+                    .withMode(UniqueConstraintMode.PerValue)
+                    .removedWith(TagRemoved, path as (event: TagRemoved) => string));
+            }
+        }
+        constraint(name)(Declared);
+        return Declared;
+    };
+    const cases: [string, new () => IConstraint][] = [
+        ['below a scalar', declare('BelowScalarRemoval', event => (event.tag as unknown as { length: number }).length)],
+        ['an inherited key', declare('InheritedKeyRemoval', event => (event as unknown as { constructor: unknown }).constructor)]
+    ];
+
+    for (const [reason, declared] of cases) {
+        it(`should refuse a path ${reason}`, () => {
+            (() => compileConstraints({ eventTypes: [], constraints: [declared] })).should.throw(PropertyDoesNotExistOnEventType);
+        });
+    }
 });

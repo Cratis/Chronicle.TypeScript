@@ -3,7 +3,7 @@
 
 import type { ResolvedEventRouting } from '../eventSources/ResolvedEventRouting.js';
 import type { ConcurrencyScope } from './ConcurrencyScope.js';
-import { getConcurrencyScopeDefinition } from './ConcurrencyScopeBuilder.js';
+import { getConcurrencyScopeDefinition, narrowingEventStreamType } from './ConcurrencyScopeBuilder.js';
 import { ConcurrencyScopeStreamDoesNotMatchAppend } from './ConcurrencyScopeStreamDoesNotMatchAppend.js';
 
 /**
@@ -14,10 +14,11 @@ import { ConcurrencyScopeStreamDoesNotMatchAppend } from './ConcurrencyScopeStre
  * @throws ConcurrencyScopeStreamDoesNotMatchAppend when the streams differ.
  */
 export function validateConcurrencyScopeRoute(scope: ConcurrencyScope | undefined, routing: ResolvedEventRouting | undefined): void {
-    if (!scope || !routing || scope.eventStreamType === undefined) return;
+    const streamType = narrowingEventStreamType(scope?.eventStreamType);
+    if (!scope || !routing || streamType === undefined) return;
     if (getConcurrencyScopeDefinition(scope) !== routing.definition.type) return;
-    if (scope.eventStreamType !== routing.streamType) {
-        throw new ConcurrencyScopeStreamDoesNotMatchAppend(routing.definition.name, scope.eventStreamType, routing.streamType);
+    if (streamType !== routing.streamType) {
+        throw new ConcurrencyScopeStreamDoesNotMatchAppend(routing.definition.name, streamType, routing.streamType);
     }
 }
 

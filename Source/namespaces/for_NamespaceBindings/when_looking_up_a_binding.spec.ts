@@ -48,6 +48,7 @@ describe('when looking up a binding the client cannot trust', () => {
         ['the protocol version is unknown', kernel => { kernel.binding = aBindingResponse({ ProtocolVersion: 2 }); }],
         ['the status is unknown', kernel => { kernel.binding = aBindingResponse({ Status: 9 as NamespaceLifecycleStatus }); }],
         ['the namespace name is missing', kernel => { kernel.binding = aBindingResponse({ Namespace: '' }); }],
+        ['the binding is for another namespace', kernel => { kernel.binding = aBindingResponse({ Namespace: 'tenant-b' }); }],
         ['an open namespace has no incarnation', kernel => { kernel.binding = aBindingResponse({ Incarnation: undefined }); }],
         ['an open namespace has an empty incarnation', kernel => { kernel.binding = aBindingResponse({ Incarnation: toContractsGuid(Guid.empty) }); }]
     ];
