@@ -2,7 +2,9 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { Constructor, PropertyAccessor, PropertyPathResolverProxyHandler } from '@cratis/fundamentals';
-import { getEventTypeFor } from '../eventTypeDecorator.js';
+import type { JsonSchema } from '../../schemas/JsonSchema.js';
+import { getEventTypeFor, getEventTypeJsonSchemaFor } from '../eventTypeDecorator.js';
+import { PropertyDoesNotExistOnEventType } from './PropertyDoesNotExistOnEventType.js';
 import { IUniqueConstraintBuilder } from './IUniqueConstraintBuilder.js';
 import { UniqueConstraintMode } from './UniqueConstraintMode.js';
 
@@ -12,6 +14,23 @@ function resolvePropertyPath<T>(accessor: PropertyAccessor<T>): string {
     const proxy = new Proxy({}, handler);
     accessor(proxy as T);
     return handler.path;
+}
+
+/**
+ * Throws when the schema of an event type declares its properties and a path names one it does not have.
+ * Segments below a property whose shape the schema does not describe are not checked.
+ */
+function throwIfPropertyIsMissing(eventType: Function, paths: string[]): void {
+    const schema = getEventTypeJsonSchemaFor(eventType);
+    for (const path of paths) {
+        let current: JsonSchema | undefined = schema;
+        for (const segment of path.split('.')) {
+            const properties: Record<string, JsonSchema> | undefined = current?.items?.properties ?? current?.properties;
+            if (!properties || Object.keys(properties).length === 0) break;
+            current = properties[segment];
+            if (!current) throw new PropertyDoesNotExistOnEventType(getEventTypeFor(eventType).id.value, path);
+        }
+    }
 }
 
 /** Captured definition of a unique constraint event entry. */
@@ -91,7 +110,9 @@ export class UniqueConstraintBuilder implements IUniqueConstraintBuilder {
         // The latest declaration for an event type decides which value it releases, as in the .NET builder.
         const definitions = (this._capture.removalEventDefinitions ?? []).filter(d => d.eventTypeId !== eventTypeId);
         if (properties.length > 0) {
-            definitions.push({ eventTypeId, properties: properties.map(p => resolvePropertyPath(p)) });
+            const paths = properties.map(p => resolvePropertyPath(p));
+            throwIfPropertyIsMissing(eventType, paths);
+            definitions.push({ eventTypeId, properties: paths });
         }
         if (definitions.length > 0) this._capture.removalEventDefinitions = definitions;
         else delete this._capture.removalEventDefinitions;

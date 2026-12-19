@@ -2,16 +2,28 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { EventType } from '../events/EventType.js';
-import { getEventTypeFor } from '../events/eventTypeDecorator.js';
+import { getEventTypeFor, hasEventType } from '../events/eventTypeDecorator.js';
 import { getEventSourceMetadata, getEventStreamsFor } from '../eventSources/eventSource.js';
 import { EventStreamDoesNotBelongToEventSource } from '../eventSources/EventStreamDoesNotBelongToEventSource.js';
 import { UnknownEventSource } from '../eventSources/UnknownEventSource.js';
 import type { ConcurrencyScope } from './ConcurrencyScope.js';
 import { EventSequenceNumber } from './EventSequenceNumber.js';
 
+const definitions = new WeakMap<ConcurrencyScope, Function>();
+
+/**
+ * Gets the event source definition a scope was built for with {@link ConcurrencyScopeBuilder.forEventSource}.
+ * @param scope - The concurrency scope.
+ * @returns The class decorated with `@eventSource`, or undefined when the scope was not built for one.
+ */
+export function getConcurrencyScopeDefinition(scope: ConcurrencyScope): Function | undefined {
+    return definitions.get(scope);
+}
+
 /**
  * Builds a {@link ConcurrencyScope} for an append. Mirrors the .NET ConcurrencyScopeBuilder.
- * Without a sequence number the scope carries no expectation, as with a plain object literal that omits it.
+ * A narrowed scope without a sequence number expects no matching event, as .NET does for an incomplete scope.
+ * A builder that narrows nothing and sets no sequence number builds a scope that carries no expectation.
  */
 export class ConcurrencyScopeBuilder {
     private _sequenceNumber: bigint = EventSequenceNumber.unset.value;
@@ -20,6 +32,7 @@ export class ConcurrencyScopeBuilder {
     private _eventStreamId?: string;
     private _eventSourceType?: string;
     private readonly _eventTypes: EventType[] = [];
+    private _definition?: Function;
 
     /**
      * Sets the expected sequence number: the append is refused if an event matching the scope was appended after it.
@@ -93,6 +106,7 @@ export class ConcurrencyScopeBuilder {
         const metadata = getEventSourceMetadata(eventSource);
         if (!metadata) throw new UnknownEventSource(eventSource.name);
         this._eventSourceType = metadata.name;
+        this._definition = eventSource;
         if (stream !== undefined) {
             if (!getEventStreamsFor(eventSource).some(declared => declared.name === stream)) {
                 throw new EventStreamDoesNotBelongToEventSource(metadata.name, stream);
@@ -107,8 +121,12 @@ export class ConcurrencyScopeBuilder {
      * Narrows the scope to an event type.
      * @param eventType - The class decorated with `@eventType`, or the event type.
      * @returns The builder for continuation.
+     * @throws Error when the class is not decorated with `@eventType`.
      */
     withEventType(eventType: Function | EventType): ConcurrencyScopeBuilder {
+        if (!(eventType instanceof EventType) && !hasEventType(eventType)) {
+            throw new Error(`Event type '${eventType.name}' is not decorated with @eventType().`);
+        }
         this._eventTypes.push(eventType instanceof EventType ? eventType : getEventTypeFor(eventType));
         return this;
     }
@@ -129,13 +147,20 @@ export class ConcurrencyScopeBuilder {
      */
     build(): ConcurrencyScope {
         const eventTypes = [...new Map(this._eventTypes.map(eventType => [eventType.toString(), eventType])).values()];
-        return {
-            sequenceNumber: this._sequenceNumber,
+        const narrowed = this._eventSourceId !== undefined || this._eventStreamType !== undefined || this._eventStreamId !== undefined ||
+            this._eventSourceType !== undefined || eventTypes.length > 0;
+        const sequenceNumber = narrowed && this._sequenceNumber === EventSequenceNumber.unset.value
+            ? EventSequenceNumber.beforeFirst.value
+            : this._sequenceNumber;
+        const scope: ConcurrencyScope = {
+            sequenceNumber,
             ...(this._eventSourceId !== undefined ? { eventSourceId: this._eventSourceId } : {}),
             ...(this._eventStreamType !== undefined ? { eventStreamType: this._eventStreamType } : {}),
             ...(this._eventStreamId !== undefined ? { eventStreamId: this._eventStreamId } : {}),
             ...(this._eventSourceType !== undefined ? { eventSourceType: this._eventSourceType } : {}),
             ...(eventTypes.length > 0 ? { eventTypes } : {})
         };
+        if (this._definition) definitions.set(scope, this._definition);
+        return scope;
     }
 }

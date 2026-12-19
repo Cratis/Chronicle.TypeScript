@@ -10,7 +10,7 @@ import { eventType } from '../../events/eventTypeDecorator.js';
 import { eventSource, eventStream } from '../../eventSources/eventSource.js';
 import { EventStreamDoesNotBelongToEventSource } from '../../eventSources/EventStreamDoesNotBelongToEventSource.js';
 import { UnknownEventSource } from '../../eventSources/UnknownEventSource.js';
-import { ConcurrencyScopeBuilder } from '../ConcurrencyScopeBuilder.js';
+import { ConcurrencyScopeBuilder, getConcurrencyScopeDefinition } from '../ConcurrencyScopeBuilder.js';
 import { EventSequenceNumber } from '../EventSequenceNumber.js';
 
 chai.should();
@@ -23,6 +23,7 @@ eventType('scope-account-opened')(ScopeAccountOpened);
 class ScopeAccountEventSource {}
 
 class NotAnEventSource {}
+class NotAnEventType {}
 
 describe('when building a concurrency scope without narrowing', () => {
     it('should carry no expectation', () => {
@@ -64,11 +65,16 @@ describe('when building a concurrency scope that expects no matching event', () 
 describe('when building a concurrency scope for an event source definition', () => {
     it('should narrow to the event source type, its stream and the stream identifier', () => {
         new ConcurrencyScopeBuilder().forEventSource(ScopeAccountEventSource, 'Ledger', '2026').build().should.deep.equal({
-            sequenceNumber: EventSequenceNumber.unset.value,
+            sequenceNumber: EventSequenceNumber.beforeFirst.value,
             eventSourceType: 'ScopeAccount',
             eventStreamType: 'Ledger',
             eventStreamId: '2026'
         });
+    });
+
+    it('should keep the link to the definition', () => {
+        const scope = new ConcurrencyScopeBuilder().forEventSource(ScopeAccountEventSource, 'Ledger').build();
+        getConcurrencyScopeDefinition(scope)!.should.equal(ScopeAccountEventSource);
     });
 
     it('should refuse a stream the event source does not declare', () => {
@@ -78,5 +84,18 @@ describe('when building a concurrency scope for an event source definition', () 
 
     it('should refuse a class that is not an event source', () => {
         (() => new ConcurrencyScopeBuilder().forEventSource(NotAnEventSource)).should.throw(UnknownEventSource);
+    });
+});
+
+describe('when building a narrowed concurrency scope without a sequence number', () => {
+    it('should expect no matching event', () => {
+        new ConcurrencyScopeBuilder().withEventSourceId().withEventType(ScopeAccountOpened).build()
+            .sequenceNumber.should.equal(EventSequenceNumber.beforeFirst.value);
+    });
+});
+
+describe('when building a concurrency scope for a class that is not an event type', () => {
+    it('should refuse it', () => {
+        (() => new ConcurrencyScopeBuilder().withEventType(NotAnEventType)).should.throw('is not decorated with @eventType()');
     });
 });

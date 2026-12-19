@@ -11,6 +11,7 @@ export type { UniqueOptions } from './UniqueOptions.js';
 export { UniqueConstraintMode } from './UniqueConstraintMode.js';
 export type { ConstraintEventSequence } from './ConstraintEventSequences.js';
 export { removeConstraint } from './removeConstraint.js';
+export { PropertyDoesNotExistOnEventType } from './PropertyDoesNotExistOnEventType.js';
 export type { RemovedConstraint } from './removeConstraint.js';
 export type { ConstraintMetadata } from './constraint.js';
 export type { IConstraints } from './IConstraints.js';
