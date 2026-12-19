@@ -1,3 +1,5 @@
+First, read the shared rules at `.cratis/ai/rules/general.md` from the repository root.
+
 # Chronicle.TypeScript — project context
 
 The TypeScript/Node.js client for Cratis Chronicle (`@cratis/chronicle` on

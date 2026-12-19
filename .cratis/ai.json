@@ -10,7 +10,8 @@
   ],
   "profiles": [
     "cratis/documentation",
-    "cratis/engineering/typescript"
+    "cratis/engineering/typescript",
+    "cratis/direct"
   ],
   "languages": [
     "typescript",
