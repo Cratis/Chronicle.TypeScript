@@ -7,6 +7,7 @@ import type { IReactorDefinition } from './IReactorDefinition.js';
 import type { Constructor } from '@cratis/fundamentals';
 import type { FailedPartition } from '../observation/FailedPartition.js';
 import type { ObserverReplayResult } from '../observation/ObserverReplayResult.js';
+import type { FastForwardResult } from '../observation/FastForwardResult.js';
 import type { PartitionRetryOutcome } from '../observation/PartitionRetryOutcome.js';
 import type { ReactorId } from './ReactorId.js';
 import type { ReactorState } from './ReactorState.js';
@@ -50,6 +51,13 @@ export interface IReactors {
      * @param reactor - A reactor id, id value or decorated class.
      */
     replay(reactor: ReactorId | string | Constructor): Promise<ObserverReplayResult>;
+
+    /**
+     * Asks Chronicle to move a reactor to the tail of its event sequence, skipping every event it has not handled
+     * without invoking it. Inspect {@link FastForwardResult.outcome}: a replaying or unavailable reactor is not moved.
+     * @param reactor - A reactor id, id value or decorated class.
+     */
+    fastForward(reactor: ReactorId | string | Constructor): Promise<FastForwardResult>;
 
     /**
      * Asks Chronicle to retry a failed partition of a reactor and returns the outcome Chronicle reports.

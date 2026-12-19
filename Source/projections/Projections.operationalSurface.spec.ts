@@ -57,13 +57,14 @@ function wireObserverInformation() {
 async function createDiscoveredProjections() {
     const getObserverInformation = vi.fn().mockResolvedValue(wireObserverInformation());
     const replay = vi.fn().mockResolvedValue({ JobId: '11111111-1111-1111-1111-111111111111' });
+    const waitForCaughtUp = vi.fn().mockResolvedValue({ IsSuccess: true, TimedOut: false, FailedPartitions: [], OutstandingObservers: [] });
     const getFailedPartitions = vi.fn().mockResolvedValue({ items: [] });
     const preview = vi.fn().mockResolvedValue({ Value0: { ReadModelEntries: ['{"id":"1"}'] } });
     const registerMock = vi.fn().mockResolvedValue(undefined);
     const registerManyMock = vi.fn().mockResolvedValue(undefined);
 
     const connection = {
-        observers: { getObserverInformation, replay },
+        observers: { getObserverInformation, replay, waitForCaughtUp },
         failedPartitions: { getFailedPartitions },
         projections: { register: registerMock, preview },
         readModels: { registerMany: registerManyMock }
@@ -85,10 +86,22 @@ async function createDiscoveredProjections() {
     const projections = new Projections('test-store', 'test-namespace', connection, clientArtifacts, 'test-sink');
     await projections.discover();
 
-    return { projections, getObserverInformation, replay, getFailedPartitions, preview };
+    return { projections, getObserverInformation, replay, getFailedPartitions, preview, waitForCaughtUp };
 }
 
 describe('Projections operational surface', () => {
+    describe('when waiting for a read model, a declarative projection class and an identifier to catch up', () => {
+        it('should wait for each projection on the event sequence it reads from', async () => {
+            const { projections, waitForCaughtUp } = await createDiscoveredProjections();
+            const result = await projections.waitTillCaughtUp([OpSummary, DeclarativeSummaryProjection, 'DeclarativeSummary']);
+            expect(result.isCaughtUp).toBe(true);
+            expect(waitForCaughtUp.mock.calls.map(([request]) => [request.EventSequenceId, request.ObserverIds])).toEqual([
+                ['custom-op-sequence', ['OpSummary']],
+                ['event-log', ['DeclarativeSummary']]
+            ]);
+        });
+    });
+
     describe('when checking hasFor with a discovered projection identifier', () => {
         it('should return true', async () => {
             const { projections } = await createDiscoveredProjections();

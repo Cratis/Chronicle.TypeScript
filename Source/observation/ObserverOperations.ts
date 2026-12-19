@@ -5,10 +5,12 @@ import type { ChronicleConnection } from '../connection/index.js';
 import { EventSequenceId } from '../eventSequences/EventSequenceId.js';
 import { EventSequenceNumber } from '../eventSequences/EventSequenceNumber.js';
 import type { FailedPartition } from './FailedPartition.js';
+import type { FastForwardResult } from './FastForwardResult.js';
 import { FailedPartitions } from './FailedPartitions.js';
 import type { ObserverReplayResult } from './ObserverReplayResult.js';
 import type { ObserverState } from './ObserverState.js';
 import type { PartitionRetryOutcome } from './PartitionRetryOutcome.js';
+import { toFastForwardResult } from './toFastForwardResult.js';
 import { toObserverReplayResult } from './toObserverReplayResult.js';
 import { toObserverRunningState } from './toObserverRunningState.js';
 import { toPartitionRetryOutcome } from './toPartitionRetryOutcome.js';
@@ -62,6 +64,18 @@ export class ObserverOperations {
     async replay(observerId: string, eventSequenceId: string): Promise<ObserverReplayResult> {
         const response = await this._connection.observers.replay(this.target(observerId, eventSequenceId));
         return toObserverReplayResult(response.JobId);
+    }
+
+    /**
+     * Asks Chronicle to move an observer to the tail of its event sequence, skipping every event it has not handled
+     * without invoking it.
+     * @param observerId - The observer identifier.
+     * @param eventSequenceId - The event sequence the observer observes.
+     * @returns What Chronicle did and where the observer is now.
+     */
+    async fastForward(observerId: string, eventSequenceId: string): Promise<FastForwardResult> {
+        const response = await this._connection.observers.fastForward(this.target(observerId, eventSequenceId));
+        return toFastForwardResult(response);
     }
 
     /**
