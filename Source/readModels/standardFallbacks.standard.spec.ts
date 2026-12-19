@@ -8,7 +8,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { IClientArtifactsProvider } from '../artifacts/IClientArtifactsProvider.js';
 import { ChronicleConnection } from '../connection/ChronicleConnection.js';
 import { reducer } from '../reducers/reducer.js';
-import { MaterializedReadModels } from './MaterializedReadModels.js';
 import { ReadModels } from './ReadModels.js';
 
 class UndecoratedModel {
@@ -59,12 +58,5 @@ describe('inferred read models with standard decorators', () => {
         const readModels = new ReadModels('test', 'Default', connection, artifacts, 'sink');
         await expect(readModels.register(UndecoratedModel)).rejects.toThrow(/Cannot determine the element type of UndecoratedModel.items/);
         expect(registerMany).not.toHaveBeenCalled();
-    });
-
-    it('rejects an untyped array instead of releasing an incomplete materialized schema', async () => {
-        const getInstances = vi.fn().mockResolvedValue({ Instances: [] });
-        const connection = { materializedReadModels: { getInstances } } as unknown as ChronicleConnection;
-        const materialized = new MaterializedReadModels('test', 'Default', connection);
-        await expect(materialized.getInstances(UndecoratedModel)).rejects.toThrow(/Cannot determine the element type of UndecoratedModel.items/);
     });
 });

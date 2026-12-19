@@ -44,6 +44,7 @@ import type { ReadModelObserveOptions } from './ReadModelObserveOptions.js';
 import { ReadModelCannotBeObserved } from './ReadModelCannotBeObserved.js';
 import { ReadModelChangeType } from './ReadModelChangeType.js';
 import type { ReadModelSnapshot } from './ReadModelSnapshot.js';
+import { unlimitedPageSize } from './unlimitedPageSize.js';
 
 const unlimitedEventCount = BigInt('18446744073709551615');
 
@@ -134,10 +135,6 @@ export class ReadModels implements IReadModels {
 
         const instance = this.deserializeReadModel(readModelType, response.ReadModel);
 
-        if (readModel.observerType === ContractReadModelObserverType.Reducer && this.schemaHasComplianceMetadata(readModel.schema)) {
-            return this.release(readModelType, instance);
-        }
-
         return instance;
     }
 
@@ -158,10 +155,6 @@ export class ReadModels implements IReadModels {
         }
         const instance = this.deserializeReadModel(readModelType, response.ReadModel);
 
-        if (readModel.observerType === ContractReadModelObserverType.Reducer && this.schemaHasComplianceMetadata(readModel.schema)) {
-            return this.release(readModelType, instance);
-        }
-
         return instance;
     }
 
@@ -177,10 +170,6 @@ export class ReadModels implements IReadModels {
         });
 
         const instances = response.Instances.map(instance => this.deserializeReadModel(readModelType, instance));
-
-        if (readModel.observerType === ContractReadModelObserverType.Reducer && this.schemaHasComplianceMetadata(readModel.schema)) {
-            return this.releaseMany(readModelType, instances);
-        }
 
         return instances;
     }
@@ -225,7 +214,7 @@ export class ReadModels implements IReadModels {
                 continue;
             }
 
-            yield await this.toChangeset(readModelType, readModel, changeset);
+            yield await this.toChangeset(readModelType, changeset);
         }
     }
 
@@ -242,7 +231,7 @@ export class ReadModels implements IReadModels {
                 ReadModelIdentifier: readModel.identifier,
                 EventSequenceId: readModel.resolveEventSequenceId()
             }, { signal: streamSignal }),
-            changeset => this.toChangeset(readModelType, readModel, changeset),
+            changeset => this.toChangeset(readModelType, changeset),
             signal,
             this._lifecycle,
             options
@@ -265,18 +254,17 @@ export class ReadModels implements IReadModels {
         signal: AbortSignal | undefined
     ): AsyncIterable<TReadModel[]> {
         const streamSignal = AbortSignal.any(signal ? [signal, this._watchCancellation.signal] : [this._watchCancellation.signal]);
-        const releases = this.schemaHasComplianceMetadata(readModel.schema);
         const stream = this._connection.materializedReadModels.observeInstances({
             EventStore: this._eventStore,
             Namespace: this._namespace,
             ReadModel: readModel.identifier,
             Page: 0,
-            PageSize: Number.MAX_SAFE_INTEGER
+            PageSize: unlimitedPageSize
         }, { signal: streamSignal });
         try {
             for await (const response of stream) {
-                const deserialized = response.Instances.map(instance => this.deserializeReadModel(readModelType, instance));
-                const instances = releases ? await this.releaseMany(readModelType, deserialized) : deserialized;
+                // ObserveInstances releases compliance values for both projections and reducers in the kernel.
+                const instances = response.Instances.map(instance => this.deserializeReadModel(readModelType, instance));
                 yield filter ? instances.filter(filter) : instances;
             }
         } catch (error) {
@@ -448,15 +436,14 @@ export class ReadModels implements IReadModels {
         return typeof value === 'string' && value.length > 0;
     }
 
-    private async toChangeset<TReadModel>(readModelType: Constructor<TReadModel>, readModel: ResolvedReadModel, changeset: ContractReadModelChangeset): Promise<ReadModelChangeset<TReadModel>> {
+    private async toChangeset<TReadModel>(readModelType: Constructor<TReadModel>, changeset: ContractReadModelChangeset): Promise<ReadModelChangeset<TReadModel>> {
         const instance = this.deserializeReadModel(readModelType, changeset.ReadModel);
         const occurred = changeset.Occurred?.Value ? new Date(changeset.Occurred.Value) : undefined;
-        const requiresRelease = !changeset.Removed && readModel.observerType === ContractReadModelObserverType.Reducer &&
-            this.schemaHasComplianceMetadata(readModel.schema);
         return {
             namespace: changeset.Namespace,
             key: changeset.ModelKey,
-            readModel: requiresRelease ? await this.release(readModelType, instance) : instance,
+            // The kernel releases compliance values in Watch for projections and reducers alike.
+            readModel: instance,
             removed: changeset.Removed,
             changeType: changeset.ChangeType === ContractReadModelChangeType.Added ? ReadModelChangeType.Added :
                 changeset.ChangeType === ContractReadModelChangeType.Removed ? ReadModelChangeType.Removed : ReadModelChangeType.Modified,

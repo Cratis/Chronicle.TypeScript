@@ -156,7 +156,7 @@ describe('ReadModels', () => {
         });
     });
 
-    describe('when reading a compliance-bearing reducer', () => {
+    describe('when reading compliance-bearing read models', () => {
         class PrivateModel { id = ''; ssn = ''; }
         field(String)(PrivateModel.prototype, 'id');
         field(String)(PrivateModel.prototype, 'ssn');
@@ -164,19 +164,34 @@ describe('ReadModels', () => {
         class PrivateReducer {}
         reducer('PrivateInstanceReducer', undefined, PrivateModel)(PrivateReducer);
 
-        it('should reject both read methods when compliance release fails', async () => {
-            const release = vi.fn().mockResolvedValue({ HasError: true, Error: 'denied' });
-            const getInstanceByKey = vi.fn().mockResolvedValue({ ReadModel: '{"id":"a","ssn":"ciphertext"}' });
+        class ProjectedPrivateModel { id = ''; ssn = ''; }
+        field(String)(ProjectedPrivateModel.prototype, 'id');
+        field(String)(ProjectedPrivateModel.prototype, 'ssn');
+        pii()(ProjectedPrivateModel.prototype, 'ssn');
+        fromEvent(SomeEvent)(ProjectedPrivateModel);
+
+        it.each([
+            ['reducer', PrivateModel, { reducers: [PrivateReducer], projections: [], readModels: [] }],
+            ['projection', ProjectedPrivateModel, { reducers: [], projections: [], readModels: [ProjectedPrivateModel] }]
+        ] as const)('should return kernel-released %s values without releasing again', async (_producer, type, artifacts) => {
+            const kernelReleased = '{"id":"a","ssn":"released by the kernel"}';
+            const release = vi.fn().mockResolvedValue({ HasError: false, Payload: '{"id":"a","ssn":"released again"}' });
             const connection = {
-                readModels: { getInstanceByKey },
+                readModels: {
+                    getInstanceByKey: vi.fn().mockResolvedValue({ ReadModel: kernelReleased }),
+                    getAllInstances: vi.fn().mockResolvedValue({ Instances: [kernelReleased] })
+                },
                 compliance: { release }
             } as unknown as ChronicleConnection;
-            const provider = { eventTypes: [], reducers: [PrivateReducer], projections: [], readModels: [] } as unknown as IClientArtifactsProvider;
+            const provider = { eventTypes: [], ...artifacts } as unknown as IClientArtifactsProvider;
             const readModels = new ReadModels('store', 'tenant', connection, provider, 'sink');
 
-            await expect(readModels.getInstanceById(PrivateModel, 'a')).rejects.toThrow('Failed to release PII: denied');
-            await expect(readModels.findInstanceById(PrivateModel, 'a')).rejects.toThrow('Failed to release PII: denied');
-            expect(release).toHaveBeenCalledTimes(2);
+            const byId = await readModels.getInstanceById(type, 'a');
+            const found = await readModels.findInstanceById(type, 'a');
+            const all = await readModels.getInstances(type);
+
+            expect([byId.ssn, found?.ssn, all[0].ssn]).toEqual(Array(3).fill('released by the kernel'));
+            expect(release).not.toHaveBeenCalled();
         });
     });
 
@@ -208,7 +223,7 @@ describe('ReadModels', () => {
         });
     });
 
-    describe('when watching a compliance-bearing reducer', () => {
+    describe('when watching compliance-bearing read models', () => {
         class PrivateModel { id = ''; ssn = ''; }
         field(String)(PrivateModel.prototype, 'id');
         field(String)(PrivateModel.prototype, 'ssn');
@@ -216,41 +231,36 @@ describe('ReadModels', () => {
         class PrivateReducer {}
         reducer('PrivateReducer', undefined, PrivateModel)(PrivateReducer);
 
-        it('should skip the subscription marker while releasing changes and retaining removals', async () => {
-            const release = vi.fn().mockResolvedValue({ HasError: false, Payload: '{"id":"a","ssn":"cleartext"}' });
+        class ProjectedWatchedModel { id = ''; ssn = ''; }
+        field(String)(ProjectedWatchedModel.prototype, 'id');
+        field(String)(ProjectedWatchedModel.prototype, 'ssn');
+        pii()(ProjectedWatchedModel.prototype, 'ssn');
+        fromEvent(SomeEvent)(ProjectedWatchedModel);
+
+        it.each([
+            ['reducer', PrivateModel, { reducers: [PrivateReducer], projections: [], readModels: [] }],
+            ['projection', ProjectedWatchedModel, { reducers: [], projections: [], readModels: [ProjectedWatchedModel] }]
+        ] as const)('should return kernel-released %s changes and removals without releasing again', async (_producer, type, artifacts) => {
+            const release = vi.fn().mockResolvedValue({ HasError: false, Payload: '{"id":"a","ssn":"released again"}' });
             const connection = {
                 readModels: { watch: async function* () {
                     yield { Subscribed: true, Namespace: '', ModelKey: '', ReadModel: '', Removed: false };
-                    yield { Subscribed: false, Namespace: 'tenant', ModelKey: 'a', ReadModel: '{"id":"a","ssn":"ciphertext"}', Removed: false };
+                    yield { Subscribed: false, Namespace: 'tenant', ModelKey: 'a', ReadModel: '{"id":"a","ssn":"released by the kernel"}', Removed: false };
                     yield { Subscribed: false, Namespace: 'tenant', ModelKey: 'a', ReadModel: '', Removed: true };
                 } },
                 compliance: { release }
             } as unknown as ChronicleConnection;
-            const provider = { eventTypes: [], reducers: [PrivateReducer], projections: [], readModels: [] } as unknown as IClientArtifactsProvider;
+            const provider = { eventTypes: [], ...artifacts } as unknown as IClientArtifactsProvider;
             const readModels = new ReadModels('store', 'tenant', connection, provider, 'sink');
             const changesets = [];
-            for await (const changeset of readModels.watch(PrivateModel)) {
+            for await (const changeset of readModels.watch(type)) {
                 changesets.push(changeset);
             }
 
             expect(changesets).toHaveLength(2);
-            expect(changesets[0]).toMatchObject({ namespace: 'tenant', key: 'a', removed: false, readModel: { id: 'a', ssn: 'cleartext' } });
+            expect(changesets[0]).toMatchObject({ namespace: 'tenant', key: 'a', removed: false, readModel: { id: 'a', ssn: 'released by the kernel' } });
             expect(changesets[1]).toMatchObject({ namespace: 'tenant', key: 'a', removed: true });
-            expect(release).toHaveBeenCalledTimes(1);
-        });
-
-        it('should reject rather than expose an unreleased changeset', async () => {
-            const release = vi.fn().mockResolvedValue({ HasError: true, Error: 'denied' });
-            const connection = {
-                readModels: { watch: async function* () {
-                    yield { Namespace: 'tenant', ModelKey: 'a', ReadModel: '{"id":"a","ssn":"ciphertext"}', Removed: false };
-                } },
-                compliance: { release }
-            } as unknown as ChronicleConnection;
-            const provider = { eventTypes: [], reducers: [PrivateReducer], projections: [], readModels: [] } as unknown as IClientArtifactsProvider;
-            const readModels = new ReadModels('store', 'tenant', connection, provider, 'sink');
-            const iterator = readModels.watch(PrivateModel)[Symbol.asyncIterator]();
-            await expect(iterator.next()).rejects.toThrow('Failed to release PII: denied');
+            expect(release).not.toHaveBeenCalled();
         });
     });
 

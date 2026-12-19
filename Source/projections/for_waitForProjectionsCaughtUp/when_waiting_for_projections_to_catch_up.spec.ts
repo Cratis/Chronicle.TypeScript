@@ -45,7 +45,11 @@ describe('when waiting for projections on two event sequences', () => {
 });
 
 describe('when waiting with a boundary timeout', () => {
-    const cases: [string, number, bigint][] = [['zero checks once', 0, 1n], ['Infinity disables the deadline', Infinity, 0n]];
+    const cases: [string, number, bigint][] = [
+        ['zero checks once', 0, 1n],
+        ['Infinity disables the deadline', Infinity, 0n],
+        ['the client deadline would overflow', 2_147_483_448, 2_147_483_448n]
+    ];
     for (const [reason, timeoutMs, wire] of cases) {
         it(`should send ${wire} when ${reason}`, async () => {
             const service = serviceWith(async () => WaitForObserverCompletionResponse.fromPartial({ IsSuccess: true }));
@@ -76,11 +80,87 @@ describe('when the server does not answer within the client deadline', () => {
     beforeEach(() => { vi.useFakeTimers(); });
     afterEach(() => { vi.useRealTimers(); });
 
-    it('should report a timed out result after the timeout and the grace period', async () => {
+    it.each([1000, 2_147_483_447])('should time out after %d ms plus the grace period', async timeoutMs => {
         const waiting = waitForProjectionsCaughtUp(asService(serviceWith(untilAborted)), 'store', 'tenant',
-            [{ id: 'a', eventSequenceId: 'event-log' }], { timeoutMs: 1000 });
-        await vi.advanceTimersByTimeAsync(1200);
+            [{ id: 'a', eventSequenceId: 'event-log' }], { timeoutMs });
+        await vi.advanceTimersByTimeAsync(timeoutMs + 200);
         (await waiting).should.deep.equal({ isCaughtUp: false, timedOut: true, failedPartitions: [], outstandingProjections: [] });
+    });
+});
+
+describe('when the timeout plus grace period exceeds the client timer range', () => {
+    const timeoutMs = 2_147_483_448;
+    const deadlineMs = timeoutMs + 200;
+    const target = [{ id: 'a', eventSequenceId: 'event-log' }];
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('should still time out a silent kernel at the full deadline, neither early nor never', async () => {
+        let settled = false;
+        const waiting = waitForProjectionsCaughtUp(asService(serviceWith(untilAborted)), 'store', 'tenant', target, { timeoutMs })
+            .finally(() => { settled = true; });
+
+        await vi.advanceTimersByTimeAsync(deadlineMs - 1);
+        settled.should.be.false;
+        await vi.advanceTimersByTimeAsync(1);
+
+        (await waiting).should.deep.equal({ isCaughtUp: false, timedOut: true, failedPartitions: [], outstandingProjections: [] });
+        vi.getTimerCount().should.equal(0);
+    });
+
+    it('should use the kernel answer and leave no timer behind', async () => {
+        const service = serviceWith(async () => WaitForObserverCompletionResponse.fromPartial({ TimedOut: true, OutstandingObservers: ['a'] }));
+        const result = await waitForProjectionsCaughtUp(asService(service), 'store', 'tenant', target, { timeoutMs });
+
+        result.outstandingProjections.should.deep.equal(['a']);
+        vi.getTimerCount().should.equal(0);
+    });
+
+    it('should leave no timer behind when the caller aborts', async () => {
+        const controller = new AbortController();
+        const waiting = waitForProjectionsCaughtUp(asService(serviceWith(untilAborted)), 'store', 'tenant', target, { timeoutMs, signal: controller.signal });
+        controller.abort(new Error('stopped'));
+        await waiting.catch(() => undefined);
+        vi.getTimerCount().should.equal(0);
+    });
+
+    it('should never time out the client when the timeout is Infinity', async () => {
+        let settled = false;
+        waitForProjectionsCaughtUp(asService(serviceWith(untilAborted)), 'store', 'tenant', target, { timeoutMs: Infinity })
+            .finally(() => { settled = true; });
+        vi.getTimerCount().should.equal(0);
+        await vi.advanceTimersByTimeAsync(deadlineMs * 3);
+        settled.should.be.false;
+    });
+});
+
+describe('when one event sequence fails while another is still waiting', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('should reject with the failure and stop waiting on the other sequence', async () => {
+        const failure = new ClientError('/WaitForCaughtUp', Status.INTERNAL, 'broken');
+        let release: () => void = () => undefined;
+        const failed = new Promise<void>(resolve => { release = resolve; });
+        const signals: AbortSignal[] = [];
+        const service = serviceWith(async (request, options) => {
+            signals.push(options!.signal!);
+            if (request.EventSequenceId === 'event-log') {
+                await failed;
+                throw failure;
+            }
+            return untilAborted(request, options);
+        });
+
+        const waiting = waitForProjectionsCaughtUp(asService(service), 'store', 'tenant', [
+            { id: 'a', eventSequenceId: 'event-log' },
+            { id: 'b', eventSequenceId: 'outbox' }
+        ], { timeoutMs: 2_147_483_448 }).catch(caught => caught);
+        release();
+
+        (await waiting).should.equal(failure);
+        signals.every(signal => signal.aborted).should.be.true;
+        vi.getTimerCount().should.equal(0);
     });
 });
 
