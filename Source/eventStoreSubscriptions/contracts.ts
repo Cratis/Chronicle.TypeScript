@@ -17,7 +17,7 @@ export interface EventStoreSubscriptionDefinitionContract {
     EventTypes: EventTypeContract[];
     /** Read-only: how event generations are delivered; 0 is compatibility, 1 is pinned. Never encoded. */
     GenerationDelivery?: number;
-    /** Read-only: the named tags the source events must carry. Never encoded. */
+    /** Filters the source events by named tags. Tags of the same name are alternatives. */
     NamedTags?: NamedTagContract[];
     /** Read-only: the source namespaces forwarded from. Never encoded. */
     SourceNamespaces?: string[];
@@ -172,6 +172,12 @@ export const EventStoreSubscriptionDefinitionMessage: MessageFns<EventStoreSubsc
         }
         for (const eventType of message.EventTypes) {
             EventTypeMessage.encode(eventType, writer.uint32(26).fork()).join();
+        }
+        for (const tag of message.NamedTags ?? []) {
+            const entry = writer.uint32(42).fork();
+            if (tag.Name !== '') entry.uint32(10).string(tag.Name);
+            if (tag.Value !== '') entry.uint32(18).string(tag.Value);
+            entry.join();
         }
         return writer;
     },

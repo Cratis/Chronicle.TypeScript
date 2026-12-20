@@ -47,6 +47,7 @@ import { ChronicleServices } from './ChronicleServices.js';
 import './encodeExplicitFalse.js';
 import { ChronicleTlsMaterial } from './ChronicleTlsMaterial.js';
 import { CompatibilityPreflight } from './CompatibilityPreflight.js';
+import { callDeadlineServiceConfig, validatedCallDeadline } from './defaultCallDeadline.js';
 import { formatServerAddress } from './formatServerAddress.js';
 import type { ILoadBalancerStrategy } from './ILoadBalancerStrategy.js';
 import { createLoadBalancerStrategy } from './LoadBalancerStrategyFactory.js';
@@ -89,6 +90,9 @@ export interface ChronicleConnectionOptions {
      */
     connectTimeout?: number;
 
+    /** Default deadline for ordinary unary calls in milliseconds. Infinity disables it. */
+    defaultCallDeadline?: number;
+
     /**
      * Whether reactors and reducers share one multiplexed stream when the kernel supports it. Defaults to true; turn it
      * off to observe with one call per reactor and reducer, as against a kernel that does not advertise the capability.
@@ -124,6 +128,7 @@ export interface ChronicleConnectionOptions {
  */
 export class ChronicleConnection implements ChronicleServices {
     private _channel!: Channel;
+    private readonly _callDeadlineServiceConfig?: string;
     private _closedChannel?: Channel;
     private _services!: ChronicleServices;
     private _connections!: ConnectionServiceClient;
@@ -143,6 +148,7 @@ export class ChronicleConnection implements ChronicleServices {
     private _isDisposed = false;
 
     constructor(private readonly _options: ChronicleConnectionOptions) {
+        this._callDeadlineServiceConfig = callDeadlineServiceConfig(validatedCallDeadline(_options.defaultCallDeadline));
         if (_options.connectionString) {
             this._connectionString = typeof _options.connectionString === 'string'
                 ? new ChronicleConnectionString(_options.connectionString)
@@ -394,7 +400,8 @@ export class ChronicleConnection implements ChronicleServices {
         // retry policy that resends an append the kernel already committed, storing it twice.
         const channelOptions: ChannelOptions = {
             'grpc.service_config_disable_resolution': 1,
-            'grpc.enable_retries': 0
+            'grpc.enable_retries': 0,
+            'grpc.service_config': this._callDeadlineServiceConfig
         };
 
         if (this._options.maxReceiveMessageSize !== undefined) {

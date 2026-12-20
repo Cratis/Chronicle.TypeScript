@@ -16,6 +16,7 @@ import { getEventTypeFor, getEventTypeMetadata } from '../events/eventTypeDecora
 import { compileConstraints } from '../events/constraints/Constraints.js';
 import type { UniqueConstraintCapture } from '../events/constraints/UniqueConstraintBuilder.js';
 import type { ConstraintCapture } from '../events/constraints/ConstraintBuilder.js';
+import { getClosesStreamMetadata } from '../events/constraints/closesStream.js';
 import { getUniqueEventMetadata, getUniquePropertyMetadata } from '../events/constraints/unique.js';
 import { getRemovedConstraintNames } from '../events/constraints/removeConstraint.js';
 import { getConstraintMetadata } from '../events/constraints/constraint.js';
@@ -160,6 +161,7 @@ function isFieldless(id: string | undefined, constructors: ReadonlyMap<string, F
 }
 
 function constraintReferences(capture: ConstraintCapture): { ids: (string | undefined)[]; removedWith: (string | undefined)[] } {
+    if (capture.closesStream) return { ids: capture.closesStream.eventTypeIds, removedWith: capture.closesStream.reopenedByEventTypeIds };
     return {
         ids: capture.uniqueConstraint?.eventDefinitions.map(entry => entry.eventTypeId) ??
             capture.uniqueEventType?.eventTypeIds ?? [capture.uniqueEventType?.eventTypeId],
@@ -216,7 +218,7 @@ function scenarioConstraints(definitions: ReadonlyMap<string, ConstraintCapture>
 }
 
 function hasConstraintDecorators(type: Function): boolean {
-    return getUniqueEventMetadata(type) !== undefined || getRemovedConstraintNames(type).length > 0 ||
+    return getClosesStreamMetadata(type) !== undefined || getUniqueEventMetadata(type) !== undefined || getRemovedConstraintNames(type).length > 0 ||
         TypeIntrospector.getTrackedProperties(type).some(property => getUniquePropertyMetadata(type, property) !== undefined);
 }
 

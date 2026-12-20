@@ -5,6 +5,8 @@ import { ConstraintType, UniqueConstraintMode as WireUniqueConstraintMode } from
 import type { ConstraintViolation } from '../../eventSequences/ConstraintViolation.js';
 import type { IClientArtifactsProvider } from '../../artifacts/index.js';
 import type { ChronicleConnection } from '../../connection/index.js';
+import { ClosesStreamConstraintsNotSupported } from './ClosesStreamConstraintsNotSupported.js';
+import { compileClosesStreamConstraints } from './compileClosesStreamConstraints.js';
 import { ConstraintId } from './ConstraintId.js';
 import { IConstraint } from './IConstraint.js';
 import { IConstraints } from './IConstraints.js';
@@ -174,6 +176,7 @@ export function compileConstraints(provider: Pick<IClientArtifactsProvider, 'eve
                 }
             }
         }
+    compileClosesStreamConstraints(provider.eventTypes, captures);
     return captures;
 }
 
@@ -216,7 +219,13 @@ export class Constraints implements IConstraints {
             await this.discover();
         }
 
-        const constraints = [...this._captures.values()].map(capture => {
+        const captures = [...this._captures.values()];
+        if (captures.some(capture => capture.closesStream) &&
+            await this._connection.getKernelVersion() !== undefined &&
+            !await this._connection.hasKernelCapability('closes-stream-constraints')) {
+            throw new ClosesStreamConstraintsNotSupported();
+        }
+        const constraints = captures.map(capture => {
             const scope = {
                 EventSourceType: capture.scope.perEventSourceType ? '*' : '',
                 EventStreamType: capture.scope.perEventStreamType ? '*' : '',
@@ -224,6 +233,24 @@ export class Constraints implements IConstraints {
             };
             // Empty means every event sequence, which is what the Kernel assumes when the field is omitted.
             const eventSequences = [...new Set(capture.eventSequences ?? [])];
+
+            if (capture.closesStream) {
+                const closure = capture.closesStream;
+                return {
+                    Name: capture.name,
+                    Type: ConstraintType.ClosesStream,
+                    RemovedWith: [],
+                    Definition: undefined,
+                    Scope: undefined,
+                    EventSequences: eventSequences,
+                    ClosesStream: {
+                        EventTypeIds: closure.eventTypeIds,
+                        Dimensions: closure.dimensions,
+                        ReopenedBy: closure.reopenedByEventTypeIds,
+                        EventStreamIdFrom: closure.eventStreamIdFrom ?? ''
+                    }
+                };
+            }
 
             if (capture.uniqueConstraint) {
                 const uc = capture.uniqueConstraint;

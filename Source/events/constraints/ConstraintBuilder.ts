@@ -3,6 +3,7 @@
 
 import { getEventTypeFor } from '../eventTypeDecorator.js';
 import { EventSequenceId } from '../../eventSequences/EventSequenceId.js';
+import type { ClosesStreamCapture } from './ClosesStreamCapture.js';
 import { ConstraintEventSequence, normalizeConstraintEventSequences } from './ConstraintEventSequences.js';
 import { IConstraintBuilder } from './IConstraintBuilder.js';
 import { IUniqueConstraintBuilder } from './IUniqueConstraintBuilder.js';
@@ -30,6 +31,7 @@ export interface ConstraintCapture {
     scope: ConstraintScopeCapture;
     uniqueConstraint?: UniqueConstraintCapture;
     uniqueEventType?: UniqueEventTypeCapture;
+    closesStream?: ClosesStreamCapture;
     /** Identifiers of the event sequences the constraint applies to; empty or omitted means every event sequence. */
     eventSequences?: string[];
 }

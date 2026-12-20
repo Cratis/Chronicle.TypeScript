@@ -24,6 +24,8 @@ import { IUnitOfWork } from './IUnitOfWork.js';
 import { appendWithSchedulesCapability, type ScheduledEvent } from '../eventSequences/ScheduledAppends.js';
 import { ScheduledAppendsNotSupported } from '../eventSequences/ScheduledAppendsNotSupported.js';
 import { ConcurrencyScopeStrategies } from '../eventSequences/ConcurrencyScopeStrategies.js';
+import { getPreparedEventTags, withPreparedEventTags } from '../events/preparedEventTags.js';
+import { createEventTagResolver, type ResolveEventTags } from '../events/resolveEventTags.js';
 import type { UnitOfWorkSettings } from './UnitOfWorkSettings.js';
 import type { IDecisionRead } from '../readModels/decisionReads/IDecisionRead.js';
 import type { DecisionConflict } from '../readModels/decisionReads/DecisionConflict.js';
@@ -44,6 +46,7 @@ interface EventForEventSourceIdWithSequenceNumber {
  * Represents a unit of work that buffers events and commits them as transaction-like append operations.
  */
 export class UnitOfWork implements IUnitOfWork {
+    private readonly _resolveEventTags: ResolveEventTags;
     private _events: EventForEventSourceIdWithSequenceNumber[] = [];
     private _concurrencyScopes = new Map<string, Map<string, ConcurrencyScope>>();
     private _schedules = new Map<string, Map<string, ScheduledEvent>>();
@@ -63,6 +66,7 @@ export class UnitOfWork implements IUnitOfWork {
         private readonly _settings: UnitOfWorkSettings = {}
     ) {
         this._onCompleted = onCompleted;
+        this._resolveEventTags = _settings.resolveEventTags ?? createEventTagResolver(_eventStore.name?.value ?? '');
     }
 
     /** @inheritdoc */
@@ -100,7 +104,9 @@ export class UnitOfWork implements IUnitOfWork {
         this.throwIfCompleted();
         this.ensureDecisionReadSequence(eventSequenceId);
         const resolved = resolveTransactionalAppendOptions(options);
-        const eventForEventSourceId = toEventForEventSourceId(eventSourceId, event, resolved);
+        const entry = toEventForEventSourceId(eventSourceId, event, resolved);
+        const namedTags = this._resolveEventTags(eventSequenceId, eventSourceId, event, entry.namedTags);
+        const eventForEventSourceId = namedTags.length > 0 ? { ...entry, namedTags } : entry;
         if (resolved?.concurrencyScope !== undefined) this.addConcurrencyScope(eventSequenceId, eventSourceId, resolved.concurrencyScope);
         this._events.push({
             sequenceNumber: this._events.length,
@@ -165,11 +171,12 @@ export class UnitOfWork implements IUnitOfWork {
             const sequence = this.getGuardedEventLog();
             // The event log can differ from the one each read was enrolled against, so check every guard against the sequence that receives it.
             const transportGeneration = getDecisionReadsTransportGeneration(this._decisionReads, sequence);
-            const staged = this._events;
+            const staged = this.prepareEventsForCommit();
             this.throwIfSchedulesHaveNoEvents(new Set(staged.map(event => event.eventSequenceId.value)));
             await this.validateBatches(staged.length > 0 ? new Map([[id, staged]]) : new Map());
+            const schedules = this.prepareSchedulesForCommit();
             const result = await sequence.appendManyGuarded(staged.map(event => event.eventForEventSourceId), this.getScopes(id),
-                { correlationId: this.correlationId }, [...(this._schedules.get(id)?.values() ?? [])], transportGeneration);
+                { correlationId: this.correlationId }, schedules.get(id), transportGeneration);
             this._appendResults = result.results;
             this._guardedResult = { isSuccess: result.isSuccess, concurrencyViolations: result.concurrencyViolations };
         } finally {
@@ -185,7 +192,7 @@ export class UnitOfWork implements IUnitOfWork {
             const resultsBySequenceNumber = new Map<number, AppendResult>();
             const eventsByEventSequence = new Map<string, EventForEventSourceIdWithSequenceNumber[]>();
 
-            for (const eventToAppend of this._events) {
+            for (const eventToAppend of this.prepareEventsForCommit()) {
                 const key = eventToAppend.eventSequenceId.value;
                 const events = eventsByEventSequence.get(key) ?? [];
                 events.push(eventToAppend);
@@ -193,6 +200,7 @@ export class UnitOfWork implements IUnitOfWork {
             }
 
             await this.validateBatches(eventsByEventSequence);
+            const schedulesBySequence = this.prepareSchedulesForCommit();
 
             for (const [eventSequenceId, eventsForSequence] of eventsByEventSequence) {
                 const sequence = this._eventStore.getEventSequence(new EventSequenceId(eventSequenceId));
@@ -202,7 +210,7 @@ export class UnitOfWork implements IUnitOfWork {
                     ...(scopes && scopes.size > 0 ? { concurrencyScopes: Object.fromEntries(scopes) } : {})
                 };
                 const events = eventsForSequence.map(_ => _.eventForEventSourceId);
-                const schedules = [...(this._schedules.get(eventSequenceId)?.values() ?? [])];
+                const schedules = schedulesBySequence.get(eventSequenceId) ?? [];
                 // Schedules commit in the events' own transaction, so they travel with the events of their sequence.
                 const appendResults = schedules.length > 0
                     ? (await sequence.appendManyWithSchedules(events, schedules, options)).events
@@ -246,11 +254,28 @@ export class UnitOfWork implements IUnitOfWork {
         };
     }
 
+    private prepareEventsForCommit(): EventForEventSourceIdWithSequenceNumber[] {
+        return this._events.map(entry => {
+            const event = entry.eventForEventSourceId;
+            const tags = this._resolveEventTags(entry.eventSequenceId, event.eventSourceId, event.event, event.namedTags);
+            return { ...entry, eventForEventSourceId: withPreparedEventTags(tags.length ? { ...event, namedTags: tags } : event, tags) };
+        });
+    }
+
+    private prepareSchedulesForCommit(): Map<string, ScheduledEvent[]> {
+        return new Map([...this._schedules].map(([id, schedules]) => {
+            const sequence = new EventSequenceId(id);
+            return [id, [...schedules.values()].map(schedule => withPreparedEventTags(schedule,
+                this._resolveEventTags(sequence, schedule.eventSourceId, schedule.event)))];
+        }));
+    }
+
     private async validateBatches(eventsByEventSequence: Map<string, EventForEventSourceIdWithSequenceNumber[]>): Promise<void> {
         // Check every group first: a rejection must not follow a written group.
         await this.throwIfKernelCannotCommitSchedules(eventsByEventSequence);
 
-        const hasNamedTags = this._events.some(entry => (entry.eventForEventSourceId.namedTags?.length ?? 0) > 0);
+        const hasNamedTags = [...eventsByEventSequence.values()].some(events =>
+            events.some(({ eventForEventSourceId }) => (getPreparedEventTags(eventForEventSourceId)?.length ?? 0) > 0));
         const hasRegisteredEventSource = this._events.some(entry => entry.eventForEventSourceId.eventSource !== undefined);
         if (hasNamedTags && hasRegisteredEventSource) {
             ensureNamedTagBatchIsSupported(true, true, await this._eventStore.eventLog.getKernelVersion?.());

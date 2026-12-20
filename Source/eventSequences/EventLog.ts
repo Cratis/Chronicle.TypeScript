@@ -11,6 +11,7 @@ import type { IEventSources } from '../eventSources/IEventSources.js';
 import type { EventEnrichmentProvider } from './EventEnrichmentProvider.js';
 import { ConcurrencyScopeStrategies } from './ConcurrencyScopeStrategies.js';
 import type { ConcurrencyScopeStrategy } from './ConcurrencyScopeStrategy.js';
+import type { ResolveEventTags } from '../events/resolveEventTags.js';
 import type { ChronicleTelemetryOptions } from '../telemetry/ChronicleTelemetryOptions.js';
 
 /**
@@ -27,8 +28,9 @@ export class EventLog extends EventSequence implements IEventLog {
         telemetry?: ChronicleTelemetryOptions,
         eventSources?: IEventSources,
         eventEnrichmentProviders: readonly EventEnrichmentProvider[] = [],
-        concurrencyScopeStrategy: ConcurrencyScopeStrategy = ConcurrencyScopeStrategies.optimistic
+        concurrencyScopeStrategy: ConcurrencyScopeStrategy = ConcurrencyScopeStrategies.optimistic,
+        resolveEventTags?: ResolveEventTags
     ) {
-        super(EventSequenceId.eventLog, eventStoreName, namespace, connection, unitOfWorkManager, resolveConstraintMessage, telemetry, eventSources, eventEnrichmentProviders, concurrencyScopeStrategy);
+        super(EventSequenceId.eventLog, eventStoreName, namespace, connection, unitOfWorkManager, resolveConstraintMessage, telemetry, eventSources, eventEnrichmentProviders, concurrencyScopeStrategy, resolveEventTags);
     }
 }

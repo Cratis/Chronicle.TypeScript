@@ -5,6 +5,8 @@ import { ChronicleOptions } from './ChronicleOptions.js';
 import { EventStoreName } from './EventStoreName.js';
 import { EventStoreNamespaceName } from './EventStoreNamespaceName.js';
 import { IEventStore } from './IEventStore.js';
+import type { EventStoreStartupStatus } from './EventStoreStartupStatus.js';
+import type { RegistrationMode } from './RegistrationMode.js';
 
 /**
  * Defines the Cratis Chronicle client API surface.
@@ -22,9 +24,16 @@ export interface IChronicleClient {
      * If no namespace is provided, the default namespace is used.
      * @param name - The name of the event store.
      * @param namespace - Optional namespace name within the event store.
+     * @param registrationMode - Optional mode for this handle, distinct from other cached modes.
      * @returns The event store.
      */
-    getEventStore(name: string | EventStoreName, namespace?: string | EventStoreNamespaceName): Promise<IEventStore>;
+    getEventStore(name: string | EventStoreName, namespace?: string | EventStoreNamespaceName, registrationMode?: RegistrationMode): Promise<IEventStore>;
+
+    /** Reads a cached handle's local startup status without resolving a namespace or contacting the kernel. */
+    getStartupStatus?(name: string | EventStoreName, namespace: string | EventStoreNamespaceName, registrationMode?: RegistrationMode): EventStoreStartupStatus;
+
+    /** Evicts cached handles from automatic registration without closing the shared connection. */
+    evictEventStores?(): void;
 
     /**
      * Lists all event stores registered with the Chronicle Kernel.
