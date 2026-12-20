@@ -11,9 +11,9 @@ class DeliveryRequested {
     @audience() destination = 'property';
 }
 
-@eventType('required-recipient')
+@eventType('recipient-notified')
 @audience()
-class RequiredRecipient {}
+class RecipientNotified {}
 
 function clientWithEnricher(getTags: EventTagEnricher['getTags']) {
     const options = { discoveryPatterns: [], eventTagEnrichers: [{ getTags }] };
@@ -70,7 +70,7 @@ describe('when enriching named tags on append', () => {
         try {
             const { unitOfWorkManager } = await client.getEventStore('deliveries');
             const unit = unitOfWorkManager.begin();
-            EventTags.audience('enrolled', () => unit.addEvent(EventSequenceId.eventLog, 'source', new RequiredRecipient()));
+            EventTags.audience('enrolled', () => unit.addEvent(EventSequenceId.eventLog, 'source', new RecipientNotified()));
             await EventTags.audience('committed', () => unit.commit());
             expect(batch.mock.calls[0][0].Events[0].NamedTags).toEqual([
                 pair('audience', 'enrolled'), pair('dispatch', 'custom'), pair('audience', 'committed')
@@ -82,7 +82,7 @@ describe('when enriching named tags on append', () => {
         const { client, batch } = clientWithEnricher(() => []);
         try {
             const { eventLog } = await client.getEventStore('deliveries');
-            await expect(eventLog.appendMany('source', [new DeliveryRequested(), new RequiredRecipient()]))
+            await expect(eventLog.appendMany('source', [new DeliveryRequested(), new RecipientNotified()]))
                 .rejects.toMatchObject({ name: 'MissingAudience' });
             expect(batch).not.toHaveBeenCalled();
         } finally { client.dispose(); }

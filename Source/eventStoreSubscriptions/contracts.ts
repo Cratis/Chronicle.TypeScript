@@ -17,7 +17,7 @@ export interface EventStoreSubscriptionDefinitionContract {
     EventTypes: EventTypeContract[];
     /** Read-only: how event generations are delivered; 0 is compatibility, 1 is pinned. Never encoded. */
     GenerationDelivery?: number;
-    /** Read-only: the named tags the source events must carry. Never encoded. */
+    /** Filters the source events by named tags. Tags of the same name are alternatives. */
     NamedTags?: NamedTagContract[];
     /** Read-only: the source namespaces forwarded from. Never encoded. */
     SourceNamespaces?: string[];

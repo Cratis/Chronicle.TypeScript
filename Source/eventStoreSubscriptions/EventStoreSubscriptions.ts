@@ -12,7 +12,7 @@ import type { EventStoreSubscriptionDefinitionContract } from './contracts.js';
 import { EventStoreSubscriptionDefinition, type EventStoreSubscriptionConstraint } from './EventStoreSubscriptionDefinition.js';
 import { EventStoreSubscriptionId } from './EventStoreSubscriptionId.js';
 import { IEventStoreSubscriptionBuilder } from './IEventStoreSubscriptionBuilder.js';
-import { IEventStoreSubscriptions } from './IEventStoreSubscriptions.js';
+import { prepareFilteredSubscription, type IEventStoreSubscriptions } from './IEventStoreSubscriptions.js';
 
 /**
  * Represents an implementation of {@link IEventStoreSubscriptions}.
@@ -35,15 +35,28 @@ export class EventStoreSubscriptions implements IEventStoreSubscriptions {
         configure?: (builder: IEventStoreSubscriptionBuilder) => void,
         namedTags?: readonly NamedTag[]
     ): Promise<void> {
+        return this.sendSubscription(false, subscriptionId, sourceEventStore, configure, namedTags);
+    }
+
+    async [prepareFilteredSubscription](): Promise<IEventStoreSubscriptions['subscribe']> {
+        await this.verifyFilterSupport();
+        return this.sendSubscription.bind(this, true);
+    }
+
+    private async sendSubscription(
+        filtersVerified: boolean,
+        subscriptionId: EventStoreSubscriptionId | string,
+        sourceEventStore: EventStoreName | string,
+        configure?: (builder: IEventStoreSubscriptionBuilder) => void,
+        namedTags?: readonly NamedTag[]
+    ): Promise<void> {
         const id = typeof subscriptionId === 'string' ? new EventStoreSubscriptionId(subscriptionId) : subscriptionId;
         const source = typeof sourceEventStore === 'string' ? sourceEventStore : sourceEventStore.value;
         const builder = new EventStoreSubscriptionBuilder(this._eventTypes, id, source);
         configure?.(builder);
         const definition = builder.build();
         const filters = mergeNamedTags(namedTags);
-        if (filters.length > 0 && !supportsSubscriptionFilters(await this._connection.getKernelVersion())) {
-            throw new Error('Named-tag subscription filters require Chronicle kernel 19.131.0 or later with compatibility checking enabled.');
-        }
+        if (filters.length > 0 && !filtersVerified) await this.verifyFilterSupport();
 
         this._logger.info('Registering event store subscription', {
             targetEventStore: this._targetEventStore,
@@ -65,6 +78,12 @@ export class EventStoreSubscriptions implements IEventStoreSubscriptions {
                 ...(filters.length > 0 ? { NamedTags: filters.map(tag => ({ Name: tag.name, Value: tag.value })) } : {})
             }]
         });
+    }
+
+    private async verifyFilterSupport(): Promise<void> {
+        if (!supportsSubscriptionFilters(await this._connection.getKernelVersion())) {
+            throw new Error('Named-tag subscription filters require Chronicle kernel 19.131.0 or later with compatibility checking enabled.');
+        }
     }
 
     /** @inheritdoc */
@@ -99,7 +118,8 @@ export class EventStoreSubscriptions implements IEventStoreSubscriptions {
                     eventType.Tombstone
                 )),
                 constraints.length > 0,
-                constraints
+                constraints,
+                definition.NamedTags?.map(({ Name, Value }) => ({ name: Name, value: Value }))
             );
         });
     }

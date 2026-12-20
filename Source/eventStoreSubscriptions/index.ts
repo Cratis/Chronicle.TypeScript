@@ -8,3 +8,4 @@ export { EventStoreSubscriptionId } from './EventStoreSubscriptionId.js';
 export type { IEventStoreSubscriptionBuilder } from './IEventStoreSubscriptionBuilder.js';
 export type { IEventStoreSubscriptions } from './IEventStoreSubscriptions.js';
 export { EventStoreSubscriptions } from './EventStoreSubscriptions.js';
+export { ImplicitSubscriptionWouldBeNarrowed } from './ImplicitSubscriptionWouldBeNarrowed.js';

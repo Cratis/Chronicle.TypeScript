@@ -10,7 +10,8 @@ import type { IEventStoreSubscriptionBuilder } from './IEventStoreSubscriptionBu
 import { ImplicitSubscriptionCannotBeVerified } from './ImplicitSubscriptionCannotBeVerified.js';
 import { ImplicitSubscriptionIdentifierInUse } from './ImplicitSubscriptionIdentifierInUse.js';
 import { ImplicitSubscriptionIsConstrained } from './ImplicitSubscriptionIsConstrained.js';
-import type { IEventStoreSubscriptions } from './IEventStoreSubscriptions.js';
+import { ImplicitSubscriptionWouldBeNarrowed } from './ImplicitSubscriptionWouldBeNarrowed.js';
+import { prepareFilteredSubscription, type IEventStoreSubscriptions } from './IEventStoreSubscriptions.js';
 import type { ImplicitSubscription } from './resolveImplicitSubscriptions.js';
 
 /**
@@ -25,10 +26,10 @@ import type { ImplicitSubscription } from './resolveImplicitSubscriptions.js';
  * - when this client may not read the target store's subscriptions, it fails with {@link ImplicitSubscriptionCannotBeVerified};
  * - a subscription with the identifier that reads another source store is not this one, and fails with
  *   {@link ImplicitSubscriptionIdentifierInUse};
- * - an existing subscription constrained by named tags, source namespaces or pinned generation delivery fails with
- *   {@link ImplicitSubscriptionIsConstrained}; configured audiences do not establish that an existing filter can be replaced;
- * - configured audiences may filter a new subscription, but may not narrow a subscription already forwarding event types.
- * Event types of an unconstrained definition this client does not know are sent with their first generation.
+ * - an existing constraint must be exactly the configured audience filter, with no other restrictions, or the send fails
+ *   with {@link ImplicitSubscriptionIsConstrained};
+ * - adding a filter to a subscription already forwarding unfiltered event types fails with {@link ImplicitSubscriptionWouldBeNarrowed}.
+ * Event types this client does not know are sent with their first generation.
  *
  * It never removes or narrows a subscription: the kernel applies a removal after acknowledging it, so a later send could
  * be erased by it, and the client cannot tell whether another client now needs an event type. When a runtime registration
@@ -95,26 +96,32 @@ export class ImplicitSubscriptions {
             if (needed.length === 0) return;
             const existing = await this.existing(needed);
             const plan = needed.map(source => this.planSubscription(source, union.get(source)!, existing.get(source)));
+            const subscribe = plan.some(entry => entry.namedTags.length > 0)
+                ? await this.verifiedWriter()
+                : this._subscriptions.subscribe.bind(this._subscriptions);
             for (const { source, configureSubscription, namedTags } of plan) {
-                if (namedTags.length > 0) await this._subscriptions.subscribe(source, source, configureSubscription, namedTags);
-                else await this._subscriptions.subscribe(source, source, configureSubscription);
+                if (namedTags.length > 0) await subscribe(source, source, configureSubscription, namedTags);
+                else await subscribe(source, source, configureSubscription);
             }
         });
         this._sending = sending.catch(() => undefined);
         return sending;
     }
 
+    private async verifiedWriter(): Promise<IEventStoreSubscriptions['subscribe']> {
+        const writer = await this._subscriptions[prepareFilteredSubscription]?.();
+        if (!writer) throw new Error('Cannot verify kernel support for implicit subscription filters.');
+        return writer;
+    }
+
     private planSubscription(source: string, needed: Set<string>, existing: EventStoreSubscriptionDefinition | undefined) {
-        const existingTypes = replaceableEventTypes(source, existing);
         const values = Object.hasOwn(this._audiences, source) ? this._audiences[source] : undefined;
-        const audiences = [...new Set((values ?? []).map(value => value.trim()).filter(Boolean))];
-        if (audiences.length > 0 && existingTypes.size > 0) {
-            throw new Error(`Adding an audience filter would narrow the existing subscription to '${source}', so it was not replaced.`);
-        }
+        const audiences = new Set((values ?? []).map(value => value.trim()).filter(Boolean));
+        const existingTypes = replaceableEventTypes(source, existing, audiences);
         return {
             source,
             configureSubscription: (builder: IEventStoreSubscriptionBuilder) => configure(builder, needed, existingTypes),
-            namedTags: audiences.map(value => new NamedTag(audienceTagName, value))
+            namedTags: [...audiences].map(value => new NamedTag(audienceTagName, value))
         };
     }
 
@@ -134,13 +141,31 @@ function isNotPermitted(error: unknown): boolean {
     return code === status.PERMISSION_DENIED || code === status.UNAUTHENTICATED;
 }
 
-function replaceableEventTypes(source: string, existing: EventStoreSubscriptionDefinition | undefined): Set<string> {
-    if (existing && existing.sourceEventStore !== source) {
-        throw new ImplicitSubscriptionIdentifierInUse(source, existing.sourceEventStore);
+function replaceableEventTypes(source: string, existing: EventStoreSubscriptionDefinition | undefined, audiences: ReadonlySet<string>): Set<string> {
+    if (!existing) return new Set();
+    if (existing.sourceEventStore !== source) throw new ImplicitSubscriptionIdentifierInUse(source, existing.sourceEventStore);
+    if (hasConstraints(existing)) {
+        if (!matchesAudienceFilter(existing, audiences)) throw new ImplicitSubscriptionIsConstrained(source, existing.constraints);
+    } else if (audiences.size > 0 && existing.eventTypes.length > 0) {
+        throw new ImplicitSubscriptionWouldBeNarrowed(source);
     }
-    if (existing?.isConstrained) throw new ImplicitSubscriptionIsConstrained(source, existing.constraints ?? []);
     // A definition without event types forwards none of them, so it adds nothing; it is not a wildcard.
-    return new Set(existing?.eventTypes.map(type => type.id.value) ?? []);
+    return new Set(existing.eventTypes.map(type => type.id.value));
+}
+
+function hasConstraints(definition: EventStoreSubscriptionDefinition): boolean {
+    return definition.isConstrained || Boolean(definition.constraints?.length) || Boolean(definition.namedTags?.length);
+}
+
+function matchesAudienceFilter(definition: EventStoreSubscriptionDefinition, audiences: ReadonlySet<string>): boolean {
+    const { constraints = [], namedTags = [] } = definition;
+    if (constraints.length !== 1 || constraints[0] !== 'namedTags' || audiences.size === 0) return false;
+    const missing = new Set(audiences);
+    for (const { name, value } of namedTags) {
+        if (name !== audienceTagName || !audiences.has(value)) return false;
+        missing.delete(value);
+    }
+    return missing.size === 0;
 }
 
 function configure(builder: IEventStoreSubscriptionBuilder, needed: Set<string>, existing: Set<string>): void {

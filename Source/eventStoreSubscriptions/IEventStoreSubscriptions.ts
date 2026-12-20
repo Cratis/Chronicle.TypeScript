@@ -7,6 +7,9 @@ import { EventStoreSubscriptionDefinition } from './EventStoreSubscriptionDefini
 import { EventStoreSubscriptionId } from './EventStoreSubscriptionId.js';
 import { IEventStoreSubscriptionBuilder } from './IEventStoreSubscriptionBuilder.js';
 
+/** Internal hook that verifies filter support before returning a writer for an implicit send. */
+export const prepareFilteredSubscription = Symbol('prepareFilteredSubscription');
+
 /**
  * Defines the API for managing event store subscriptions.
  */
@@ -36,4 +39,6 @@ export interface IEventStoreSubscriptions {
      * @returns A collection of {@link EventStoreSubscriptionDefinition}.
      */
     getAll(): Promise<EventStoreSubscriptionDefinition[]>;
+
+    [prepareFilteredSubscription]?(): Promise<IEventStoreSubscriptions['subscribe']>;
 }
