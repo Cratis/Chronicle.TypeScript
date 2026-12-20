@@ -58,6 +58,8 @@ export function an_event_store(reactorType = ExternalReactor, overrides: Partial
     })());
     const add = vi.fn().mockResolvedValue({});
     const remove = vi.fn().mockResolvedValue({});
+    // No other client has subscribed the store, so each registration sends only what this one needs.
+    const getSubscriptions = vi.fn().mockResolvedValue({ items: [] });
     const registerEventTypes = vi.fn().mockResolvedValue({});
     const registerProjection = vi.fn().mockResolvedValue({});
     const getObserverInformation = vi.fn().mockResolvedValue({});
@@ -65,7 +67,7 @@ export function an_event_store(reactorType = ExternalReactor, overrides: Partial
     const connection = new Proxy({}, {
         get: (_target, service) => {
             if (service === 'logger') return undefined;
-            if (service === 'eventStoreSubscriptions') return { add, remove };
+            if (service === 'eventStoreSubscriptions') return { add, remove, getSubscriptions };
             if (service === 'eventTypes') return { registerEventTypes };
             if (service === 'projections') return { register: registerProjection };
             if (service === 'observers') return { getObserverInformation };

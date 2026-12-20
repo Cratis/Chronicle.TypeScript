@@ -96,11 +96,11 @@ describe('when registering a projection at runtime', () => {
     });
 
     describe('and the kernel rejects the projection', () => {
-        it('should restore the subscription without its event types, also on the next registration', async () => {
+        it('should not narrow the subscription, since another client may need its event types, nor send them again on the next registration', async () => {
             await registered();
             context.registerProjection.mockRejectedValue(new Error('rejected'));
             await expect(registerAtRuntime(builder => builder.from(RuntimeEvent))).rejects.toThrow();
-            expect(context.add.mock.calls.at(-1)).toEqual(subscriptionTo('other', 'external-event'));
+            expect(context.add.mock.calls).toEqual([subscriptionTo('other', 'external-event', 'runtime-event')]);
 
             context.registerProjection.mockResolvedValue({});
             context.add.mockClear();

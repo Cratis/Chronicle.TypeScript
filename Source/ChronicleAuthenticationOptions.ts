@@ -9,6 +9,12 @@ export interface ChronicleAuthenticationOptions {
     /** Absolute HTTPS token endpoint. Takes precedence over authority and skips discovery. */
     readonly tokenEndpoint?: string;
 
+    /**
+     * Overrides external token endpoint authentication. Without an override, prefers `client_secret_post`
+     * when advertised or when discovery supplies no method list; otherwise uses `client_secret_basic` if advertised.
+     */
+    readonly tokenEndpointAuthMethod?: 'client_secret_basic' | 'client_secret_post';
+
     /** Optional OAuth scope, sent only to an external token endpoint. */
     readonly scope?: string;
 }

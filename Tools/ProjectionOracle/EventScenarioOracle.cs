@@ -13,6 +13,7 @@ using KernelAppendRequest = KernelContracts::Cratis.Chronicle.Contracts.Sequence
 using KernelBatchRequest = KernelContracts::Cratis.Chronicle.Contracts.Sequences.AppendManyForEventSourcesRequest;
 using KernelBatchEvent = KernelContracts::Cratis.Chronicle.Contracts.Sequences.EventForEventSourceId;
 using KernelEventType = KernelContracts::Cratis.Chronicle.Contracts.Sequences.EventType;
+using KernelConstraintDefinition = KernelConcepts::Cratis.Chronicle.Concepts.Events.Constraints.IConstraintDefinition;
 using KernelUnique = KernelConcepts::Cratis.Chronicle.Concepts.Events.Constraints.UniqueConstraintDefinition;
 using KernelUniqueType = KernelConcepts::Cratis.Chronicle.Concepts.Events.Constraints.UniqueEventTypeConstraintDefinition;
 using KernelStoreName = KernelConcepts::Cratis.Chronicle.Concepts.EventStoreName;
@@ -526,6 +527,7 @@ internal static class EventScenarioOracle
         // including accepted requests. The .NET convenience client must agree with this wire path.
         using var wireScenario = wireFixture is null ? null : new EventScenario(new OracleConstraintProvider(definitions));
         var wireServices = wireScenario is null ? null : ScenarioServices.For(wireScenario).Services;
+        var unscopedClaim = UnscopedClaimDefinition(fixture, installed);
         var outcomes = new JsonArray();
         foreach (var operation in fixture["isolatedConstraintOperations"]!.AsArray())
         {
@@ -686,8 +688,17 @@ internal static class EventScenarioOracle
                 ["success"] = success, ["sequences"] = sequences, ["violations"] = violations, ["errors"] = errors,
                 ["wireViolations"] = wireViolations, ["history"] = history, ["next"] = next
             });
+            await CaptureUnscopedClaim(scenario, unscopedClaim, single, events[0].EventSourceId.Value, outcomes[^1]!);
         }
-        return new JsonObject { ["outcomes"] = outcomes };
+        var captured = new JsonObject { ["outcomes"] = outcomes };
+        if (fixture["captureStreamClaims"]?.GetValue<bool>() == true)
+        {
+            if (wireScenario is null || installed.Single() is not KernelUnique definition ||
+                definition.Scope is not { EventSourceType: null, EventStreamType: null, EventStreamId.Value: "*" })
+                throw new InvalidOperationException("Stream claim capture requires one stream-ID-scoped unique property constraint and wire evidence.");
+            captured["streamClaims"] = await CaptureStreamClaims(wireScenario, definition, await History(wireScenario));
+        }
+        return captured;
 
         async Task<JsonArray> History(EventScenario? target = null) => new((await (target ?? scenario).EventLog.GetFromSequenceNumber(EventSequenceNumber.First))
             .Select(entry => (JsonNode?)new JsonObject
@@ -718,6 +729,47 @@ internal static class EventScenarioOracle
                 },
                 ["hash"] = entry.Context.Hash.Value
             }).ToArray());
+    }
+
+    static KernelUnique? UnscopedClaimDefinition(JsonNode fixture, KernelConstraintDefinition[] installed)
+    {
+        if (fixture["captureUnscopedClaims"]?.GetValue<bool>() != true) return null;
+        if (installed.Length != 1 || installed[0] is not KernelUnique { Scope: null } definition)
+            throw new InvalidOperationException("Claim capture requires one unscoped unique property constraint.");
+        return definition;
+    }
+
+    static async Task CaptureUnscopedClaim(EventScenario scenario, KernelUnique? definition, bool single, string source, JsonNode outcome)
+    {
+        if (definition is null) return;
+        if (!single) throw new InvalidOperationException("Claim capture requires single appends.");
+        var index = ScenarioServices.Storage(scenario).GetEventStore((KernelStoreName)"test-event-store")
+            .GetNamespace("default").GetUniqueConstraintsStorage("event-log");
+        var claims = await index.GetFor(source, definition);
+        outcome["claimHash"] = claims.SingleOrDefault()?.Value;
+    }
+
+    // Read claims from the wire scenario's packaged storage, so the fixture observes the
+    // actual UTF-8 hash and checks that the route is kept separate from the value key.
+    static async Task<JsonArray> CaptureStreamClaims(EventScenario scenario, KernelUnique definition, JsonArray history)
+    {
+        var storage = ScenarioServices.Storage(scenario).GetEventStore((KernelStoreName)"test-event-store")
+            .GetNamespace("default").GetUniqueConstraintsStorage("event-log");
+        var observations = new JsonArray();
+        foreach (var entry in history)
+        {
+            var source = entry!["source"]!.GetValue<string>();
+            var stream = entry["streamId"]!.GetValue<string>();
+            var input = entry["content"]!["key"]!.GetValue<string>();
+            var scopeKey = $"esid:{stream}";
+            var claims = await storage.GetFor(source, definition, scopeKey);
+            observations.Add(new JsonObject
+            {
+                ["source"] = source, ["scopeKey"] = scopeKey, ["input"] = input,
+                ["utf8Sha256"] = claims.Single().Value
+            });
+        }
+        return observations;
     }
 
     static JsonArray WireViolations(IEnumerable<KernelContracts::Cratis.Chronicle.Contracts.Events.Constraints.ConstraintViolation> violations) =>

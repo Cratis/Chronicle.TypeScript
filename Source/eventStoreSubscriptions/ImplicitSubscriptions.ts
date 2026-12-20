@@ -1,24 +1,48 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { status } from '@grpc/grpc-js';
 import { EventTypeId } from '../events/EventTypeId.js';
+import { createLogger } from '../logging/createLogger.js';
+import type { IChronicleLogger } from '../logging/IChronicleLogger.js';
+import type { EventStoreSubscriptionDefinition } from './EventStoreSubscriptionDefinition.js';
+import type { IEventStoreSubscriptionBuilder } from './IEventStoreSubscriptionBuilder.js';
+import { ImplicitSubscriptionIdentifierInUse } from './ImplicitSubscriptionIdentifierInUse.js';
 import type { IEventStoreSubscriptions } from './IEventStoreSubscriptions.js';
 import type { ImplicitSubscription } from './resolveImplicitSubscriptions.js';
 
 /**
  * Keeps the implicit subscription from one target store to each source store covering what every contributor
- * currently needs. The kernel replaces a subscription by identifier, so every send carries the whole union; one
- * instance is shared by all namespaces of a target store, because the subscription belongs to the store.
+ * currently needs. One instance is shared by all namespaces of a target store, because the subscription belongs to the store.
  *
- * It never removes a subscription: the kernel applies a removal after acknowledging it, so a later send could be
- * erased by it, and the identifier may belong to a subscription this client did not create. A source store that
- * nothing needs any more keeps its last subscription.
+ * The subscription is identified by the name of its source store, as the .NET client does, so clients of either share it.
+ * The kernel replaces a subscription by identifier, and other clients - another service, or an older replica during a
+ * rolling deploy - may need event types this one does not know. Every send therefore carries the event types the kernel
+ * already has for the subscription as well as what this client needs, so a subscription only ever widens. A subscription
+ * with the identifier that reads another source store is not this one, and is never replaced. When this client may not
+ * read the target store's subscriptions, it sends only what it needs, as clients did before, and warns once per source.
+ *
+ * It never removes or narrows a subscription: the kernel applies a removal after acknowledging it, so a later send could
+ * be erased by it, and another client may need what this one does not. A runtime registration the kernel rejects
+ * therefore leaves the event types it subscribed to in place; forwarding more event types than needed is harmless.
+ *
+ * Known limitation: a send carries only event types, which the client cannot narrow by named tags, source namespaces or
+ * pinned generation delivery. An existing definition constrained by any of them is therefore not merged: forwarding its
+ * event types without the constraint would deliver more than it allowed. The send carries only what this client needs,
+ * as every send did before, replacing the constraint and those event types, and the client warns once per source store.
+ * Event types of an unconstrained definition this client does not know are sent with their first generation. Merging
+ * registrations in the kernel (Cratis/Chronicle#6547) is the real fix.
  */
 export class ImplicitSubscriptions {
     private readonly _contributions = new Map<string, readonly ImplicitSubscription[]>();
+    private readonly _warnedUnreadable = new Set<string>();
+    private readonly _warnedConstrained = new Set<string>();
+    private readonly _logger: ReturnType<typeof createLogger>;
     private _sending: Promise<void> = Promise.resolve();
 
-    constructor(private readonly _subscriptions: IEventStoreSubscriptions) {}
+    constructor(private readonly _subscriptions: IEventStoreSubscriptions, logger?: IChronicleLogger) {
+        this._logger = createLogger('@cratis/chronicle/ImplicitSubscriptions', logger);
+    }
 
     /**
      * Replaces what a registration pass needs and sends the subscription to every source store anyone needs,
@@ -32,27 +56,20 @@ export class ImplicitSubscriptions {
     }
 
     /**
-     * Subscribes to the source stores a runtime registration needs, then registers it. When registration fails,
-     * its needs are withdrawn and each subscription it changed is sent again with what the others still need.
+     * Subscribes to the source stores a runtime registration needs, then registers it. When subscribing or registration
+     * fails, its needs are withdrawn so later sends do not carry them on its behalf; what the kernel acknowledged stays.
      * @param contributor - Identifies the runtime registration.
      * @param planned - The subscriptions the registration needs.
      * @param register - Registers the artifact once the subscriptions are acknowledged.
      */
     async registerWith(contributor: string, planned: readonly ImplicitSubscription[], register: () => Promise<void>): Promise<void> {
         if (planned.length === 0) return register();
-        const sources = planned.map(subscription => subscription.sourceEventStore);
-        const changed = new Set<string>();
         this._contributions.set(contributor, planned);
         try {
-            await this.send(sources, source => changed.add(source));
+            await this.send(planned.map(subscription => subscription.sourceEventStore));
             await register();
         } catch (error) {
             this._contributions.delete(contributor);
-            // Only subscriptions the kernel acknowledged were changed; one nothing else needs keeps its definition.
-            const stillNeeded = this.union();
-            const restore = [...changed].filter(source => stillNeeded.has(source));
-            // Best effort: the registration error is what the caller needs; a later pass resends the union anyway.
-            if (restore.length > 0) await this.send(restore).catch(() => undefined);
             throw error;
         }
     }
@@ -69,20 +86,64 @@ export class ImplicitSubscriptions {
         return union;
     }
 
-    private send(sources: readonly string[], acknowledged?: (source: string) => void): Promise<void> {
+    private send(sources: readonly string[]): Promise<void> {
         // One at a time, each computing the union when it is sent, so an older union never lands after a newer one.
         const sending = this._sending.then(async () => {
             const union = this.union();
-            for (const source of [...new Set(sources)].sort()) {
-                // A needed source is subscribed even without specific event types, as when its projections read all events.
-                const types = union.get(source);
-                if (!types) continue;
-                await this._subscriptions.subscribe(source, source,
-                    builder => [...types].sort().forEach(type => builder.withEventType(new EventTypeId(type))));
-                acknowledged?.(source);
+            const needed = [...new Set(sources)].filter(source => union.has(source)).sort();
+            if (needed.length === 0) return;
+            const existing = await this.existing(needed);
+            for (const source of needed) {
+                const existingTypes = this.mergeableEventTypes(source, existing.get(source));
+                await this._subscriptions.subscribe(source, source, builder => configure(builder, union.get(source)!, existingTypes));
             }
         });
         this._sending = sending.catch(() => undefined);
         return sending;
     }
+
+    private mergeableEventTypes(source: string, existing: EventStoreSubscriptionDefinition | undefined): Set<string> {
+        const types = existingEventTypes(source, existing);
+        if (!existing?.isConstrained) return types;
+        // The client cannot express the constraint, so it must not re-forward these event types without it (Cratis/Chronicle#6547).
+        if (!this._warnedConstrained.has(source)) {
+            this._warnedConstrained.add(source);
+            this._logger.warn('The subscription to the source store is constrained by named tags, source namespaces or pinned generation delivery and was not merged; subscribing with only the event types this client needs', { sourceEventStore: source });
+        }
+        return new Set();
+    }
+
+    private async existing(sources: readonly string[]): Promise<Map<string, EventStoreSubscriptionDefinition>> {
+        try {
+            return new Map((await this._subscriptions.getAll()).map(definition => [definition.id.value, definition]));
+        } catch (error) {
+            if (!isNotPermitted(error)) throw error;
+            for (const source of sources.filter(source => !this._warnedUnreadable.has(source))) {
+                this._warnedUnreadable.add(source);
+                this._logger.warn('Cannot read the subscriptions of the target store; subscribing with only the event types this client needs, which may replace those other clients need', { sourceEventStore: source });
+            }
+            return new Map();
+        }
+    }
+}
+
+function isNotPermitted(error: unknown): boolean {
+    const code = (error as { code?: unknown } | undefined)?.code;
+    return code === status.PERMISSION_DENIED || code === status.UNAUTHENTICATED;
+}
+
+function existingEventTypes(source: string, existing: EventStoreSubscriptionDefinition | undefined): Set<string> {
+    if (existing && existing.sourceEventStore !== source) {
+        throw new ImplicitSubscriptionIdentifierInUse(source, existing.sourceEventStore);
+    }
+    // A definition without event types forwards none of them, so it adds nothing; it is not a wildcard.
+    return new Set(existing?.eventTypes.map(type => type.id.value) ?? []);
+}
+
+function configure(builder: IEventStoreSubscriptionBuilder, needed: Set<string>, existing: Set<string>): void {
+    // With no event types the builder subscribes to every event type this client knows. Adding the existing ones would make
+    // that list explicit and lose the fallback, so the fallback is expanded first: the builder's own result before any is added.
+    const own = needed.size === 0 && existing.size > 0 ? builder.build().eventTypes.map(type => type.id.value) : [...needed];
+    const types = new Set([...own, ...existing]);
+    [...types].sort().forEach(type => builder.withEventType(new EventTypeId(type)));
 }

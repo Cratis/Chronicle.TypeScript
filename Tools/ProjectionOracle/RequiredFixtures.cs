@@ -11,7 +11,8 @@ internal static class RequiredFixtures
         "constraints-property-covered-removal.json", "constraints-event-type-cycles.json", "constraints-event-type-siblings.json",
         "constraints-composite.json", "constraints-ignore-casing.json", "constraints-scopes.json", "constraints-field-types.json",
         "constraints-event-sequences.json", "constraints-field-combinations.json", "constraints-field-key-measurements.json",
-        "constraints-ignore-casing-measurements.json"
+        "constraints-ignore-casing-measurements.json", "constraints-unicode-single-exact.json", "constraints-unicode-single-folded.json",
+        "constraints-unicode-pair-exact.json", "constraints-unicode-pair-folded.json"
     ];
 
     static readonly string[] Projections =
