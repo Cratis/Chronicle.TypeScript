@@ -11,6 +11,8 @@ export class EventStoreSubscriptionDefinition {
     constructor(
         readonly id: EventStoreSubscriptionId,
         readonly sourceEventStore: string,
-        readonly eventTypes: EventType[]
+        readonly eventTypes: EventType[],
+        /** Whether the kernel narrows what it forwards by named tags, source namespaces or pinned generation delivery. */
+        readonly isConstrained: boolean = false
     ) {}
 }
