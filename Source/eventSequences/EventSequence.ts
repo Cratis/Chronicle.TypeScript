@@ -121,6 +121,8 @@ import type { ConcurrencyScopeStrategy } from './ConcurrencyScopeStrategy.js';
 import { resolveConcurrencyScope } from './resolveConcurrencyScope.js';
 import { planConcurrencyScopeStrategies } from './planConcurrencyScopeStrategies.js';
 import { IUnitOfWorkManager } from '../transactions/IUnitOfWorkManager.js';
+import { getPreparedEventTags } from '../events/preparedEventTags.js';
+import { createEventTagResolver, type ResolveEventTags } from '../events/resolveEventTags.js';
 import { beginEventImport } from '../imports/beginEventImport.js';
 import { importEvents } from '../imports/importEvents.js';
 import type { IEventImport } from '../imports/IEventImport.js';
@@ -149,7 +151,8 @@ export class EventSequence implements IEventSequence {
         private readonly _telemetry?: ChronicleTelemetryOptions,
         private readonly _eventSources?: IEventSources,
         private readonly _eventEnrichmentProviders: readonly EventEnrichmentProvider[] = [],
-        private readonly _concurrencyScopeStrategy: ConcurrencyScopeStrategy = ConcurrencyScopeStrategies.optimistic
+        private readonly _concurrencyScopeStrategy: ConcurrencyScopeStrategy = ConcurrencyScopeStrategies.optimistic,
+        private readonly _resolveEventTags: ResolveEventTags = createEventTagResolver(_eventStoreName)
     ) {
         this.transactional = new TransactionalEventSequence(this, this._unitOfWorkManager);
     }
@@ -272,7 +275,8 @@ export class EventSequence implements IEventSequence {
         if (source.prepared === undefined && this._eventEnrichmentProviders.length > 0) {
             prepared.content = await this.enrichContent({ ...prepared, event: source.event });
         }
-        const { eventType, correlationId, tags, namedTags, causationChain } = prepared;
+        const { eventType, correlationId, tags, causationChain } = prepared;
+        const namedTags = this._resolveEventTags(this.id, eventSourceId, event, prepared.namedTags);
 
         const sequenceMetricAttributes = this.sequenceMetricAttributes;
         const metricAttributes = { ...sequenceMetricAttributes, [names.attributes.eventTypeId]: eventType.id.value };
@@ -513,6 +517,7 @@ export class EventSequence implements IEventSequence {
                 wireEvents[index].Content = await this.enrichContent({ eventSourceId, event, content: wireEvents[index].Content, correlationId });
             }
         }
+        this.enrichBatchTags(prepared);
         await this.verifyNamedTagBatch(prepared, routings);
         const scopePlans = planConcurrencyScopeStrategies(this._concurrencyScopeStrategy, prepared, routings);
         const distinctEventSourceIds = [...new Set(eventsForEventSourceIds.map(_ => _.eventSourceId))];
@@ -555,6 +560,12 @@ export class EventSequence implements IEventSequence {
             throw new DecisionReadValidateOnlyNotSupported();
         }
         return ensureCommandResponse('append many events', response);
+    }
+
+    private enrichBatchTags(prepared: PreparedBatchAppend): void {
+        for (const [index, entry] of prepared.eventsForEventSourceIds.entries()) {
+            prepared.namedTags[index] = getPreparedEventTags(entry) ?? this._resolveEventTags(this.id, entry.eventSourceId, entry.event, prepared.namedTags[index]);
+        }
     }
 
     private async verifyNamedTagBatch(prepared: PreparedBatchAppend, routings: ReturnType<typeof resolveBatchRouting>[]): Promise<void> {
@@ -715,7 +726,8 @@ export class EventSequence implements IEventSequence {
             eventStore: this._eventStoreName,
             namespace: this._namespace,
             eventSequenceId: this.id.value,
-            eventSources: this._eventSources
+            eventSources: this._eventSources,
+            resolveEventTags: (entry, tags) => this._resolveEventTags(this.id, entry.eventSourceId, entry.event, tags)
         };
     }
 
@@ -1024,7 +1036,7 @@ export class EventSequence implements IEventSequence {
                 Tombstone: eventType.tombstone
             },
             Content: content,
-            NamedTags: toContractsNamedTags(namedTags),
+            NamedTags: toContractsNamedTags(this._resolveEventTags(this.id, eventSourceId, event, namedTags)),
             CorrelationId: toContractsGuid(correlationId),
             Tags: tags,
             Occurred: toContractsOccurred(options?.occurred),
@@ -1051,6 +1063,7 @@ export class EventSequence implements IEventSequence {
         const routings = eventsForEventSourceIds.map(event => resolveBatchRouting(this._eventSources, event, appendOptions));
         validateConcurrencyScopeRoutes(concurrencyScopes, eventsForEventSourceIds, routings);
         this.applyBatchRouting(wireEvents, routings);
+        this.enrichBatchTags(prepared);
         await this.verifyNamedTagBatch(prepared, routings);
         const scheduledEvents = schedules.map(schedule => this.toScheduledEventContract(schedule, appendOptions));
 
@@ -1106,7 +1119,8 @@ export class EventSequence implements IEventSequence {
                 EventType: { Id: eventType.id.value, Generation: eventType.generation.value, Tombstone: eventType.tombstone },
                 Content: JsonSerializer.serialize(schedule.event),
                 Tags: tags,
-                NamedTags: toContractsNamedTags(mergeNamedTags(options?.namedTags)),
+                NamedTags: toContractsNamedTags(getPreparedEventTags(schedule)
+                    ?? this._resolveEventTags(this.id, schedule.eventSourceId, schedule.event, mergeNamedTags(options?.namedTags))),
                 Occurred: toContractsOccurred(schedule.occurred),
                 Subject: schedule.subject ?? options?.subject ?? resolveEventSubject(schedule.event) ?? schedule.eventSourceId,
                 Causation: toContractsCausation(causationManager.getCurrentChain()),

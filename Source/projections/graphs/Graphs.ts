@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { ProjectionCallObserver } from '../../EventStoreStartupTracker.js';
 import type { Constructor } from '@cratis/fundamentals';
 import type { IClientArtifactsProvider } from '../../artifacts/index.js';
 import type { ChronicleConnection } from '../../connection/index.js';
@@ -50,6 +51,9 @@ export class Graphs implements IGraphs {
      * @param _clientArtifacts - Provider for discovered client artifact types.
      * @param _graphSinkTypeId - The identifier of the sink type that stores graphs.
      */
+    /** @internal Tracks the projection interactions of a client-owned event store. */
+    observeProjectionCalls?: () => ProjectionCallObserver;
+
     constructor(
         private readonly _eventStore: string,
         private readonly _connection: ChronicleConnection,
@@ -114,7 +118,8 @@ export class Graphs implements IGraphs {
 
         for (const registration of this._registrations) {
             await registerProjectionWithRetry(
-                this._connection, this._eventStore, this._logger, registration.projection, registration.projection.Identifier);
+                this._connection, this._eventStore, this._logger, registration.projection, registration.projection.Identifier,
+                undefined, undefined, undefined, this.observeProjectionCalls?.());
         }
     }
 

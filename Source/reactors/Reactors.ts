@@ -75,10 +75,10 @@ export class Reactors implements IReactors {
     ) {
         this._operations = new ObserverOperations(_eventStoreName, _namespace, _connection);
         this._logger = createLogger('@cratis/chronicle/reactors', _connection.logger);
-        this._unsubscribeDisconnected = _lifecycle.onDisconnected(async () => {
-            this._logger.info('Disconnected — stopping all reactor observations');
-            this._registered = false;
-            this.disconnectAll();
+        this._unsubscribeDisconnected = _lifecycle.onOwnerDisconnected(this, async owner => {
+            owner._logger.info('Disconnected — stopping all reactor observations');
+            owner._registered = false;
+            owner.disconnectAll();
         });
     }
 
@@ -118,7 +118,17 @@ export class Reactors implements IReactors {
         if (this._skipKeepAlive) refuseClientHostedObservers({ reactors: this._clientArtifacts.reactors, reducers: [] });
         if (this._disposed) return;
         this._registrations.discover(this.admittedReactors);
-        const registrations = this._registrations.all.map(registration => ({
+        this.startRegistrations(this._registrations.all);
+    }
+
+    /** @internal Restores only explicitly registered reactors in non-inline startup modes. */
+    async restoreExplicitRegistrations(): Promise<void> {
+        if (this._disposed) return;
+        this.startRegistrations(this._registrations.all.filter(entry => entry.kind !== ReactorRegistrationKind.Discovered));
+    }
+
+    private startRegistrations(entries: readonly ReactorRegistration[]): void {
+        const registrations = entries.map(registration => ({
             registration, subscription: prepareReactor(registration, this._clientArtifacts, this._eventStoreName)
         }));
         this._registered = true;

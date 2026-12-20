@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { ProjectionCallObserver } from '../../EventStoreStartupTracker.js';
 import { EventGenerationDelivery, ReadModelObserverType, type ProjectionDefinition } from '@cratis/chronicle.contracts';
 import type { Constructor } from '@cratis/fundamentals';
 import type { ChronicleConnection } from '../../connection/ChronicleConnection.js';
@@ -22,7 +23,7 @@ export const maxWaitForMissingDefinitions = 10_000;
  * rechecked once, without waiting, in case the first listing caught a registration in flight.
  */
 export async function checkDecisionReadAgreement(connection: ChronicleConnection, eventStore: string, type: Constructor,
-    assessment: Admitted): Promise<void> {
+    assessment: Admitted, observe: ProjectionCallObserver = call => call()): Promise<void> {
     const { definition: client, eventTypes } = assessment;
     const eventTypeIds = new Set(eventTypes.map(eventType => eventType.id.value));
     const deadline = performance.now() + maxWaitForMissingDefinitions;
@@ -31,7 +32,7 @@ export async function checkDecisionReadAgreement(connection: ChronicleConnection
     let stillMissing: string | undefined;
     for (;;) {
         const remaining = deadline - performance.now();
-        const listed = remaining > 0 ? await listDefinitions(connection, eventStore, client, remaining) : undefined;
+        const listed = remaining > 0 ? await listDefinitions(connection, eventStore, client, remaining, observe) : undefined;
         if (!listed) throw refused(type, stillMissing ?? `The kernel did not list the definitions within ${maxWaitForMissingDefinitions} ms.`);
         const { models, projections } = listed;
         const missing = definitionMissing(models.length, projections.length, client);
@@ -55,13 +56,13 @@ function refused(type: Constructor, detail: string): DecisionReadRefused {
 }
 
 /** Lists the kernel's definitions for the read model; undefined when the listing outlasts the remaining time. */
-async function listDefinitions(connection: ChronicleConnection, eventStore: string, client: ProjectionDefinition, remaining: number):
+async function listDefinitions(connection: ChronicleConnection, eventStore: string, client: ProjectionDefinition, remaining: number, observe: ProjectionCallObserver):
     Promise<{ models: ReadModelDefinition[]; projections: ProjectionDefinition[] } | undefined> {
     const request = { EventStore: eventStore };
     const signal = AbortSignal.timeout(Math.ceil(remaining));
     try {
         const { ReadModels } = await connection.readModels.getDefinitions(request, { signal });
-        const { items } = await connection.projections.getAllDefinitions(request, { signal });
+        const { items } = await observe(() => connection.projections.getAllDefinitions(request, { signal }), reply => reply != null);
         return {
             models: ReadModels.filter(model => model.Type?.Identifier === client.ReadModel),
             projections: items.filter(definition => definition.Identifier === client.Identifier)

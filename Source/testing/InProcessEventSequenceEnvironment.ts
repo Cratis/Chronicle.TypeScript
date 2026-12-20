@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { ResolveEventTags } from '../events/resolveEventTags.js';
 import type { getEventTypeMetadata } from '../events/eventTypeDecorator.js';
 import type { UnsupportedEventSequenceOperation } from './UnsupportedEventSequenceOperation.js';
 
@@ -13,4 +14,5 @@ export interface InProcessEventSequenceEnvironment {
     readonly correlationId?: () => string;
     readonly unsupported: (operation: string, artifact: string, reason: string) => UnsupportedEventSequenceOperation;
     readonly sequenceId: string;
+    readonly resolveEventTags: ResolveEventTags;
 }
