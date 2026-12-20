@@ -99,6 +99,7 @@ The scope, `diag` fallback, privacy options, and application/RPC behavior are un
 | `redactForEventSource` | `chronicle.event_sequences.redact_for_event_source` | `cratis.chronicle.client.event_sequence.redact_for_event_source` |
 | `copyForEventSource` | `chronicle.event_sequences.copy_for_event_source` | `cratis.chronicle.client.event_sequence.copy_for_event_source` |
 | `completeStream` | `chronicle.event_sequences.complete_stream` | `cratis.chronicle.client.event_sequence.complete_stream` |
+| `verifyContent` | `chronicle.event_sequences.verify_content` | `cratis.chronicle.client.event_sequence.verify_content` |
 | `getEventStore` | `chronicle.client.get_event_store` | `cratis.chronicle.client.event_store.get` |
 | `getEventStores` | `chronicle.client.get_event_stores` | `cratis.chronicle.client.event_store.list` |
 | `getNamespaces` | `chronicle.event_store.get_namespaces` | `cratis.chronicle.client.event_store.get_namespaces` |

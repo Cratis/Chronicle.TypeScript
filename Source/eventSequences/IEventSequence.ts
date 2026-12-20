@@ -10,6 +10,8 @@ import type { ImportResult } from '../imports/ImportResult.js';
 import { AppendedEventWithResult } from './AppendedEventWithResult.js';
 import { AppendOptions } from './AppendOptions.js';
 import { CompensateOptions } from './CompensateOptions.js';
+import type { ContentVerificationResult } from './ContentVerificationResult.js';
+import type { PreparedEvent } from './PreparedEvent.js';
 import { CompleteStreamResult } from './CompleteStreamResult.js';
 import { EventForEventSourceId } from './EventForEventSourceId.js';
 import { AppendResult } from './AppendResult.js';
@@ -355,4 +357,38 @@ export interface IEventSequence {
      * results in a constraint violation of type `StreamClosed`.
      */
     completeStream(eventStreamType: string, eventStreamId: string): Promise<CompleteStreamResult>;
+
+    /**
+     * Serializes and enriches an event once, so the same content can be appended and verified later.
+     * @param event - The event instance, whose class must be decorated with `@eventType`.
+     * @returns A prepared event bound to this event sequence.
+     * @remarks
+     * Enrichment providers run here and not again at append time. No event source is known yet, so
+     * providers see an empty `eventSourceId`. The snapshot holds plaintext content; keep it only as long
+     * as needed to resolve the append outcome.
+     */
+    prepare(event: object): Promise<PreparedEvent>;
+
+    /**
+     * Appends a prepared event, sending exactly the content captured by {@link prepare}.
+     * @param eventSourceId - The event source identifier to append to.
+     * @param prepared - The event prepared by this event sequence.
+     * @param options - Optional append options. Tags are merged with the prepared event's static tags and
+     * `subject` overrides the prepared subject. Correlation, causation and identity are resolved now.
+     * @returns The append result.
+     * @throws {PreparedEventBelongsToAnotherSequence} When another event sequence prepared the event.
+     */
+    appendPrepared(eventSourceId: string, prepared: PreparedEvent, options?: AppendOptions): Promise<AppendResult>;
+
+    /**
+     * Compares a prepared event with the event stored at a sequence number, for example to resolve an
+     * append whose outcome is unknown.
+     * @param sequenceNumber - The sequence number of the stored event.
+     * @param prepared - The event prepared by this event sequence.
+     * @param eventSourceId - Optional event source identifier of the stored event.
+     * @returns `equal` or `different`; `unavailable` when the kernel cannot compare, which is never proof
+     * of a duplicate. A kernel that does not implement verification also yields `unavailable`.
+     * @throws {PreparedEventBelongsToAnotherSequence} When another event sequence prepared the event.
+     */
+    verifyContent(sequenceNumber: EventSequenceNumber, prepared: PreparedEvent, eventSourceId?: string): Promise<ContentVerificationResult>;
 }
