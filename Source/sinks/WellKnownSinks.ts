@@ -17,6 +17,9 @@ export const WellKnownSinks = {
     /** SQL sink. */
     SQL: 'SQL',
 
+    /** Sink that publishes the folded state to an event sequence. */
+    EventSequence: 'EventSequence',
+
     /** Neo4j graph sink, the default sink of property graphs. */
     Neo4j: 'Neo4j',
 
