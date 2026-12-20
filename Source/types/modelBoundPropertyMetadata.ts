@@ -11,7 +11,7 @@ const pendingMetadata = new Set<WeakRef<object>>();
 const finalizedMetadata = new FinalizationRegistry<WeakRef<object>>(reference => pendingMetadata.delete(reference));
 
 export const modelBoundPropertyKeys = [
-    'setFrom', 'setFromContext', 'setValue', 'addFrom', 'subtractFrom',
+    'setFrom', 'setFromContext', 'setFromTemplate', 'setValue', 'addFrom', 'subtractFrom',
     'increment', 'decrement', 'count', 'childrenFrom', 'join', 'fromEvery', 'fromAll', 'fromAllEvents'
 ].map(name => `chronicle:projection:${name}`);
 

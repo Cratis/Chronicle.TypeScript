@@ -7,21 +7,21 @@ import { eventType } from '../../../eventTypeDecorator.js';
 import { closesStream, PropertyDoesNotExistOnEventType } from '../../index.js';
 import { constraintRegistration } from './given/constraint_registration.js';
 
-@eventType('missing-reopening-id')
-class MissingReopeningId { orderId = ''; }
+@eventType('invoice-reopened')
+class InvoiceReopened { orderId = ''; }
 
-@eventType('valid-closing-id')
-@closesStream({ eventStreamIdFrom: 'invoiceId', reopenedBy: [MissingReopeningId] })
-class ValidClosingId { @jsonSchemaProperty() invoiceId = ''; }
+@eventType('invoice-closed')
+@closesStream({ eventStreamIdFrom: 'invoiceId', reopenedBy: [InvoiceReopened] })
+class InvoiceClosed { @jsonSchemaProperty() invoiceId = ''; }
 
-@eventType('missing-closing-id')
+@eventType('invoice-expired')
 @closesStream({ eventStreamIdFrom: 'invoiceId' })
-class MissingClosingId { orderId = ''; }
+class InvoiceExpired { orderId = ''; }
 
 describe('when a stream identifier property does not exist on the event', () => {
     it.each([
-        { eventTypes: [ValidClosingId, MissingReopeningId], missingOn: 'missing-reopening-id' },
-        { eventTypes: [MissingClosingId], missingOn: 'missing-closing-id' }
+        { eventTypes: [InvoiceClosed, InvoiceReopened], missingOn: 'invoice-reopened' },
+        { eventTypes: [InvoiceExpired], missingOn: 'invoice-expired' }
     ])('should reject registration for $missingOn', async ({ eventTypes, missingOn }) => {
         const { constraints, register } = constraintRegistration(eventTypes);
 
