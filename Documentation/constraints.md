@@ -13,7 +13,7 @@ Constraints are shared Chronicle behavior. The shared docs explain the consisten
 
 ## Closing a stream with an event
 
-Use `@closesStream()` on an `@eventType` to close a scope after the event is durably appended. By default the scope matches the event source ID, stream type, and stream ID. Set `dimensions` with `ClosedStreamDimensions` flags to choose a different scope. `eventStreamIdFrom` takes the stream ID from a tracked payload property (for example, one marked with `@jsonSchemaProperty()`) and adds the stream ID dimension. Every closing and reopening event type must track that property.
+Use `@closesStream()` on an `@eventType` to close a scope after the event is durably appended. By default the scope matches the event source ID, stream type, and stream ID. Set `dimensions` with `ClosedStreamDimensions` flags to choose a different scope. `eventStreamIdFrom` takes the stream ID from a payload property (declared with `@field`, `@jsonSchemaProperty()` or a default value) and adds the stream ID dimension. Every closing and reopening event type must declare that property.
 
 Use `reopenedBy` to name event types that reopen only this constraint's exact scope. They do not reopen manual closures. The owner name defaults to the closing class name; an empty name is reserved for manual closures. Declarations with the same name must agree on dimensions and the stream ID property. They combine their closing types, reopening types, and `eventSequences`; an omitted or empty sequence list applies to every sequence.
 
