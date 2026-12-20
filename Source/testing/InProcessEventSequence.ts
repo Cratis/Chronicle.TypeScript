@@ -69,11 +69,15 @@ export class InProcessEventSequence implements IEventSequence {
     private readonly _results: AppendResult[] = [];
     readonly appendOperations = new AppendOperationsBroadcaster<AppendedEventWithResult[]>();
 
-    constructor(options: EventScenarioOptions, eventTypes: Constructor[], private readonly _constraints?: InProcessConstraints) {
-        if (options.eventSequenceId && options.eventSequenceId.value !== EventSequenceId.eventLog.value) {
+    /**
+     * @param sequenceId - Internal to the testing harness: the sequence of an in-process event store, which keeps its own
+     * history and constraint index. Scenarios leave it out and stay on the event log.
+     */
+    constructor(options: EventScenarioOptions, eventTypes: Constructor[], private readonly _constraints?: InProcessConstraints, sequenceId?: EventSequenceId) {
+        if (!sequenceId && options.eventSequenceId && options.eventSequenceId.value !== EventSequenceId.eventLog.value) {
             throw this.unsupported('options.eventSequenceId', options.eventSequenceId.value, 'Custom sequences are not fixture-backed.');
         }
-        this.id = options.eventSequenceId ?? EventSequenceId.eventLog;
+        this.id = sequenceId ?? options.eventSequenceId ?? EventSequenceId.eventLog;
         if (options.eventStore !== undefined && options.eventStore !== 'test-event-store') {
             throw this.unsupported('options.eventStore', options.eventStore, 'Custom event stores are not fixture-backed.');
         }
