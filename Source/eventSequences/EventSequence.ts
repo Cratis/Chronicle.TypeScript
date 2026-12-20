@@ -50,7 +50,7 @@ import {
     toIdempotencyConflict, validateIdempotencyKey, validateIdempotentAppendEvent
 } from './idempotentAppendContracts.js';
 import type { AppendMetricsContext } from './AppendMetricsContext.js';
-import { createPreparedEvent, type PreparedEvent, preparedEventOwner, preparedEventSource } from './PreparedEvent.js';
+import { createPreparedEvent, type PreparedEvent, preparedEventOwner, preparedEventSource, preparedEventType } from './PreparedEvent.js';
 import { PreparedEventBelongsToAnotherSequence } from './PreparedEventBelongsToAnotherSequence.js';
 import { ContentVerificationResult } from './ContentVerificationResult.js';
 import { createAppendResult } from './createAppendResult.js';
@@ -123,6 +123,7 @@ import { planConcurrencyScopeStrategies } from './planConcurrencyScopeStrategies
 import { IUnitOfWorkManager } from '../transactions/IUnitOfWorkManager.js';
 import { getPreparedEventTags } from '../events/preparedEventTags.js';
 import { createEventTagResolver, type ResolveEventTags } from '../events/resolveEventTags.js';
+import { DeferredEvent } from '../events/DeferredEvent.js';
 import { beginEventImport } from '../imports/beginEventImport.js';
 import { importEvents } from '../imports/importEvents.js';
 import type { IEventImport } from '../imports/IEventImport.js';
@@ -276,7 +277,9 @@ export class EventSequence implements IEventSequence {
             prepared.content = await this.enrichContent({ ...prepared, event: source.event });
         }
         const { eventType, correlationId, tags, causationChain } = prepared;
-        const namedTags = this._resolveEventTags(this.id, eventSourceId, event, prepared.namedTags);
+        // A prepared event is rehydrated only if an audience property or a tag enricher reads the instance.
+        const tagSource = source.prepared ? new DeferredEvent(preparedEventType(source.prepared), () => source.event) : source.event;
+        const namedTags = this._resolveEventTags(this.id, eventSourceId, tagSource, prepared.namedTags);
 
         const sequenceMetricAttributes = this.sequenceMetricAttributes;
         const metricAttributes = { ...sequenceMetricAttributes, [names.attributes.eventTypeId]: eventType.id.value };
