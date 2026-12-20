@@ -47,7 +47,7 @@ import { ChronicleServices } from './ChronicleServices.js';
 import './encodeExplicitFalse.js';
 import { ChronicleTlsMaterial } from './ChronicleTlsMaterial.js';
 import { CompatibilityPreflight } from './CompatibilityPreflight.js';
-import { callDeadlineServiceConfig, validatedCallDeadline } from './defaultCallDeadline.js';
+import { configureCallDeadline, validatedCallDeadline } from './defaultCallDeadline.js';
 import { formatServerAddress } from './formatServerAddress.js';
 import type { ILoadBalancerStrategy } from './ILoadBalancerStrategy.js';
 import { createLoadBalancerStrategy } from './LoadBalancerStrategyFactory.js';
@@ -128,7 +128,7 @@ export interface ChronicleConnectionOptions {
  */
 export class ChronicleConnection implements ChronicleServices {
     private _channel!: Channel;
-    private readonly _callDeadlineServiceConfig?: string;
+    private readonly _callDeadline: ReturnType<typeof configureCallDeadline>;
     private _closedChannel?: Channel;
     private _services!: ChronicleServices;
     private _connections!: ConnectionServiceClient;
@@ -148,7 +148,7 @@ export class ChronicleConnection implements ChronicleServices {
     private _isDisposed = false;
 
     constructor(private readonly _options: ChronicleConnectionOptions) {
-        this._callDeadlineServiceConfig = callDeadlineServiceConfig(validatedCallDeadline(_options.defaultCallDeadline));
+        this._callDeadline = configureCallDeadline(validatedCallDeadline(_options.defaultCallDeadline));
         if (_options.connectionString) {
             this._connectionString = typeof _options.connectionString === 'string'
                 ? new ChronicleConnectionString(_options.connectionString)
@@ -401,7 +401,7 @@ export class ChronicleConnection implements ChronicleServices {
         const channelOptions: ChannelOptions = {
             'grpc.service_config_disable_resolution': 1,
             'grpc.enable_retries': 0,
-            'grpc.service_config': this._callDeadlineServiceConfig
+            'grpc.service_config': this._callDeadline?.serviceConfig
         };
 
         if (this._options.maxReceiveMessageSize !== undefined) {
@@ -429,7 +429,9 @@ export class ChronicleConnection implements ChronicleServices {
         this._channel = createChannel(serverAddress, credentials, channelOptions);
 
         // nice-grpc invokes the last middleware first: auth retries re-enter propagation.
-        const factory = createClientFactory().use(traceContextMiddleware).use(this.createAuthMiddleware(tokenProvider));
+        const clients = createClientFactory();
+        const deadlineAwareClients = this._callDeadline ? clients.use(this._callDeadline.middleware) : clients;
+        const factory = deadlineAwareClients.use(traceContextMiddleware).use(this.createAuthMiddleware(tokenProvider));
         this._connections = factory.create(ConnectionServiceDefinition, this._channel);
         this._compatibility = new CompatibilityPreflight(this._connections, this._options.connectTimeout ?? 10_000, this._connectionString.skipCompatibilityCheck);
         const eventSequenceFactory = factory.use(this._compatibility.middleware());

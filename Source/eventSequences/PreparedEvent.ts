@@ -69,6 +69,11 @@ export function preparedEventOwner(prepared: PreparedEvent): IEventSequence | un
     return internals.get(prepared)?.owner;
 }
 
+/** Gets the constructor of the event that was prepared, without rehydrating it. */
+export function preparedEventType(prepared: PreparedEvent): Constructor<object> {
+    return internals.get(prepared)!.constructor;
+}
+
 /** Rehydrates a fresh event instance from the content captured by prepare, for routing, concurrency scopes and notifications; never for serialization. */
 export function preparedEventSource(prepared: PreparedEvent): object {
     const { constructor, captured } = internals.get(prepared)!;
