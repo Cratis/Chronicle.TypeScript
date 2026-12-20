@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { ConstraintCapture } from '../events/constraints/ConstraintBuilder.js';
 import { UnsupportedEventSequenceOperation } from './UnsupportedEventSequenceOperation.js';
 
 // constraints-field-key-measurements.json and constraints-case-sensitive-unicode.json: exact measured scalars,
@@ -14,6 +15,14 @@ const numericValues: Readonly<Record<string, readonly number[]>> = {
 
 /** Strings with measured JSON round-trip and kernel content-hash parity; never normalizes Unicode. */
 export function isMeasuredText(value: string): boolean { return measuredText.test(value); }
+
+/** The single-event, single-property, removal-free shape measured unscoped and per stream ID. */
+export function isMeasuredTextKeyShape(capture: ConstraintCapture): boolean {
+    const unique = capture.uniqueConstraint;
+    const { perEventSourceType, perEventStreamType } = capture.scope;
+    return !!unique && !perEventSourceType && !perEventStreamType && unique.removedWithEventTypeId === undefined &&
+        !unique.removedWithEventTypeIds?.length && unique.eventDefinitions.length === 1 && unique.eventDefinitions[0].properties.length === 1;
+}
 
 const basicKeySchemas = new Set(['boolean/undefined', 'string/undefined', 'string/guid', 'number/undefined', 'number/double']);
 type DefinitionShape = { scoped: boolean; isolated: boolean; definitions: number; ignoreCasing: boolean };

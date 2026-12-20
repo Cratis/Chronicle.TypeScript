@@ -687,7 +687,15 @@ internal static class EventScenarioOracle
                 ["wireViolations"] = wireViolations, ["history"] = history, ["next"] = next
             });
         }
-        return new JsonObject { ["outcomes"] = outcomes };
+        var captured = new JsonObject { ["outcomes"] = outcomes };
+        if (fixture["captureStreamClaims"]?.GetValue<bool>() == true)
+        {
+            if (wireScenario is null || installed.Single() is not KernelUnique definition ||
+                definition.Scope is not { EventSourceType: null, EventStreamType: null, EventStreamId.Value: "*" })
+                throw new InvalidOperationException("Stream claim capture requires one stream-ID-scoped unique property constraint and wire evidence.");
+            captured["streamClaims"] = await CaptureStreamClaims(wireScenario, definition, await History(wireScenario));
+        }
+        return captured;
 
         async Task<JsonArray> History(EventScenario? target = null) => new((await (target ?? scenario).EventLog.GetFromSequenceNumber(EventSequenceNumber.First))
             .Select(entry => (JsonNode?)new JsonObject
@@ -718,6 +726,29 @@ internal static class EventScenarioOracle
                 },
                 ["hash"] = entry.Context.Hash.Value
             }).ToArray());
+    }
+
+    // Read claims from the wire scenario's packaged storage, so the fixture observes the
+    // actual UTF-8 hash and checks that the route is kept separate from the value key.
+    static async Task<JsonArray> CaptureStreamClaims(EventScenario scenario, KernelUnique definition, JsonArray history)
+    {
+        var storage = ScenarioServices.Storage(scenario).GetEventStore((KernelStoreName)"test-event-store")
+            .GetNamespace("default").GetUniqueConstraintsStorage("event-log");
+        var observations = new JsonArray();
+        foreach (var entry in history)
+        {
+            var source = entry!["source"]!.GetValue<string>();
+            var stream = entry["streamId"]!.GetValue<string>();
+            var input = entry["content"]!["key"]!.GetValue<string>();
+            var scopeKey = $"esid:{stream}";
+            var claims = await storage.GetFor(source, definition, scopeKey);
+            observations.Add(new JsonObject
+            {
+                ["source"] = source, ["scopeKey"] = scopeKey, ["input"] = input,
+                ["utf8Sha256"] = claims.Single().Value
+            });
+        }
+        return observations;
     }
 
     static JsonArray WireViolations(IEnumerable<KernelContracts::Cratis.Chronicle.Contracts.Events.Constraints.ConstraintViolation> violations) =>

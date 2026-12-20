@@ -76,6 +76,18 @@ function constraints(scope: ConstraintScopeCapture, kind: string): Constructor[]
                 .removedWith(Removed).withMessage('Taken: {PropertyName}={PropertyValue}'));
         }
     }
+    if (kind.startsWith('unicode-')) {
+        @constraint('OracleScopedUnicode')
+        class UnicodeKey {
+            define(builder: IConstraintBuilder) {
+                apply(builder).unique(key => {
+                    key.on(Text, event => event.key);
+                    if (kind === 'unicode-folded-stream-id') key.ignoreCasing();
+                });
+            }
+        }
+        return [UnicodeKey];
+    }
     @constraint('OracleScopedFirst')
     class FirstCycle { define(builder: IConstraintBuilder) { apply(builder).uniqueFor(First, 'Cycle occupied', 'OracleScopedCycle'); } }
     @constraint('OracleScopedSibling')

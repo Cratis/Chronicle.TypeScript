@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import type { ConstraintCapture } from '../events/constraints/ConstraintBuilder.js';
+import { isMeasuredTextKeyShape } from './MeasuredConstraintKeys.js';
 
 // constraints-ignore-casing-measurements.json: only these non-ASCII inputs were measured against string.ToLowerInvariant.
 const measuredNonAsciiLower = new Map([
@@ -30,9 +31,7 @@ export function measuredLowerInvariant(value: string): string {
         .replace(/[^\x00-\x7f]/gu, scalar => measuredNonAsciiLower.get(scalar) ?? scalar);
 }
 
-/** The unscoped, single-property, removal-free ignoreCasing shape, measured with one installed definition. */
+/** The ignoreCasing shape measured with one installed definition, unscoped or per stream ID. */
 export function isMeasuredCasingShape(capture: ConstraintCapture): boolean {
-    const unique = capture.uniqueConstraint;
-    return !!unique?.ignoreCasing && !Object.values(capture.scope).some(Boolean) && unique.removedWithEventTypeId === undefined &&
-        !unique.removedWithEventTypeIds?.length && unique.eventDefinitions.length === 1 && unique.eventDefinitions[0].properties.length === 1;
+    return !!capture.uniqueConstraint?.ignoreCasing && isMeasuredTextKeyShape(capture);
 }

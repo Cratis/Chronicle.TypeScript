@@ -6,10 +6,10 @@ import type { AppendedEvent } from '../events/AppendedEvent.js';
 import type { ConstraintCapture } from '../events/constraints/ConstraintBuilder.js';
 import type { JsonSchema } from '../schemas/JsonSchema.js';
 import { UnsupportedEventSequenceOperation } from './UnsupportedEventSequenceOperation.js';
-import { isMeasuredNumericFormat, isMeasuredText, measuredNumericKey } from './MeasuredConstraintKeys.js';
+import { isMeasuredNumericFormat, isMeasuredText, isMeasuredTextKeyShape, measuredNumericKey } from './MeasuredConstraintKeys.js';
 import { isMeasuredCasingShape, isMeasuredCasingText, measuredLowerInvariant } from './MeasuredCaseFolding.js';
 
-type KeyContext = { name: string; fractions: boolean; measured: boolean; casing: boolean };
+type KeyContext = { name: string; fractions: boolean; measured: boolean; streamUnicode: boolean; casing: boolean };
 type Claim = { key: string; parts: Array<{ property: string; raw: string }> };
 
 // Only characters captured by the packaged oracle, not every valid event-content character.
@@ -62,7 +62,12 @@ function scalarKey(value: unknown, context: KeyContext): string {
 }
 
 function isSupportedString(value: string, context: KeyContext): boolean {
-    return provenString.test(value) || context.measured && isMeasuredText(value) || context.casing && isMeasuredCasingText(value);
+    if (provenString.test(value)) return true;
+    if (context.casing) return isMeasuredCasingText(value);
+    if (context.measured) return isMeasuredText(value);
+    // The stream-ID fixture extends the non-ASCII alphabet, not the scoped ASCII/control domain.
+    if (!context.streamUnicode) return false;
+    return isMeasuredText(value) && provenString.test(value.replace(/[^\x00-\x7f]/gu, ''));
 }
 
 function supportsFractions(capture: ConstraintCapture): boolean {
@@ -92,17 +97,25 @@ function normalizedKey(joined: string, ignoreCasing: boolean, name: string, casi
     return joined.replace(/[A-Z]/g, letter => String.fromCharCode(letter.charCodeAt(0) + 32));
 }
 
+function keyContext(name: string, capture: ConstraintCapture, isolated: boolean): KeyContext {
+    if (!isolated) return { name, fractions: false, measured: false, streamUnicode: false, casing: false };
+    const unique = capture.uniqueConstraint!;
+    const fractions = supportsFractions(capture);
+    const measured = fractions && unique.eventDefinitions.length === 1;
+    const casing = isMeasuredCasingShape(capture);
+    const streamUnicode = capture.scope.perEventStreamId && !unique.ignoreCasing && isMeasuredTextKeyShape(capture);
+    return { name, fractions, measured, streamUnicode, casing };
+}
+
 /** Kernel keys join declared property strings with '-', not a tuple (constraints-composite.json). */
 export function claimOf(name: string, capture: ConstraintCapture, event: AppendedEvent,
     options: { schema?: JsonSchema; isolated: boolean }): Claim | undefined {
     const unique = capture.uniqueConstraint!;
     const properties = unique.eventDefinitions.find(entry => entry.eventTypeId === event.eventType.id.value)?.properties;
     if (properties === undefined) return undefined;
-    const fractions = options.isolated && supportsFractions(capture);
-    const casing = options.isolated && isMeasuredCasingShape(capture);
-    const context = { name, fractions, measured: fractions && unique.eventDefinitions.length === 1, casing };
+    const context = keyContext(name, capture, options.isolated);
     const parts = properties.map(property => ({ property,
         raw: kernelKeyString(event.content[property], context, options.schema?.properties?.[property]) }));
     const joined = parts.map(part => part.raw).join('-');
-    return { key: createHash('sha256').update(normalizedKey(joined, unique.ignoreCasing, name, casing)).digest('hex'), parts };
+    return { key: createHash('sha256').update(normalizedKey(joined, unique.ignoreCasing, name, context.casing)).digest('hex'), parts };
 }
