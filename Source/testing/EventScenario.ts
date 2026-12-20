@@ -74,6 +74,7 @@ type KeySchemaOptions = { scoped: boolean; isolated: boolean; definitions: numbe
 
 function validateKeySchemas(name: string, schemas: ReadonlyArray<{ type?: string; format?: string } | undefined>,
     options: KeySchemaOptions): void {
+    validateStructuredKeySchemas(name, schemas);
     const fail = (reason: string) => { throw new UnsupportedEventSequenceOperation('artifacts.constraints', name, reason); };
     if (options.scoped && !hasSupportedScopeSchemas(schemas)) {
         fail('Scoped property keys must be schema-backed strings, booleans, Guids or unformatted numbers.');
@@ -81,6 +82,22 @@ function validateKeySchemas(name: string, schemas: ReadonlyArray<{ type?: string
     validateIndividualKeySchemas(name, schemas, options);
     const reason = combinedKeySchemaFailure(schemas, options);
     if (reason) fail(reason);
+}
+
+// The structured-key guards in constraints-field-types.json record false duplicates across sources.
+const structuredKeyTypeNames = new Map<string | undefined, string>([
+    ['object', 'System.Dynamic.ExpandoObject'],
+    ['array', 'System.Object[]']
+]);
+
+function validateStructuredKeySchemas(name: string, schemas: ReadonlyArray<{ type?: string } | undefined>): void {
+    for (const schema of schemas) {
+        const type = schema?.type;
+        const typeName = structuredKeyTypeNames.get(type);
+        if (!typeName) continue;
+        throw new UnsupportedEventSequenceOperation('artifacts.constraints', name,
+            `Unique ${type} keys are unsupported: the pinned Chronicle kernel uses the type name ${typeName} instead of the value, so distinct values collide.`);
+    }
 }
 
 function combinedKeySchemaFailure(schemas: ReadonlyArray<{ type?: string; format?: string } | undefined>,

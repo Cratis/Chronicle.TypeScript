@@ -15,6 +15,17 @@ export interface EventStoreSubscriptionDefinitionContract {
     Identifier: string;
     SourceEventStore: string;
     EventTypes: EventTypeContract[];
+    /** Read-only: how event generations are delivered; 0 is compatibility, 1 is pinned. Never encoded. */
+    GenerationDelivery?: number;
+    /** Read-only: the named tags the source events must carry. Never encoded. */
+    NamedTags?: NamedTagContract[];
+    /** Read-only: the source namespaces forwarded from. Never encoded. */
+    SourceNamespaces?: string[];
+}
+
+export interface NamedTagContract {
+    Name: string;
+    Value: string;
 }
 
 export interface EventTypeContract {
@@ -180,6 +191,15 @@ export const EventStoreSubscriptionDefinitionMessage: MessageFns<EventStoreSubsc
                 case 3:
                     message.EventTypes.push(EventTypeMessage.decode(reader, reader.uint32()));
                     continue;
+                case 4:
+                    message.GenerationDelivery = reader.int32();
+                    continue;
+                case 5:
+                    (message.NamedTags ??= []).push(decodeNamedTag(reader, reader.uint32()));
+                    continue;
+                case 6:
+                    (message.SourceNamespaces ??= []).push(reader.string());
+                    continue;
             }
             if ((tag & 7) === 4 || tag === 0) {
                 break;
@@ -216,6 +236,18 @@ export const EventStoreSubscriptionDefinitionMessage: MessageFns<EventStoreSubsc
         };
     }
 };
+
+function decodeNamedTag(reader: BinaryReader, length: number): NamedTagContract {
+    const end = reader.pos + length;
+    const tag: NamedTagContract = { Name: '', Value: '' };
+    while (reader.pos < end) {
+        const key = reader.uint32();
+        if (key >>> 3 === 1) tag.Name = reader.string();
+        else if (key >>> 3 === 2) tag.Value = reader.string();
+        else reader.skip(key & 7);
+    }
+    return tag;
+}
 
 export const EventTypeMessage: MessageFns<EventTypeContract> = {
     encode(message: EventTypeContract, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
