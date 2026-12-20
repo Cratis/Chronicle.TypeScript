@@ -11,6 +11,13 @@ import type { CausedByProperty } from '../causedBy.js';
  */
 export interface ISetBuilder<TEvent, TParentBuilder> {
     /**
+     * Sets a string property to text with `${...}` event-value interpolations.
+     * @param template - The template text, without the outer backticks.
+     * @returns The parent builder for fluent continuation.
+     */
+    toTemplate(template: string): TParentBuilder;
+
+    /**
      * Maps the read model property from the specified event property.
      * @param eventPropertyAccessor - Accessor for the source property on the event.
      * @returns The parent builder for fluent chaining.
