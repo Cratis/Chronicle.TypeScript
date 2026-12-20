@@ -33,12 +33,13 @@ export interface IEventSeedingBuilder {
     /**
      * Seeds events that each carry their own event source identifier and, optionally, routing: an event source
      * definition with a declared stream, or an explicit event source type, event stream type and event stream identifier.
+     * Optional for custom implementations.
      * Fields seed data cannot carry (occurrence time, subject, named tags, correlation, causation, generation and
      * source sequence number) are refused with {@link EventSeedingFieldNotSupported}.
      * @param events - The events to seed.
      * @returns The builder for chaining.
      */
-    forEvents(events: Iterable<EventForEventSourceId>): IEventSeedingBuilder;
+    forEvents?(events: Iterable<EventForEventSourceId>): IEventSeedingBuilder;
 
     /**
      * Configures seed data to be specific to a namespace.
