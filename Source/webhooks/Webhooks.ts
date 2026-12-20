@@ -1,11 +1,16 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { type WebhookDefinition } from '@cratis/chronicle.contracts';
+import {
+    type WebhookDefinition,
+    WebhookSigningAlgorithm,
+    WebhookSigningKeyStatus as ContractKeyStatus,
+    type WebhookSigningPublicKeyResponse
+} from '@cratis/chronicle.contracts';
 import { Constructor } from '@cratis/fundamentals';
 import { IClientArtifactsProvider } from '../artifacts/index.js';
 import { ChronicleConnection } from '../connection/index.js';
-import { ensureCommandSuccess, ensureQuerySuccess } from '../connection/callResults.js';
+import { type CallResultLike, ChronicleCallFailed, ensureCommandSuccess, ensureQuerySuccess, isCallSuccess } from '../connection/callResults.js';
 import { EventSequenceId } from '../eventSequences/EventSequenceId.js';
 import { IEventTypes } from '../events/IEventTypes.js';
 import { IWebhook } from './IWebhook.js';
@@ -13,6 +18,7 @@ import { IWebhookDefinitionBuilder } from './IWebhookDefinitionBuilder.js';
 import { IWebhooks } from './IWebhooks.js';
 import { WebhookDefinitionBuilder } from './WebhookDefinitionBuilder.js';
 import { WebhookId } from './WebhookId.js';
+import { type WebhookSigningPublicKey, WebhookSigningKeyStatus } from './WebhookSigningPublicKey.js';
 import { WebhookTargetUrl } from './WebhookTargetUrl.js';
 import { getWebhookMetadata } from './webhook.js';
 
@@ -112,6 +118,22 @@ export class Webhooks implements IWebhooks {
     }
 
     /** @inheritdoc */
+    async getSigningKeys(): Promise<WebhookSigningPublicKey[]> {
+        const response = await signingCall('get webhook signing keys', () =>
+            this._connection.webhooks.getWebhookSigningKeys({ EventStore: this._eventStore }));
+        return response.Data.filter(isPublishedEd25519Key).map(toPublicKey);
+    }
+
+    /** @inheritdoc */
+    async rotateSigningKey(overlapSeconds?: number): Promise<void> {
+        await signingCall('rotate webhook signing key', () => this._connection.webhooks.rotateWebhookSigningKey({
+            EventStore: this._eventStore,
+            UseSpecifiedOverlap: overlapSeconds !== undefined,
+            OverlapSeconds: overlapSeconds ?? 0
+        }));
+    }
+
+    /** @inheritdoc */
     async remove(webhookId: WebhookId | string): Promise<void> {
         const id = typeof webhookId === 'string' ? webhookId : webhookId.value;
         ensureCommandSuccess('remove webhook', await this._connection.webhooks.removeWebhooks({
@@ -141,4 +163,29 @@ export class Webhooks implements IWebhooks {
 
         return builder.build(id, targetUrl);
     }
+}
+
+function isPublishedEd25519Key(key: WebhookSigningPublicKeyResponse): boolean {
+    return key.Algorithm === WebhookSigningAlgorithm.WEBHOOK_SIGNING_ALGORITHM_Ed25519 &&
+        key.Status !== ContractKeyStatus.Retired;
+}
+
+function toPublicKey(key: WebhookSigningPublicKeyResponse): WebhookSigningPublicKey {
+    return {
+        keyId: key.KeyId,
+        status: key.Status === ContractKeyStatus.Active ? WebhookSigningKeyStatus.Active : WebhookSigningKeyStatus.Overlap,
+        publicKey: key.PublicKey,
+        createdAt: new Date(key.CreatedAt?.Value ?? ''),
+        overlapEndsAt: key.OverlapEndsAt ? new Date(key.OverlapEndsAt.Value) : undefined
+    };
+}
+
+async function signingCall<T extends CallResultLike>(operation: string, invoke: () => Promise<T>): Promise<T> {
+    try {
+        const result = await invoke();
+        if (isCallSuccess(result)) return result;
+    } catch {
+        // Transport diagnostics are no safer to surface than diagnostics in the response envelope.
+    }
+    throw new ChronicleCallFailed(operation, { ValidationResults: [], ExceptionMessages: [] });
 }
