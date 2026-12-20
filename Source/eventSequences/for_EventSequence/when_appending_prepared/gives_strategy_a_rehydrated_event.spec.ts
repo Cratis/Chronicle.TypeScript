@@ -3,6 +3,7 @@
 
 import { field } from '@cratis/fundamentals';
 import { beforeEach, chai, describe, it, vi } from 'vitest';
+import { subject } from '../../../compliance/subject.js';
 import { eventType } from '../../../events/index.js';
 import type { EventEnrichmentProvider } from '../../index.js';
 import { a_prepared_sequence } from '../given_a_prepared_sequence.fixture.js';
@@ -15,6 +16,12 @@ class PrivateBacked {
     @field(String) label: string;
     constructor(label = 'none') { this.label = label; }
     get secret() { return this.#prefix + this.label; }
+}
+
+@eventType('subject-backed')
+class SubjectBacked {
+    @subject() @field(String) personId: string;
+    constructor(personId = 'none') { this.personId = personId; }
 }
 
 class Nested {
@@ -104,6 +111,27 @@ describe('when the caller edits the event while an enrichment provider is paused
     it('should give the strategy the pre-edit value', () => seen.should.deep.equal(['before']));
     it('should send the pre-edit content', () => JSON.parse(wire.Content).label.should.equal('before'));
     it('should keep the prepared content', () => wire.Content.should.equal(content));
+});
+
+describe('when the caller edits the subject while an enrichment provider is paused', () => {
+    let preparedSubject: string | undefined;
+    let wire: { Subject: string };
+    beforeEach(async () => {
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => { release = resolve; });
+        const provider: EventEnrichmentProvider = async content => { await gate; content.added = true; };
+        const { sequence, append } = a_prepared_sequence([provider]);
+        const event = new SubjectBacked('before');
+        const pending = sequence.prepare(event);
+        event.personId = 'after';
+        release();
+        const prepared = await pending;
+        preparedSubject = prepared.subject;
+        await sequence.appendPrepared('source', prepared);
+        wire = append.mock.calls[0][0];
+    });
+    it('should keep the pre-edit subject', () => preparedSubject!.should.equal('before'));
+    it('should send the pre-edit subject', () => wire.Subject.should.equal('before'));
 });
 
 describe('when preparing an event', () => {

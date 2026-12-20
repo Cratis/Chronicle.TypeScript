@@ -173,13 +173,14 @@ export class EventSequence implements IEventSequence {
         const eventConstructor = event.constructor as Constructor<object>;
         // Captured synchronously, so edits made while enrichment is awaited reach neither the wire nor strategies.
         const captured = JsonSerializer.serialize(event);
+        const subject = resolveEventSubject(event);
         let content = captured;
         if (this._eventEnrichmentProviders.length > 0) {
             // No event source is known yet, so providers see an empty one and a copy rehydrated from the captured content.
             const snapshot = JsonSerializer.deserialize(eventConstructor, captured);
             content = await this.enrichContent({ eventSourceId: '', event: snapshot, content, correlationId });
         }
-        return createPreparedEvent(this, eventConstructor, captured, eventType, content, resolveEventSubject(event),
+        return createPreparedEvent(this, eventConstructor, captured, eventType, content, subject,
             getTagsFor(event.constructor as Function).map(tag => tag.value));
     }
 
