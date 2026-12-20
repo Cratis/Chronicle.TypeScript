@@ -18,7 +18,7 @@ export interface IGraphMappingBuilder<TElement, TEvent, TSelf> {
      * @param propertyAccessor - Accessor for the property on the node or edge.
      * @returns The builder for what to set it to.
      */
-    set(propertyAccessor: PropertyAccessor<TElement>): ISetBuilder<TEvent, TSelf>;
+    set(propertyAccessor: PropertyAccessor<TElement>): Omit<ISetBuilder<TEvent, TSelf>, 'toTemplate'>;
 
     /**
      * Adds the value of an event property to a counter property.

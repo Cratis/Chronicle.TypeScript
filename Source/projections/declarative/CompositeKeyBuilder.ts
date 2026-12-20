@@ -3,9 +3,8 @@
 
 import { PropertyAccessor, PropertyPathResolverProxyHandler } from '@cratis/fundamentals';
 import { ICompositeKeyBuilder } from './ICompositeKeyBuilder.js';
-import { ISetBuilder } from './ISetBuilder.js';
 import { ICompositeKeySetBuilder } from './ICompositeKeySetBuilder.js';
-import { SetBuilder } from './SetBuilder.js';
+import { EventValueSetBuilder } from './SetBuilder.js';
 
 /**
  * Concrete implementation of {@link ICompositeKeyBuilder} that builds a `$composite(...)` key
@@ -26,7 +25,7 @@ export class CompositeKeyBuilder<TKeyType, TEvent> implements ICompositeKeyBuild
     set(
         targetPropertyAccessor: PropertyAccessor<TKeyType>,
         sourcePropertyAccessor?: PropertyAccessor<TEvent>
-    ): ICompositeKeyBuilder<TKeyType, TEvent> | ISetBuilder<TEvent, ICompositeKeyBuilder<TKeyType, TEvent>> {
+    ): ICompositeKeyBuilder<TKeyType, TEvent> | ICompositeKeySetBuilder<TKeyType, TEvent, unknown> {
         const targetHandler = new PropertyPathResolverProxyHandler();
         const targetProxy = new Proxy({}, targetHandler);
         targetPropertyAccessor(targetProxy as TKeyType);
@@ -37,7 +36,7 @@ export class CompositeKeyBuilder<TKeyType, TEvent> implements ICompositeKeyBuild
 
         const part: { property: string; expression?: string } = { property: targetHandler.property };
         this._parts.push(part);
-        const setBuilder = new SetBuilder<TEvent, ICompositeKeyBuilder<TKeyType, TEvent>>(
+        const setBuilder = new EventValueSetBuilder<TEvent, ICompositeKeyBuilder<TKeyType, TEvent>>(
             part.property, (_property, expression) => { part.expression = expression; }, this);
         return sourcePropertyAccessor ? setBuilder.to(sourcePropertyAccessor) : setBuilder;
     }

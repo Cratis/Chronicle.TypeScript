@@ -8,7 +8,8 @@ import type { NamedTag } from '../events/NamedTag.js';
 import { EventStoreName } from '../EventStoreName.js';
 import { EventType, EventTypeGeneration, EventTypeId, IEventTypes } from '../events/index.js';
 import { EventStoreSubscriptionBuilder } from './EventStoreSubscriptionBuilder.js';
-import { EventStoreSubscriptionDefinition } from './EventStoreSubscriptionDefinition.js';
+import type { EventStoreSubscriptionDefinitionContract } from './contracts.js';
+import { EventStoreSubscriptionDefinition, type EventStoreSubscriptionConstraint } from './EventStoreSubscriptionDefinition.js';
 import { EventStoreSubscriptionId } from './EventStoreSubscriptionId.js';
 import { IEventStoreSubscriptionBuilder } from './IEventStoreSubscriptionBuilder.js';
 import { IEventStoreSubscriptions } from './IEventStoreSubscriptions.js';
@@ -87,20 +88,32 @@ export class EventStoreSubscriptions implements IEventStoreSubscriptions {
             TargetEventStore: this._targetEventStore
         });
 
-        return (response.items ?? []).map(definition => new EventStoreSubscriptionDefinition(
-            new EventStoreSubscriptionId(definition.Identifier),
-            definition.SourceEventStore,
-            (definition.EventTypes ?? []).map(eventType => new EventType(
-                new EventTypeId(eventType.Id),
-                new EventTypeGeneration(eventType.Generation),
-                eventType.Tombstone
-            )),
-            (definition.GenerationDelivery ?? 0) !== 0 || (definition.NamedTags?.length ?? 0) > 0 || (definition.SourceNamespaces?.length ?? 0) > 0
-        ));
+        return (response.items ?? []).map(definition => {
+            const constraints = constraintsOf(definition);
+            return new EventStoreSubscriptionDefinition(
+                new EventStoreSubscriptionId(definition.Identifier),
+                definition.SourceEventStore,
+                (definition.EventTypes ?? []).map(eventType => new EventType(
+                    new EventTypeId(eventType.Id),
+                    new EventTypeGeneration(eventType.Generation),
+                    eventType.Tombstone
+                )),
+                constraints.length > 0,
+                constraints
+            );
+        });
     }
 }
 
 function supportsSubscriptionFilters(kernelVersion?: string): boolean {
     const version = /^(\d+)\.(\d+)\.\d+(?:[-+][0-9A-Za-z.+-]+)?$/.exec(kernelVersion ?? '');
     return version !== null && (Number(version[1]) > 19 || (Number(version[1]) === 19 && Number(version[2]) >= 131));
+}
+
+function constraintsOf(definition: EventStoreSubscriptionDefinitionContract): EventStoreSubscriptionConstraint[] {
+    const constraints: EventStoreSubscriptionConstraint[] = [];
+    if ((definition.NamedTags?.length ?? 0) > 0) constraints.push('namedTags');
+    if ((definition.SourceNamespaces?.length ?? 0) > 0) constraints.push('sourceNamespaces');
+    if ((definition.GenerationDelivery ?? 0) !== 0) constraints.push('pinnedGenerationDelivery');
+    return constraints;
 }

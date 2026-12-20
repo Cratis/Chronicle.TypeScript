@@ -11,7 +11,7 @@ import { ISetBuilder } from './ISetBuilder.js';
  * @template TProperty - The selected key property's type.
  */
 export interface ICompositeKeySetBuilder<TKeyType, TEvent, TProperty>
-    extends Omit<ISetBuilder<TEvent, ICompositeKeyBuilder<TKeyType, TEvent>>, 'toValue'> {
+    extends Omit<ISetBuilder<TEvent, ICompositeKeyBuilder<TKeyType, TEvent>>, 'toValue' | 'toTemplate'> {
     /**
      * Sets the key part to a constant of the selected property's type.
      * @param value - The constant value to assign.

@@ -8,6 +8,8 @@ export { setFrom, getSetFromMetadata } from './setFrom.js';
 export type { SetFromMetadata, SetFromOptions } from './setFrom.js';
 export { setFromContext, getSetFromContextMetadata } from './setFromContext.js';
 export type { SetFromContextMetadata, SetFromContextOptions } from './setFromContext.js';
+export { setFromTemplate, getSetFromTemplateMetadata } from './setFromTemplate.js';
+export type { SetFromTemplateMetadata, SetFromTemplateOptions } from './setFromTemplate.js';
 export { join, getJoinMetadata } from './join.js';
 export type { JoinMetadata } from './join.js';
 export { addFrom, getAddFromMetadata } from './addFrom.js';
