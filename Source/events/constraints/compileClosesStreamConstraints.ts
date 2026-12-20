@@ -22,7 +22,7 @@ function compileDeclaration(eventType: Function, options: ClosesStreamOptions): 
     let dimensions = options.dimensions ?? defaultDimensions;
     if (eventStreamIdFrom !== undefined) {
         for (const type of [eventType, ...reopenedBy]) {
-            if (!TypeIntrospector.getTrackedProperties(type).includes(eventStreamIdFrom)) {
+            if (!TypeIntrospector.getMembers(type).has(eventStreamIdFrom)) {
                 throw new PropertyDoesNotExistOnEventType(getEventTypeFor(type).id.value, eventStreamIdFrom);
             }
         }

@@ -8,7 +8,7 @@ import { closesStream, PropertyDoesNotExistOnEventType } from '../../index.js';
 import { constraintRegistration } from './given/constraint_registration.js';
 
 @eventType('missing-reopening-id')
-class MissingReopeningId { invoiceId = ''; }
+class MissingReopeningId { orderId = ''; }
 
 @eventType('valid-closing-id')
 @closesStream({ eventStreamIdFrom: 'invoiceId', reopenedBy: [MissingReopeningId] })
@@ -16,9 +16,9 @@ class ValidClosingId { @jsonSchemaProperty() invoiceId = ''; }
 
 @eventType('missing-closing-id')
 @closesStream({ eventStreamIdFrom: 'invoiceId' })
-class MissingClosingId { invoiceId = ''; }
+class MissingClosingId { orderId = ''; }
 
-describe('when a stream identifier property is not tracked', () => {
+describe('when a stream identifier property does not exist on the event', () => {
     it.each([
         { eventTypes: [ValidClosingId, MissingReopeningId], missingOn: 'missing-reopening-id' },
         { eventTypes: [MissingClosingId], missingOn: 'missing-closing-id' }

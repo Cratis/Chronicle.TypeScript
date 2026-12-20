@@ -19,7 +19,7 @@ export function toClosedStream(row: ClosedStreamResponse): ClosedStream {
             eventStreamType: row.EventStreamType || undefined,
             eventStreamId: row.EventStreamId || undefined
         },
-        origin: row.Origin === WireClosedStreamOrigin.ClosingEvent ? ClosedStreamOrigin.closingEvent : ClosedStreamOrigin.completeStream,
+        origin: row.Origin === WireClosedStreamOrigin.CompleteStream ? ClosedStreamOrigin.completeStream : ClosedStreamOrigin.closingEvent,
         closedBy: row.ClosedBy || undefined,
         sequenceNumber: new EventSequenceNumber(row.SequenceNumber),
         closedAt: row.ClosedAt ? new Date(row.ClosedAt.Value) : undefined
@@ -32,8 +32,8 @@ export function toScopedCompleteStreamResult(response: CompleteStreamResponse): 
     switch (response.Error) {
         case WireCompleteStreamError.AlreadyCompleted: return { isSuccess: false, error: CompleteStreamError.AlreadyCompleted };
         case WireCompleteStreamError.DefaultStreamCannotBeCompleted: return { isSuccess: false, error: CompleteStreamError.DefaultStreamCannotBeCompleted };
-        case WireCompleteStreamError.EmptyScope: return { isSuccess: false, error: CompleteStreamError.emptyScope };
-        case WireCompleteStreamError.ExpectedTailMismatch: return { isSuccess: false, error: CompleteStreamError.expectedTailMismatch };
+        case WireCompleteStreamError.EmptyScope: return { isSuccess: false, error: CompleteStreamError.EmptyScope };
+        case WireCompleteStreamError.ExpectedTailMismatch: return { isSuccess: false, error: CompleteStreamError.ExpectedTailMismatch };
         default: throw new UnknownCompleteStreamError(response.Error);
     }
 }

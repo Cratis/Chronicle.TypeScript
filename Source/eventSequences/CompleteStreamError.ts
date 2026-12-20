@@ -19,8 +19,8 @@ export enum CompleteStreamError {
     DefaultStreamCannotBeCompleted = 'DefaultStreamCannotBeCompleted',
 
     /** No dimensions were supplied to scope the closure. */
-    emptyScope = 'emptyScope',
+    EmptyScope = 'EmptyScope',
 
     /** The tail at completion did not match the expected sequence number. */
-    expectedTailMismatch = 'expectedTailMismatch'
+    ExpectedTailMismatch = 'ExpectedTailMismatch'
 }

@@ -11,8 +11,8 @@ describe('when the kernel refuses to complete a stream scope', () => {
     it.each([
         [1, CompleteStreamError.AlreadyCompleted],
         [2, CompleteStreamError.DefaultStreamCannotBeCompleted],
-        [3, CompleteStreamError.emptyScope],
-        [4, CompleteStreamError.expectedTailMismatch]
+        [3, CompleteStreamError.EmptyScope],
+        [4, CompleteStreamError.ExpectedTailMismatch]
     ])('should map wire error %i to %s', async (code, error) => {
         const { sequence, completeStreamScope } = createSequence();
         completeStreamScope.mockResolvedValue({ Response: { IsSuccess: false, SequenceNumber: 0n, Error: code } });
