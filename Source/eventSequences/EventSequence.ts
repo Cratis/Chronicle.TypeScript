@@ -4,6 +4,7 @@
 import { ClientError, Status } from 'nice-grpc-common';
 import { ChronicleConnection } from '../connection/index.js';
 import { SpanStatusCode, type Span } from '@opentelemetry/api';
+import { CompleteStreamError as WireCompleteStreamError } from '@cratis/chronicle.contracts';
 import type {
     AppendedEventResponse as ContractsAppendedEvent,
     AppendManyOnceResponse as ContractsAppendManyOnceResponse,
@@ -1243,7 +1244,9 @@ export class EventSequence implements IEventSequence {
     private toClientCompleteStreamError(error: number): CompleteStreamError {
         // Mirrors the C# client's switch: any wire value other than DefaultStreamCannotBeCompleted
         // (including UNRECOGNIZED) is treated as AlreadyCompleted.
-        return error === 1 ? CompleteStreamError.DefaultStreamCannotBeCompleted : CompleteStreamError.AlreadyCompleted;
+        return error === WireCompleteStreamError.DefaultStreamCannotBeCompleted
+            ? CompleteStreamError.DefaultStreamCannotBeCompleted
+            : CompleteStreamError.AlreadyCompleted;
     }
 
     private joinEventTypeIds(eventTypes: Constructor[]): string {
