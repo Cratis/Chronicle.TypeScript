@@ -4,6 +4,7 @@
 import { ClientError, Status } from 'nice-grpc-common';
 import { ChronicleConnection } from '../connection/index.js';
 import { SpanStatusCode, type Span } from '@opentelemetry/api';
+import { CompleteStreamError as WireCompleteStreamError } from '@cratis/chronicle.contracts';
 import type {
     AppendedEventResponse as ContractsAppendedEvent,
     AppendManyOnceResponse as ContractsAppendManyOnceResponse,
@@ -12,8 +13,9 @@ import type {
     AppendResponse as ContractsAppendResponse,
     PageRequest
 } from '@cratis/chronicle.contracts';
+import { ContentVerificationResult as ContractsContentVerificationResult } from '@cratis/chronicle.contracts';
 import { Constructor, JsonSerializer } from '@cratis/fundamentals';
-import { prepareSingleAppend } from './prepareSingleAppend.js';
+import { currentCorrelationId, prepareSingleAppend } from './prepareSingleAppend.js';
 import { resolveEventSubject } from '../compliance/resolveEventSubject.js';
 import { mergeTags } from '../events/mergeTags.js';
 import { mergeNamedTags } from '../events/mergeNamedTags.js';
@@ -27,7 +29,7 @@ import type { PreparedSingleAppend } from './PreparedSingleAppend.js';
 import type { WireBatchEvent } from './WireBatchEvent.js';
 import { toContractsCausation } from './toContractsCausation.js';
 import { createAppendNotification, mapAppendNotificationCausation } from './createAppendNotification.js';
-import { getEventTypeFor, getEventTypeMetadata } from '../events/eventTypeDecorator.js';
+import { getEventTypeFor, getEventTypeMetadata, hasEventType } from '../events/eventTypeDecorator.js';
 import type { AppendedEvent } from '../events/AppendedEvent.js';
 import type { NamedTag } from '../events/NamedTag.js';
 import { toClientEventContext } from '../events/toClientEventContext.js';
@@ -48,12 +50,19 @@ import {
     toIdempotencyConflict, validateIdempotencyKey, validateIdempotentAppendEvent
 } from './idempotentAppendContracts.js';
 import type { AppendMetricsContext } from './AppendMetricsContext.js';
+import { createPreparedEvent, type PreparedEvent, preparedEventOwner, preparedEventSource } from './PreparedEvent.js';
+import { PreparedEventBelongsToAnotherSequence } from './PreparedEventBelongsToAnotherSequence.js';
+import { ContentVerificationResult } from './ContentVerificationResult.js';
 import { createAppendResult } from './createAppendResult.js';
 import type { ConcurrencyViolation } from './ConcurrencyViolation.js';
 import { mapConcurrencyViolation } from './mapConcurrencyViolation.js';
 import { DecisionReadTargetMismatch } from '../readModels/decisionReads/DecisionReadTargetMismatch.js';
 import { DecisionReadValidateOnlyNotSupported } from '../readModels/decisionReads/DecisionReadValidateOnlyNotSupported.js';
 import { CompensateOptions } from './CompensateOptions.js';
+import type { ClosedStream } from './ClosedStream.js';
+import { ClosedStreamScope } from './ClosedStreamScope.js';
+import { ClosedStreamScopesNotSupported } from './ClosedStreamScopesNotSupported.js';
+import { toClosedStream, toScopedCompleteStreamResult } from './closedStreamContracts.js';
 import { CompleteStreamError } from './CompleteStreamError.js';
 import { CompleteStreamResult } from './CompleteStreamResult.js';
 import { ConstraintViolation } from './ConstraintViolation.js';
@@ -171,17 +180,91 @@ export class EventSequence implements IEventSequence {
         }, result => !result.wasAlreadyAppended);
     }
 
+    /** @inheritdoc */
+    async prepare(event: object): Promise<PreparedEvent> {
+        if (typeof event?.constructor !== 'function' || !hasEventType(event.constructor)) {
+            throw new TypeError('A prepared event requires an event decorated with @eventType.');
+        }
+        const eventType = getEventTypeFor(event.constructor);
+        const correlationId = currentCorrelationId();
+        const eventConstructor = event.constructor as Constructor<object>;
+        // Captured synchronously, so edits made while enrichment is awaited reach neither the wire nor strategies.
+        const captured = JsonSerializer.serialize(event);
+        const subject = resolveEventSubject(event);
+        let content = captured;
+        if (this._eventEnrichmentProviders.length > 0) {
+            // No event source is known yet, so providers see an empty one and a copy rehydrated from the captured content.
+            const snapshot = JsonSerializer.deserialize(eventConstructor, captured);
+            content = await this.enrichContent({ eventSourceId: '', event: snapshot, content, correlationId });
+        }
+        return createPreparedEvent(this, eventConstructor, captured, eventType, content, subject,
+            getTagsFor(event.constructor as Function).map(tag => tag.value));
+    }
+
+    /** @inheritdoc */
+    async appendPrepared(eventSourceId: string, prepared: PreparedEvent, options?: AppendOptions): Promise<AppendResult> {
+        this.throwIfNotOwner(prepared);
+        return this.appendSingle(eventSourceId, preparedEventSource(prepared), options, async (request, namedTags) => {
+            const sequences = this._connection.eventSequences;
+            const response = namedTags.length === 0
+                ? await sequences.append(request)
+                : await sequences.appendWithNamedTags({ ...request, NamedTags: toContractsNamedTags(namedTags) });
+            const result = ensureCommandResponse('append event', response);
+            return this.mapAppendResponse(result.SequenceNumber, result.ConstraintViolations ?? [], result.Errors ?? [], result.ConcurrencyViolation);
+        }, () => true, prepared);
+    }
+
+    /** @inheritdoc */
+    async verifyContent(sequenceNumber: EventSequenceNumber, prepared: PreparedEvent, eventSourceId?: string): Promise<ContentVerificationResult> {
+        this.throwIfNotOwner(prepared);
+        return observeOperation('verifyContent', async span => {
+            this.setSequenceAttributes(span);
+            setSequenceNumber(span, sequenceNumber.value);
+            try {
+                const { eventType } = prepared;
+                const response = await this._connection.eventSequences.verifyContent({
+                    EventStore: this._eventStoreName,
+                    Namespace: this._namespace,
+                    EventSequenceId: this.id.value,
+                    SequenceNumber: sequenceNumber.value,
+                    EventType: { Id: eventType.id.value, Generation: eventType.generation.value, Tombstone: eventType.tombstone },
+                    Content: prepared.content,
+                    EventSourceId: eventSourceId ?? ''
+                });
+                const result = ensureCommandResponse('verify content', response);
+                span.setStatus({ code: SpanStatusCode.OK });
+                return toContentVerificationResult(result.Result);
+            } catch (error) {
+                // A kernel without verification can never prove a duplicate, so it is not an error.
+                if (error instanceof ClientError && error.code === Status.UNIMPLEMENTED) {
+                    span.setStatus({ code: SpanStatusCode.OK });
+                    return ContentVerificationResult.unavailable;
+                }
+                recordSafeException(span, error);
+                throw error;
+            } finally {
+                span.end();
+            }
+        });
+    }
+
+    private throwIfNotOwner(prepared: PreparedEvent): void {
+        if (preparedEventOwner(prepared) !== this) throw new PreparedEventBelongsToAnotherSequence();
+    }
+
     private async appendSingle<TResult extends AppendResult>(
         eventSourceId: string,
         event: object,
         options: AppendOptions | undefined,
         commit: (request: ReturnType<EventSequence['createAppendRequest']>, namedTags: readonly NamedTag[]) => Promise<TResult>,
-        shouldPublish: (result: TResult) => boolean = () => true
+        shouldPublish: (result: TResult) => boolean = () => true,
+        preparedEvent?: PreparedEvent
     ): Promise<TResult> {
         const routing = resolveSingleRouting(this._eventSources, options);
         validateConcurrencyScopeRoute(options?.concurrencyScope, routing);
-        const prepared: PreparedSourceAppend = { ...prepareSingleAppend(event, options), eventSourceId, event };
-        if (this._eventEnrichmentProviders.length > 0) {
+        const prepared: PreparedSourceAppend = { ...prepareSingleAppend(event, options, preparedEvent), eventSourceId, event };
+        // A prepared event was enriched once, when it was prepared.
+        if (preparedEvent === undefined && this._eventEnrichmentProviders.length > 0) {
             prepared.content = await this.enrichContent(prepared);
         }
         const { eventType, correlationId, tags, namedTags, causationChain } = prepared;
@@ -733,7 +816,7 @@ export class EventSequence implements IEventSequence {
 
     /** @inheritdoc */
     async getPage(request: EventSequencePageRequest, options?: { signal?: AbortSignal }): Promise<EventSequencePage> {
-        return this.observeSequenceRead('getPage', PagedReadsNotSupported, async span => {
+        return this.observeSequenceOperation('getPage', PagedReadsNotSupported, async span => {
             const { window, onlyZero, empty } = toPageWindow(request);
             const { filter } = request;
             options?.signal?.throwIfAborted();
@@ -766,7 +849,7 @@ export class EventSequence implements IEventSequence {
     /** @inheritdoc */
     getMetadataAt(sequenceNumbers: Iterable<EventSequenceNumber>): Promise<Map<bigint, EventMetadata>>;
     async getMetadataAt(sequenceNumbers: EventSequenceNumber | Iterable<EventSequenceNumber>): Promise<EventMetadata | Map<bigint, EventMetadata> | undefined> {
-        return this.observeSequenceRead('getMetadataAt', EventMetadataReadsNotSupported, async span => {
+        return this.observeSequenceOperation('getMetadataAt', EventMetadataReadsNotSupported, async span => {
             if (sequenceNumbers instanceof EventSequenceNumber) {
                 setSequenceNumber(span, sequenceNumbers.value);
                 const metadata = await this.readMetadataAt([sequenceNumbers.value]);
@@ -794,7 +877,7 @@ export class EventSequence implements IEventSequence {
         eventSourceId?: string,
         filterEventTypes?: Constructor[]
     ): Promise<AppendedEvent[]> {
-        return this.observeSequenceRead('getFromSequenceNumberWithErasedProperties', ErasedPropertiesReadsNotSupported, async span => {
+        return this.observeSequenceOperation('getFromSequenceNumberWithErasedProperties', ErasedPropertiesReadsNotSupported, async span => {
             setSequenceNumber(span, sequenceNumber.value);
             setEventSourceId(span, eventSourceId, this._telemetry);
             const response = await this._connection.eventSequences.fromSequenceNumberWithErasedProperties({
@@ -1186,7 +1269,15 @@ export class EventSequence implements IEventSequence {
     }
 
     /** @inheritdoc */
-    async completeStream(eventStreamType: string, eventStreamId: string): Promise<CompleteStreamResult> {
+    completeStream(eventStreamType: string, eventStreamId: string): Promise<CompleteStreamResult>;
+    /** @inheritdoc */
+    completeStream(scope: ClosedStreamScope, expectedTailSequenceNumber?: EventSequenceNumber): Promise<CompleteStreamResult>;
+    async completeStream(scopeOrType: ClosedStreamScope | string, expectedTailOrId?: EventSequenceNumber | string): Promise<CompleteStreamResult> {
+        if (typeof scopeOrType !== 'string') {
+            return this.completeScopedStream(scopeOrType, expectedTailOrId as EventSequenceNumber | undefined);
+        }
+        const eventStreamType = scopeOrType;
+        const eventStreamId = expectedTailOrId as string;
         return observeOperation('completeStream', async span => {
             this.setSequenceAttributes(span);
             setTelemetryAttribute(span, 'eventStreamType', eventStreamType);
@@ -1216,6 +1307,52 @@ export class EventSequence implements IEventSequence {
         });
     }
 
+    private completeScopedStream(scope: ClosedStreamScope, expectedTail?: EventSequenceNumber): Promise<CompleteStreamResult> {
+        return this.observeSequenceOperation('completeStream', ClosedStreamScopesNotSupported, async () => {
+            // The proto3 serializer omits zero, which the kernel would treat as no tail guard.
+            if (expectedTail?.value === 0n) throw new RangeError('Expected tail sequence number zero cannot be represented for scoped stream completion.');
+            const response = await this._connection.eventSequences.completeStreamScope({
+                ...this.closedStreamRequest(scope),
+                ExpectedTailSequenceNumber: expectedTail?.value
+            });
+            return toScopedCompleteStreamResult(ensureCommandResponse('complete stream scope', response));
+        });
+    }
+
+    /** @inheritdoc */
+    isStreamCompleted(eventStreamType: string, eventStreamId: string): Promise<boolean>;
+    /** @inheritdoc */
+    isStreamCompleted(scope: ClosedStreamScope): Promise<boolean>;
+    isStreamCompleted(scopeOrType: ClosedStreamScope | string, eventStreamId?: string): Promise<boolean> {
+        const scope = typeof scopeOrType === 'string'
+            ? ClosedStreamScope.forStream(scopeOrType || 'All', eventStreamId || 'Default')
+            : scopeOrType;
+        return this.observeSequenceOperation('isStreamCompleted', ClosedStreamScopesNotSupported, async () => {
+            const response = await this._connection.eventSequences.isStreamScopeCompleted(this.closedStreamRequest(scope));
+            return ensureQuerySuccess('check stream completion', response)!.IsCompleted;
+        });
+    }
+
+    /** @inheritdoc */
+    getClosedStreams(within?: ClosedStreamScope): Promise<ClosedStream[]> {
+        return this.observeSequenceOperation('getClosedStreams', ClosedStreamScopesNotSupported, async () => {
+            const response = await this._connection.eventSequences.closedStreams(this.closedStreamRequest(within));
+            return ensureQuerySuccess('get closed streams', response).map(toClosedStream);
+        });
+    }
+
+    private closedStreamRequest(scope?: ClosedStreamScope) {
+        return {
+            EventStore: this._eventStoreName,
+            Namespace: this._namespace,
+            EventSequenceId: this.id.value,
+            EventSourceId: scope?.eventSourceId ?? '',
+            EventSourceType: scope?.eventSourceType ?? '',
+            EventStreamType: scope?.eventStreamType ?? '',
+            EventStreamId: scope?.eventStreamId ?? ''
+        };
+    }
+
     private setSequenceAttributes(span: Span): void {
         setTelemetryAttribute(span, 'eventStore', this._eventStoreName);
         setTelemetryAttribute(span, 'namespace', this._namespace);
@@ -1231,7 +1368,7 @@ export class EventSequence implements IEventSequence {
         return firstMatch?.Context?.SequenceNumber === 0n ? page : { ...page, next: undefined, hasMore: false };
     }
 
-    private observeSequenceRead<T>(
+    private observeSequenceOperation<T>(
         operation: keyof typeof names.conventionSpans,
         unsupported: new () => Error,
         read: (span: Span) => Promise<T>
@@ -1255,7 +1392,9 @@ export class EventSequence implements IEventSequence {
     private toClientCompleteStreamError(error: number): CompleteStreamError {
         // Mirrors the C# client's switch: any wire value other than DefaultStreamCannotBeCompleted
         // (including UNRECOGNIZED) is treated as AlreadyCompleted.
-        return error === 1 ? CompleteStreamError.DefaultStreamCannotBeCompleted : CompleteStreamError.AlreadyCompleted;
+        return error === WireCompleteStreamError.DefaultStreamCannotBeCompleted
+            ? CompleteStreamError.DefaultStreamCannotBeCompleted
+            : CompleteStreamError.AlreadyCompleted;
     }
 
     private joinEventTypeIds(eventTypes: Constructor[]): string {
@@ -1373,6 +1512,14 @@ export class EventSequence implements IEventSequence {
  * @param occurred - The occurrence time, if any.
  * @returns The contracts timestamp, or undefined when no time was given.
  */
+function toContentVerificationResult(result: ContractsContentVerificationResult): ContentVerificationResult {
+    switch (result) {
+        case ContractsContentVerificationResult.Equal: return ContentVerificationResult.equal;
+        case ContractsContentVerificationResult.Different: return ContentVerificationResult.different;
+        default: return ContentVerificationResult.unavailable;
+    }
+}
+
 function toContractsOccurred(occurred: Date | undefined): { Value: string } | undefined {
     return occurred === undefined ? undefined : { Value: occurred.toISOString() };
 }

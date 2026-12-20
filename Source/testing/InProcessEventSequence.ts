@@ -282,7 +282,12 @@ export class InProcessEventSequence implements IEventSequence {
     async redact(): Promise<void> { throw this.unsupported('redact', this.id.value, 'Redaction requires kernel storage.'); }
     async redactForEventSource(): Promise<void> { throw this.unsupported('redactForEventSource', this.id.value, 'Redaction requires kernel storage.'); }
     async copy(): Promise<Guid> { throw this.unsupported('copy', this.id.value, 'Copying events requires kernel jobs.'); }
+    async prepare(): Promise<never> { throw this.unsupported('prepare', this.id.value, 'Prepared events are bound to a kernel-backed sequence.'); }
+    async appendPrepared(): Promise<never> { throw this.unsupported('appendPrepared', this.id.value, 'Prepared events are bound to a kernel-backed sequence.'); }
+    async verifyContent(): Promise<never> { throw this.unsupported('verifyContent', this.id.value, 'Content verification requires kernel storage.'); }
     async completeStream(): Promise<CompleteStreamResult> { throw this.unsupported('completeStream', this.id.value, 'Stream completion requires a kernel.'); }
+    async isStreamCompleted(): Promise<never> { throw this.unsupported('isStreamCompleted', this.id.value, 'Stream completion requires a kernel.'); }
+    async getClosedStreams(): Promise<never> { throw this.unsupported('getClosedStreams', this.id.value, 'Closed streams require a kernel.'); }
     async appendManyWithSchedules(): Promise<AppendManyWithSchedulesResult> { throw this.unsupported('appendManyWithSchedules', this.id.value, 'Scheduled appends are stored and delivered by the kernel.'); }
     async scheduleAppend(): Promise<ScheduleAppendResult> { throw this.unsupported('scheduleAppend', this.id.value, 'Scheduled appends are stored and delivered by the kernel.'); }
     async cancelScheduledAppend(): Promise<CancelScheduledAppendResult> { throw this.unsupported('cancelScheduledAppend', this.id.value, 'Scheduled appends are stored and delivered by the kernel.'); }
