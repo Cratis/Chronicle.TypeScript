@@ -4,8 +4,8 @@
 import { field } from '@cratis/fundamentals';
 import { chai, describe, it, vi } from 'vitest';
 import { EventSequence, EventSequenceId } from '../../index.js';
-import { audience, eventType, EventTags, NamedTag, type EventTagEnricher } from '../../../events/index.js';
-import { createEventTagResolver } from '../../../events/resolveEventTags.js';
+import { audience, eventType, EventTags, NamedTag, type EventTagContext, type EventTagEnricher } from '../../../events/index.js';
+import { createEventTagResolver, type ResolveEventTags } from '../../../events/resolveEventTags.js';
 import type { ChronicleConnection } from '../../../connection/index.js';
 import type { IUnitOfWorkManager } from '../../../transactions/index.js';
 
@@ -24,14 +24,35 @@ class InvoiceSent {
     constructor(recipient = '') { this.recipient = recipient; }
 }
 
-function a_sequence_with(enricher: EventTagEnricher['getTags']) {
+@eventType('reminder-sent')
+class ReminderSent {
+    @audience() recipient: string;
+    constructor(recipient = 'default') { this.recipient = recipient; }
+}
+
+@eventType('refund-issued')
+class RefundIssued {
+    static constructed = 0;
+    @field(Number) amount: number;
+    constructor(amount?: number) {
+        RefundIssued.constructed++;
+        if (amount === undefined) throw new RangeError('A refund needs an amount');
+        this.amount = amount;
+    }
+}
+
+function a_sequence_with(enricher: EventTagEnricher['getTags'], ...more: EventTagEnricher['getTags'][]) {
+    return a_sequence_resolving_with(createEventTagResolver('store', [enricher, ...more].map(getTags => ({ getTags }))));
+}
+
+function a_sequence_resolving_with(resolveEventTags: ResolveEventTags) {
     const single = { Response: { SequenceNumber: 7n, ConstraintViolations: [], Errors: [] } };
     const append = vi.fn().mockResolvedValue(single);
     const appendWithNamedTags = vi.fn().mockResolvedValue(single);
     const connection = { eventSequences: { append, appendWithNamedTags } } as unknown as ChronicleConnection;
     const sequence = new EventSequence(EventSequenceId.eventLog, 'store', 'tenant', connection, {} as IUnitOfWorkManager,
-        undefined, undefined, undefined, [], undefined, createEventTagResolver('store', [{ getTags: enricher }]));
-    return { sequence, appendWithNamedTags };
+        undefined, undefined, undefined, [], undefined, resolveEventTags);
+    return { sequence, append, appendWithNamedTags };
 }
 
 const tags = (request: { NamedTags: { Name: string; Value: string }[] }) => request.NamedTags.map(({ Name, Value }) => `${Name}=${Value}`);
@@ -56,5 +77,42 @@ describe('when appending a prepared event with named tags', () => {
         await sequence.appendPrepared('invoice-1', prepared);
 
         chai.assert.deepEqual(tags(appendWithNamedTags.mock.calls[0][0]), ['audience=original', 'seen=original']);
+    });
+
+    it('should send the same audience as an ordinary append for an audience property without a field declaration', async () => {
+        const { sequence, appendWithNamedTags } = a_sequence_with(() => []);
+
+        await sequence.append('reminder-1', new ReminderSent('actual'));
+        await sequence.appendPrepared('reminder-1', await sequence.prepare(new ReminderSent('actual')));
+
+        const [ordinary, prepared] = appendWithNamedTags.mock.calls.map(([request]) => request);
+        chai.assert.deepEqual(tags(prepared), tags(ordinary));
+        chai.assert.deepEqual(tags(prepared), ['audience=actual']);
+    });
+
+    it('should give a custom resolver the rehydrated event', async () => {
+        const resolve = vi.fn<ResolveEventTags>(() => []);
+        const { sequence } = a_sequence_resolving_with(resolve);
+        const prepared = await sequence.prepare(new InvoiceSent('original'));
+
+        await sequence.appendPrepared('invoice-1', prepared);
+
+        const event = resolve.mock.calls[0][2];
+        chai.assert.instanceOf(event, InvoiceSent);
+        chai.assert.deepEqual(event, { recipient: 'original' });
+    });
+
+    it('should not append if enrichers caught a failure to rehydrate the event', async () => {
+        const swallow = (context: EventTagContext) => { try { return [new NamedTag('seen', String(context.event))]; } catch { return []; } };
+        const { sequence, append, appendWithNamedTags } = a_sequence_with(swallow, swallow);
+        const prepared = await sequence.prepare(new RefundIssued(5));
+        RefundIssued.constructed = 0;
+
+        const failure = await sequence.appendPrepared('refund-1', prepared).catch((error: unknown) => error);
+
+        chai.assert.instanceOf(failure, RangeError);
+        chai.assert.equal(RefundIssued.constructed, 1);
+        chai.assert.isEmpty(append.mock.calls);
+        chai.assert.isEmpty(appendWithNamedTags.mock.calls);
     });
 });

@@ -13,13 +13,21 @@ import { mergeNamedTags } from './mergeNamedTags.js';
 import { MissingAudience } from './MissingAudience.js';
 import { NamedTag } from './NamedTag.js';
 
-export type ResolveEventTags = (sequence: EventSequenceId, source: string, event: object | DeferredEvent, tags?: readonly NamedTag[]) => NamedTag[];
+/**
+ * Resolves the named tags of an event bound for a sequence and event source.
+ * @remarks
+ * A custom resolver always receives the event instance.
+ */
+export type ResolveEventTags = (sequence: EventSequenceId, source: string, event: object, tags?: readonly NamedTag[]) => NamedTag[];
+
+type ResolveDeferredEventTags = (sequence: EventSequenceId, source: string, event: DeferredEvent, tags?: readonly NamedTag[]) => NamedTag[];
+
+const deferredResolution = Symbol('deferredResolution');
+type BuiltInResolver = ResolveEventTags & { readonly [deferredResolution]: ResolveDeferredEventTags };
 
 /** Binds tag resolution to the client and store supplying the event. */
 export function createEventTagResolver(eventStoreName: string, enrichers: readonly EventTagEnricher[] = []): ResolveEventTags {
-    return (eventSequenceId, eventSourceId, event, tags = []) => {
-        const type = event instanceof DeferredEvent ? event.type : event.constructor;
-        const instance = () => event instanceof DeferredEvent ? event.instance : event;
+    const resolve = (eventSequenceId: EventSequenceId, eventSourceId: string, type: Function, instance: () => object, tags: readonly NamedTag[] = []) => {
         const required = requiresAudience(type);
         const ambient = getAmbientEventTags().filter(tag => tag.name !== audienceTagName || required || eventSequenceId.value === EventSequenceId.outbox.value);
         const context: EventTagContext = {
@@ -30,6 +38,25 @@ export function createEventTagResolver(eventStoreName: string, enrichers: readon
         if (required && !resolved.some(tag => tag.name === audienceTagName)) throw new MissingAudience(type);
         return resolved;
     };
+    const resolver: ResolveEventTags = (eventSequenceId, eventSourceId, event, tags) =>
+        resolve(eventSequenceId, eventSourceId, event.constructor, () => event, tags);
+    return Object.assign(resolver, {
+        [deferredResolution]: (eventSequenceId, eventSourceId, event, tags) =>
+            resolve(eventSequenceId, eventSourceId, event.type, () => event.instance, tags)
+    } satisfies Pick<BuiltInResolver, typeof deferredResolution>);
+}
+
+/**
+ * Resolves the named tags of an event whose instance is created only if needed. The built-in resolver reads the
+ * instance only for audience properties and tag enrichers; a custom resolver always gets the instance. A failure to
+ * create the instance is rethrown even if a reader caught it.
+ * @internal
+ */
+export function resolveDeferredEventTags(resolver: ResolveEventTags, sequence: EventSequenceId, source: string, event: DeferredEvent, tags?: readonly NamedTag[]): NamedTag[] {
+    const deferred = (resolver as Partial<BuiltInResolver>)[deferredResolution];
+    const resolved = deferred ? deferred(sequence, source, event, tags) : resolver(sequence, source, event.instance, tags);
+    event.throwIfFailed();
+    return resolved;
 }
 
 function* audienceProperties(type: Function, instance: () => object): Iterable<NamedTag> {

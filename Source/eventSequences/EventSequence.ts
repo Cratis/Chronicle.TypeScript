@@ -122,7 +122,7 @@ import { resolveConcurrencyScope } from './resolveConcurrencyScope.js';
 import { planConcurrencyScopeStrategies } from './planConcurrencyScopeStrategies.js';
 import { IUnitOfWorkManager } from '../transactions/IUnitOfWorkManager.js';
 import { getPreparedEventTags } from '../events/preparedEventTags.js';
-import { createEventTagResolver, type ResolveEventTags } from '../events/resolveEventTags.js';
+import { createEventTagResolver, resolveDeferredEventTags, type ResolveEventTags } from '../events/resolveEventTags.js';
 import { DeferredEvent } from '../events/DeferredEvent.js';
 import { beginEventImport } from '../imports/beginEventImport.js';
 import { importEvents } from '../imports/importEvents.js';
@@ -277,9 +277,10 @@ export class EventSequence implements IEventSequence {
             prepared.content = await this.enrichContent({ ...prepared, event: source.event });
         }
         const { eventType, correlationId, tags, causationChain } = prepared;
-        // A prepared event is rehydrated only if an audience property or a tag enricher reads the instance.
-        const tagSource = source.prepared ? new DeferredEvent(preparedEventType(source.prepared), () => source.event) : source.event;
-        const namedTags = this._resolveEventTags(this.id, eventSourceId, tagSource, prepared.namedTags);
+        // With the built-in resolver a prepared event is rehydrated only if an audience property or a tag enricher reads it.
+        const namedTags = source.prepared
+            ? resolveDeferredEventTags(this._resolveEventTags, this.id, eventSourceId, new DeferredEvent(preparedEventType(source.prepared), () => source.event), prepared.namedTags)
+            : this._resolveEventTags(this.id, eventSourceId, source.event, prepared.namedTags);
 
         const sequenceMetricAttributes = this.sequenceMetricAttributes;
         const metricAttributes = { ...sequenceMetricAttributes, [names.attributes.eventTypeId]: eventType.id.value };

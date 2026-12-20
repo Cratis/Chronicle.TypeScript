@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { JsonSerializer, type Constructor } from '@cratis/fundamentals';
+import { Fields, JsonSerializer, type Constructor } from '@cratis/fundamentals';
 import { EventType } from '../events/EventType.js';
 import { EventTypeId } from '../events/EventTypeId.js';
 import { EventTypeGeneration } from '../events/EventTypeGeneration.js';
@@ -74,8 +74,19 @@ export function preparedEventType(prepared: PreparedEvent): Constructor<object> 
     return internals.get(prepared)!.constructor;
 }
 
-/** Rehydrates a fresh event instance from the content captured by prepare, for routing, concurrency scopes and notifications; never for serialization. */
+/**
+ * Rehydrates a fresh event instance from the content captured by prepare, for routing, concurrency scopes, tags and
+ * notifications; never for serialization. Captured properties without a field declaration, which the deserializer
+ * skips, are restored as captured so the instance carries the same values the original event had.
+ */
 export function preparedEventSource(prepared: PreparedEvent): object {
     const { constructor, captured } = internals.get(prepared)!;
-    return JsonSerializer.deserialize(constructor, captured);
+    const snapshot: unknown = JSON.parse(captured);
+    const instance = JsonSerializer.deserializeFromInstance(constructor, snapshot);
+    if (typeof snapshot !== 'object' || snapshot === null || Array.isArray(snapshot)) return instance;
+    const declared = new Set(Fields.getFieldsForType(constructor).map(field => field.name));
+    for (const [name, value] of Object.entries(snapshot)) {
+        if (!declared.has(name)) Reflect.defineProperty(instance, name, { value, writable: true, enumerable: true, configurable: true });
+    }
+    return instance;
 }
