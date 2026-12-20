@@ -3,8 +3,10 @@
 
 import * as contracts from '@cratis/chronicle.contracts';
 import type { TsProtoServiceDefinition } from 'nice-grpc';
+import { ClientError, Status, type ClientMiddleware } from 'nice-grpc-common';
 import { ComplianceDefinition } from '../compliance/ComplianceContracts.js';
 import { EventStoreSubscriptionsDefinition } from '../eventStoreSubscriptions/contracts.js';
+import { CallDeadlineExceeded } from './CallDeadlineExceeded.js';
 
 export const defaultCallDeadline = 60_000;
 
@@ -40,8 +42,13 @@ function isService(definition: unknown): definition is TsProtoServiceDefinition 
     return !!definition && typeof definition === 'object' && 'fullName' in definition && 'methods' in definition;
 }
 
-/** Installs a native gRPC deadline, without changing cancellation, retries or the resolver policy. */
-export function callDeadlineServiceConfig(milliseconds: number): string | undefined {
+interface CallDeadlineConfiguration {
+    serviceConfig: string;
+    middleware: ClientMiddleware;
+}
+
+/** Uses the same method selection for native gRPC deadlines and their typed errors. */
+export function configureCallDeadline(milliseconds: number): CallDeadlineConfiguration | undefined {
     if (milliseconds === Infinity) return;
     const exported: unknown[] = Object.values(contracts);
     const definitions = new Map([...exported.filter(isService), ComplianceDefinition, EventStoreSubscriptionsDefinition]
@@ -50,5 +57,21 @@ export function callDeadlineServiceConfig(milliseconds: number): string | undefi
         .filter(([key, method]) => !method.requestStream && !method.responseStream && !exemptions.get(definition)?.includes(key))
         .map(([, method]) => ({ service: definition.fullName, method: method.name })));
     const timeout = { seconds: Math.floor(milliseconds / 1000), nanos: (milliseconds % 1000) * 1_000_000 };
-    return JSON.stringify({ methodConfig: [{ name, timeout }] });
+    const timedMethods = new Set(name.map(({ service, method }) => `/${service}/${method}`));
+    return {
+        serviceConfig: JSON.stringify({ methodConfig: [{ name, timeout }] }),
+        middleware: wrapDeadlineErrors(timedMethods, milliseconds)
+    };
+}
+
+function wrapDeadlineErrors(timedMethods: ReadonlySet<string>, milliseconds: number): ClientMiddleware {
+    return async function* (call, options) {
+        if (!timedMethods.has(call.method.path)) return yield* call.next(call.request, options);
+        try {
+            return yield* call.next(call.request, options);
+        } catch (error) {
+            if (!(error instanceof ClientError) || error.code !== Status.DEADLINE_EXCEEDED) throw error;
+            throw new CallDeadlineExceeded(call.method.path, milliseconds, error);
+        }
+    };
 }
