@@ -7,15 +7,15 @@ import { eventType } from '../../../eventTypeDecorator.js';
 import { closesStream, MissingNameForClosesStreamConstraint } from '../../index.js';
 import { constraintRegistration } from './given/constraint_registration.js';
 
-@eventType('ordered-stream-closed')
+@eventType('order-closed')
 class OrderClosed {}
 
 // Calling with just the constructor is the legacy decorator invocation.
 closesStream()(OrderClosed);
 
-@eventType('unnamed-closure')
+@eventType('order-cancelled')
 @closesStream({ name: '' })
-class UnnamedClosure {}
+class OrderCancelled {}
 
 describe('when declaring a stream closure', () => {
     it('should register the default dimensions under the declaring class name', async () => {
@@ -25,12 +25,12 @@ describe('when declaring a stream closure', () => {
 
         chai.assert.deepEqual(register.mock.calls[0]?.[0], { EventStore: 'store', Constraints: [{
             Name: 'OrderClosed', Type: ConstraintType.ClosesStream, RemovedWith: [], Definition: undefined, Scope: undefined,
-            EventSequences: [], ClosesStream: { EventTypeIds: ['ordered-stream-closed'], Dimensions: 13, ReopenedBy: [], EventStreamIdFrom: '' }
+            EventSequences: [], ClosesStream: { EventTypeIds: ['order-closed'], Dimensions: 13, ReopenedBy: [], EventStreamIdFrom: '' }
         }] });
     });
 
     it('should reserve the empty owner name for manual closures', async () => {
-        const { constraints } = constraintRegistration([UnnamedClosure]);
+        const { constraints } = constraintRegistration([OrderCancelled]);
 
         const error = await constraints.register().catch((error: unknown) => error);
 

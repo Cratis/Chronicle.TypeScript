@@ -3,7 +3,7 @@
 
 import { beforeEach, chai, describe, it } from 'vitest';
 import { PreparedEventBelongsToAnotherSequence } from '../../index.js';
-import { a_prepared_sequence, PreparedOrder } from '../given_a_prepared_sequence.fixture.js';
+import { a_prepared_sequence, OrderPlaced } from '../given_a_prepared_sequence.fixture.js';
 
 chai.should();
 
@@ -12,7 +12,7 @@ describe('when appending an event prepared by another sequence', () => {
     let calls: number;
     beforeEach(async () => {
         const { sequence, another, append } = a_prepared_sequence();
-        const prepared = await sequence.prepare(new PreparedOrder());
+        const prepared = await sequence.prepare(new OrderPlaced());
         try { await another.appendPrepared('source', prepared); } catch (e) { error = e; }
         calls = append.mock.calls.length;
     });

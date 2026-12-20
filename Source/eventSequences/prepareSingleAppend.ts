@@ -22,14 +22,15 @@ export function currentCorrelationId() {
  * The production client and in-process scenario share the single-append serialization boundary.
  * A prepared event supplies its captured type, content, subject and static tags instead of serializing again.
  */
-export function prepareSingleAppend(event: object, options?: AppendOptions, prepared?: PreparedEvent) {
-    const eventType = prepared?.eventType ?? getEventTypeFor(event.constructor as Function);
+export function prepareSingleAppend(source: { readonly event: object; readonly prepared?: PreparedEvent }, options?: AppendOptions) {
+    const { prepared } = source;
+    const eventType = prepared?.eventType ?? getEventTypeFor(source.event.constructor as Function);
     const correlationId = options?.correlationId === undefined
         ? currentCorrelationId()
         : Guid.as(options.correlationId);
-    const subject = options?.subject ?? (prepared ? prepared.subject : resolveEventSubject(event));
-    const content = prepared ? prepared.content : JsonSerializer.serialize(event);
-    const tags = mergeTags(prepared ? prepared.tags : getTagsFor(event.constructor as Function), options?.tags);
+    const subject = options?.subject ?? (prepared ? prepared.subject : resolveEventSubject(source.event));
+    const content = prepared ? prepared.content : JsonSerializer.serialize(source.event);
+    const tags = mergeTags(prepared ? prepared.tags : getTagsFor(source.event.constructor as Function), options?.tags);
     const namedTags = mergeNamedTags(options?.namedTags);
     const causationChain = causationManager.run(CausationType.appendEvent, { eventType: eventType.id.value },
         () => causationManager.getCurrentChain());

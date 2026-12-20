@@ -10,16 +10,16 @@ import { a_prepared_sequence } from '../given_a_prepared_sequence.fixture.js';
 
 chai.should();
 
-@eventType('private-backed')
-class PrivateBacked {
+@eventType('order-confirmed')
+class OrderConfirmed {
     #prefix = 'secret-';
     @field(String) label: string;
     constructor(label = 'none') { this.label = label; }
     get secret() { return this.#prefix + this.label; }
 }
 
-@eventType('subject-backed')
-class SubjectBacked {
+@eventType('membership-granted')
+class MembershipGranted {
     @subject() @field(String) personId: string;
     constructor(personId = 'none') { this.personId = personId; }
 }
@@ -28,14 +28,14 @@ class Nested {
     @field(String, true) items: string[] = ['a'];
 }
 
-@eventType('with-nested')
-class WithNested {
+@eventType('invoice-issued')
+class InvoiceIssued {
     @field(String) name = 'nested';
     @field(Nested) nested = new Nested();
 }
 
-@eventType('with-bytes')
-class WithBytes {
+@eventType('receipt-uploaded')
+class ReceiptUploaded {
     @field(String) name = 'bytes';
     data = new Uint8Array([1, 2, 3]);
 }
@@ -52,8 +52,8 @@ describe('when a custom strategy reads a private-backed getter of a prepared eve
     const seen: unknown[] = [];
     beforeEach(async () => {
         seen.length = 0;
-        const { sequence } = a_prepared_sequence([], undefined, strategySeeing<PrivateBacked>(e => e.secret, seen));
-        await sequence.appendPrepared('source', await sequence.prepare(new PrivateBacked('abc')));
+        const { sequence } = a_prepared_sequence([], undefined, strategySeeing<OrderConfirmed>(e => e.secret, seen));
+        await sequence.appendPrepared('source', await sequence.prepare(new OrderConfirmed('abc')));
     });
     it('should read the value', () => seen.should.deep.equal(['secret-abc']));
 });
@@ -64,8 +64,8 @@ describe('when a prepared event has a byte array that changes after preparing', 
     beforeEach(async () => {
         seen.length = 0;
         error = undefined;
-        const { sequence } = a_prepared_sequence([], undefined, strategySeeing<WithBytes>(e => e.data?.[0], seen));
-        const event = new WithBytes();
+        const { sequence } = a_prepared_sequence([], undefined, strategySeeing<ReceiptUploaded>(e => e.data?.[0], seen));
+        const event = new ReceiptUploaded();
         try {
             const prepared = await sequence.prepare(event);
             event.data[0] = 99;
@@ -80,9 +80,9 @@ describe('when a strategy mutates its event and the same preparation is appended
     const seen: unknown[] = [];
     beforeEach(async () => {
         seen.length = 0;
-        const strategy = strategySeeing<WithNested>(e => e.nested.items.join(','), seen, e => { e.nested.items.push('b'); });
+        const strategy = strategySeeing<InvoiceIssued>(e => e.nested.items.join(','), seen, e => { e.nested.items.push('b'); });
         const { sequence } = a_prepared_sequence([], undefined, strategy);
-        const prepared = await sequence.prepare(new WithNested());
+        const prepared = await sequence.prepare(new InvoiceIssued());
         await sequence.appendPrepared('source', prepared);
         await sequence.appendPrepared('source', prepared);
     });
@@ -98,8 +98,8 @@ describe('when the caller edits the event while an enrichment provider is paused
         let release!: () => void;
         const gate = new Promise<void>(resolve => { release = resolve; });
         const provider: EventEnrichmentProvider = async content => { await gate; content.added = true; };
-        const { sequence, append } = a_prepared_sequence([provider], undefined, strategySeeing<PrivateBacked>(e => e.label, seen));
-        const event = new PrivateBacked('before');
+        const { sequence, append } = a_prepared_sequence([provider], undefined, strategySeeing<OrderConfirmed>(e => e.label, seen));
+        const event = new OrderConfirmed('before');
         const pending = sequence.prepare(event);
         event.label = 'after';
         release();
@@ -121,7 +121,7 @@ describe('when the caller edits the subject while an enrichment provider is paus
         const gate = new Promise<void>(resolve => { release = resolve; });
         const provider: EventEnrichmentProvider = async content => { await gate; content.added = true; };
         const { sequence, append } = a_prepared_sequence([provider]);
-        const event = new SubjectBacked('before');
+        const event = new MembershipGranted('before');
         const pending = sequence.prepare(event);
         event.personId = 'after';
         release();
@@ -135,10 +135,10 @@ describe('when the caller edits the subject while an enrichment provider is paus
 });
 
 describe('when preparing an event', () => {
-    let event: WithNested;
+    let event: InvoiceIssued;
     beforeEach(async () => {
         const { sequence } = a_prepared_sequence();
-        event = new WithNested();
+        event = new InvoiceIssued();
         await sequence.prepare(event);
     });
     it('should not freeze the event', () => Object.isFrozen(event).should.be.false);

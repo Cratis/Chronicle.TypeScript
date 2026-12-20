@@ -130,7 +130,8 @@ import type { ImportOptions } from '../imports/ImportOptions.js';
 import type { ImportResult } from '../imports/ImportResult.js';
 import type { ImportTarget } from '../imports/ImportTarget.js';
 
-type PreparedSourceAppend = PreparedSingleAppend & Pick<EventForEventSourceId, 'eventSourceId' | 'event'>;
+type PreparedSourceAppend = PreparedSingleAppend & Pick<EventForEventSourceId, 'eventSourceId'>;
+type SingleAppendSource = Parameters<typeof prepareSingleAppend>[0];
 
 /**
  * Implements {@link IEventSequence} by communicating with the Chronicle Kernel
@@ -158,7 +159,7 @@ export class EventSequence implements IEventSequence {
 
     /** @inheritdoc */
     async append(eventSourceId: string, event: object, options?: AppendOptions): Promise<AppendResult> {
-        return this.appendSingle(eventSourceId, event, options, async (request, namedTags) => {
+        return this.appendSingle(eventSourceId, { event }, options, async (request, namedTags) => {
             const sequences = this._connection.eventSequences;
             const response = namedTags.length === 0
                 ? await sequences.append(request)
@@ -172,7 +173,7 @@ export class EventSequence implements IEventSequence {
     async appendOnce(eventSourceId: string, event: object, idempotencyKey: string, options?: AppendOptions): Promise<IdempotentAppendResult> {
         const transportGeneration = await this.requireIdempotentAppends(idempotencyKey);
         validateIdempotentAppendEvent(event);
-        return this.appendSingle(eventSourceId, event, options, async (request, namedTags) => {
+        return this.appendSingle(eventSourceId, { event }, options, async (request, namedTags) => {
             const keyedRequest = { ...request, IdempotencyKey: idempotencyKey };
             const sequences = this.getIdempotentAppendClient(transportGeneration);
             const response = await sendIdempotentAppend(() => namedTags.length === 0
@@ -207,14 +208,19 @@ export class EventSequence implements IEventSequence {
     /** @inheritdoc */
     async appendPrepared(eventSourceId: string, prepared: PreparedEvent, options?: AppendOptions): Promise<AppendResult> {
         this.throwIfNotOwner(prepared);
-        return this.appendSingle(eventSourceId, preparedEventSource(prepared), options, async (request, namedTags) => {
+        let instance: object | undefined;
+        const source: SingleAppendSource = {
+            prepared,
+            get event() { return instance ??= preparedEventSource(prepared); }
+        };
+        return this.appendSingle(eventSourceId, source, options, async (request, namedTags) => {
             const sequences = this._connection.eventSequences;
             const response = namedTags.length === 0
                 ? await sequences.append(request)
                 : await sequences.appendWithNamedTags({ ...request, NamedTags: toContractsNamedTags(namedTags) });
             const result = ensureCommandResponse('append event', response);
             return this.mapAppendResponse(result.SequenceNumber, result.ConstraintViolations ?? [], result.Errors ?? [], result.ConcurrencyViolation);
-        }, () => true, prepared);
+        });
     }
 
     /** @inheritdoc */
@@ -257,18 +263,17 @@ export class EventSequence implements IEventSequence {
 
     private async appendSingle<TResult extends AppendResult>(
         eventSourceId: string,
-        event: object,
+        source: SingleAppendSource,
         options: AppendOptions | undefined,
         commit: (request: ReturnType<EventSequence['createAppendRequest']>, namedTags: readonly NamedTag[]) => Promise<TResult>,
-        shouldPublish: (result: TResult) => boolean = () => true,
-        preparedEvent?: PreparedEvent
+        shouldPublish: (result: TResult) => boolean = () => true
     ): Promise<TResult> {
         const routing = resolveSingleRouting(this._eventSources, options);
         validateConcurrencyScopeRoute(options?.concurrencyScope, routing);
-        const prepared: PreparedSourceAppend = { ...prepareSingleAppend(event, options, preparedEvent), eventSourceId, event };
+        const prepared: PreparedSourceAppend = { ...prepareSingleAppend(source, options), eventSourceId };
         // A prepared event was enriched once, when it was prepared.
-        if (preparedEvent === undefined && this._eventEnrichmentProviders.length > 0) {
-            prepared.content = await this.enrichContent(prepared);
+        if (source.prepared === undefined && this._eventEnrichmentProviders.length > 0) {
+            prepared.content = await this.enrichContent({ ...prepared, event: source.event });
         }
         const { eventType, correlationId, tags, causationChain } = prepared;
         const namedTags = this._resolveEventTags(this.id, eventSourceId, event, prepared.namedTags);
@@ -284,7 +289,9 @@ export class EventSequence implements IEventSequence {
             if (options?.sourceType) span.setAttribute(names.attributes.eventSourceType, options.sourceType);
             const startTime = performance.now();
             try {
-                const request = await this.prepareAppendRequest(prepared, routing, options);
+                const request = await this.prepareAppendRequest(prepared, source, routing, options);
+                // Fail before the RPC if an existing subscriber needs an instance we cannot rehydrate.
+                const notificationEvent = source.prepared && this.appendOperations.hasSubscribers ? source.event : undefined;
                 const result = await commit(request, namedTags);
                 const durationInSeconds = (performance.now() - startTime) / 1000;
                 setSequenceNumber(span, result.sequenceNumber.value);
@@ -293,7 +300,8 @@ export class EventSequence implements IEventSequence {
                 this.recordAppendMetrics(result, { eventCount: 1, durationInSeconds, attributes: metricAttributes }, sequenceMetricAttributes);
 
                 if (this.appendOperations.hasSubscribers && shouldPublish(result)) {
-                    this.appendOperations.publish([createAppendNotification(eventSourceId, event, result,
+                    const event = notificationEvent ?? this.readNotificationEvent(source, span);
+                    if (event) this.appendOperations.publish([createAppendNotification(eventSourceId, event, result,
                         correlationId.toString(), mapAppendNotificationCausation(causationChain), tags, undefined, namedTags)]);
                 }
 
@@ -308,6 +316,16 @@ export class EventSequence implements IEventSequence {
         }, correlationId);
     }
 
+    private readNotificationEvent(source: SingleAppendSource, span: Span): object | undefined {
+        try {
+            return source.event;
+        } catch (error) {
+            // A subscriber may have joined during the RPC. A notification failure must not mask the append result.
+            recordSafeException(span, error);
+            return undefined;
+        }
+    }
+
     private get sequenceMetricAttributes(): Record<string, string> {
         return {
             [names.attributes.eventStore]: this._eventStoreName,
@@ -318,12 +336,17 @@ export class EventSequence implements IEventSequence {
 
     private async prepareAppendRequest(
         prepared: PreparedSourceAppend,
+        source: SingleAppendSource,
         routing: ReturnType<typeof resolveSingleRouting>,
         options?: AppendOptions
     ) {
         const { eventSourceId } = prepared;
+        let events: EventForEventSourceId[] | undefined;
         const concurrencyScope = await resolveConcurrencyScope(this._concurrencyScopeStrategy, options?.concurrencyScope, {
-            eventSourceId, events: [{ eventSourceId, event: prepared.event }], options, readTail: this.tailReader
+            eventSourceId,
+            get events() { return events ??= [{ eventSourceId, event: source.event }]; },
+            options,
+            readTail: this.tailReader
         }, routing ? { routing, streamId: options?.streamId } : undefined);
         return this.createAppendRequest(prepared, concurrencyScope, this.toAppendRouteFields(routing, options));
     }
@@ -564,7 +587,7 @@ export class EventSequence implements IEventSequence {
     }
 
     private enrichContent(
-        { eventSourceId, event, content, correlationId }: Pick<PreparedSourceAppend, 'eventSourceId' | 'event' | 'content' | 'correlationId'>
+        { eventSourceId, event, content, correlationId }: Pick<PreparedSourceAppend, 'eventSourceId' | 'content' | 'correlationId'> & Pick<EventForEventSourceId, 'event'>
     ): Promise<string> {
         return enrichEventContent(content, {
             event, eventType: getEventTypeFor(event.constructor as Function),
@@ -940,7 +963,7 @@ export class EventSequence implements IEventSequence {
     /** @inheritdoc */
     async compensate(compensationFor: EventSequenceNumber, event: object, options?: CompensateOptions): Promise<AppendResult> {
         causationManager.add(CausationType.compensate, { compensationFor: compensationFor.value.toString() });
-        const prepared = prepareSingleAppend(event, options);
+        const prepared = prepareSingleAppend({ event }, options);
         const { eventType, correlationId, content, tags, causationChain, identity } = prepared;
         const metricAttributes = { ...this.sequenceMetricAttributes, [names.attributes.eventTypeId]: eventType.id.value };
 
@@ -994,7 +1017,7 @@ export class EventSequence implements IEventSequence {
         await this.requireScheduledAppends();
         if (key.trim() === '') throw new Error('A schedule key must not be empty or blank');
         const routing = resolveSingleRouting(this._eventSources, options);
-        const prepared = prepareSingleAppend(event, options);
+        const prepared = prepareSingleAppend({ event }, options);
         const { eventType, correlationId, content, tags, namedTags, causationChain, identity, subject } = prepared;
 
         const response = ensureCommandResponse('schedule append', await this._connection.eventSequences.scheduleAppend({

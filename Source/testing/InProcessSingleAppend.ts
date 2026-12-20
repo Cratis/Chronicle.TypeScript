@@ -57,7 +57,7 @@ export class InProcessSingleAppend {
 
     private serialize(event: object, options?: AppendOptions) {
         try {
-            const prepared = prepareSingleAppend(event, this.options(options));
+            const prepared = prepareSingleAppend({ event }, this.options(options));
             const content = this.payload.checkedContent(event, prepared.content, 'append.content',
                 'Content differs from the event schema; null, missing and extra values are not proven.');
             return { prepared, content };
