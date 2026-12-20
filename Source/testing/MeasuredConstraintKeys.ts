@@ -24,6 +24,22 @@ export function isMeasuredTextKeyShape(capture: ConstraintCapture): boolean {
         !unique.removedWithEventTypeIds?.length && unique.eventDefinitions.length === 1 && unique.eventDefinitions[0].properties.length === 1;
 }
 
+/** The unscoped, single-event shapes with one separate remover measured by constraints-unicode-{single,pair}-*.json. */
+export function isMeasuredUnicodeLifecycleShape(capture: ConstraintCapture): boolean {
+    const unique = capture.uniqueConstraint;
+    if (!unique || unique.eventDefinitions.length !== 1) return false;
+    if (Object.values(capture.scope).some(Boolean) || capture.eventSequences?.length) return false;
+    const [claim] = unique.eventDefinitions;
+    return [1, 2].includes(claim.properties.length) && hasSeparateRemover(unique, claim.eventTypeId);
+}
+
+function hasSeparateRemover(unique: NonNullable<ConstraintCapture['uniqueConstraint']>, claimingType: string): boolean {
+    if (unique.removalEventDefinitions?.length) return false;
+    const removers = new Set([unique.removedWithEventTypeId, ...(unique.removedWithEventTypeIds ?? [])]);
+    removers.delete(undefined);
+    return removers.size === 1 && !removers.has(claimingType);
+}
+
 const basicKeySchemas = new Set(['boolean/undefined', 'string/undefined', 'string/guid', 'number/undefined', 'number/double']);
 type DefinitionShape = { scoped: boolean; isolated: boolean; definitions: number; ignoreCasing: boolean };
 

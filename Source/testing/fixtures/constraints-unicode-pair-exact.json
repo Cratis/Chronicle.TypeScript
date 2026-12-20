@@ -1,0 +1,703 @@
+{
+  "formatVersion": 1,
+  "kind": "kernelSemantics",
+  "oracle": "eventScenario",
+  "license": "Copyright (c) Cratis. MIT; see LICENSE.",
+  "chronicle": {
+    "version": "19.251.0",
+    "commit": "7be082c"
+  },
+  "tsContracts": {
+    "version": "19.31.10",
+    "descriptorSha256": "4427225cae8a9c52a8384bae7df167372485e5a723754dbee1c36b767dc41eb2"
+  },
+  "constraintDescriptorSha256": "9aa6a0fb78fe79f136dda3da99d3dedf7f0d30a74024b38709b0c7037a08a813",
+  "definitionSource": "Explicit isolated client definition and ordered operations, checked against the installed packaged kernel definition.",
+  "eventSchemas": {
+    "name": {
+      "eventTypeId": "OracleCompositeName",
+      "properties": {
+        "first": "string",
+        "last": "string"
+      }
+    },
+    "cleared": {
+      "eventTypeId": "OracleDomainCleared",
+      "properties": {}
+    }
+  },
+  "constraintDefinitions": [
+    {
+      "kind": "uniqueProperty",
+      "name": "OracleUnicodeLifecycle",
+      "events": [
+        {
+          "type": "name",
+          "properties": [
+            "last",
+            "first"
+          ]
+        }
+      ],
+      "ignoreCasing": false,
+      "removedWithEventTypeIds": [
+        "cleared"
+      ],
+      "message": "Taken: {PropertyName}={PropertyValue}"
+    }
+  ],
+  "captureUnscopedClaims": true,
+  "isolatedConstraintOperations": [
+    {
+      "label": "claim",
+      "mode": "single",
+      "events": [
+        {
+          "source": "A",
+          "type": "name",
+          "values": {
+            "first": "AZÄÉßäéøŁłéÄΔΛδλ",
+            "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+          }
+        }
+      ]
+    },
+    {
+      "label": "reject exact duplicate",
+      "mode": "single",
+      "events": [
+        {
+          "source": "B",
+          "type": "name",
+          "values": {
+            "first": "AZÄÉßäéøŁłéÄΔΛδλ",
+            "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+          }
+        }
+      ]
+    },
+    {
+      "label": "change casing only",
+      "mode": "single",
+      "events": [
+        {
+          "source": "B",
+          "type": "name",
+          "values": {
+            "first": "AZäÉßäéøŁłéÄΔΛδλ",
+            "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+          }
+        }
+      ]
+    },
+    {
+      "label": "swap components",
+      "mode": "single",
+      "events": [
+        {
+          "source": "C",
+          "type": "name",
+          "values": {
+            "first": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF",
+            "last": "AZÄÉßäéøŁłéÄΔΛδλ"
+          }
+        }
+      ]
+    },
+    {
+      "label": "retain an empty component",
+      "mode": "single",
+      "events": [
+        {
+          "source": "D",
+          "type": "name",
+          "values": {
+            "first": "AZÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF",
+            "last": ""
+          }
+        }
+      ]
+    },
+    {
+      "label": "release original claim",
+      "mode": "single",
+      "events": [
+        {
+          "source": "A",
+          "type": "cleared"
+        }
+      ]
+    },
+    {
+      "label": "claim released value from another source",
+      "mode": "single",
+      "events": [
+        {
+          "source": "B",
+          "type": "name",
+          "values": {
+            "first": "AZÄÉßäéøŁłéÄΔΛδλ",
+            "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+          }
+        }
+      ]
+    },
+    {
+      "label": "reject former owner",
+      "mode": "single",
+      "events": [
+        {
+          "source": "A",
+          "type": "name",
+          "values": {
+            "first": "AZÄÉßäéøŁłéÄΔΛδλ",
+            "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+          }
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "outcomes": [
+      {
+        "success": true,
+        "sequences": [
+          "0"
+        ],
+        "violations": [],
+        "errors": [],
+        "wireViolations": [],
+        "history": [
+          {
+            "sequence": "0",
+            "source": "A",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZÄÉßäéøŁłéÄΔΛδλ",
+              "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            },
+            "hash": "whaTxOsYzwNTiOUBBu2kp9zKJ4hRq8Jq5bKqp+LQXOs="
+          }
+        ],
+        "next": "1",
+        "claimHash": "9eebf5284e3b8e632a3e313611808ffe7b8deb3a4b27cae9e0f819e50cca7feb"
+      },
+      {
+        "success": false,
+        "sequences": [
+          "18446744073709551615"
+        ],
+        "violations": [
+          {
+            "id": "OracleUnicodeLifecycle",
+            "message": "Taken: last=БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF",
+            "details": {
+              "PropertyName": "last",
+              "PropertyValue": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            }
+          },
+          {
+            "id": "OracleUnicodeLifecycle",
+            "message": "Taken: first=AZÄÉßäéøŁłéÄΔΛδλ",
+            "details": {
+              "PropertyName": "first",
+              "PropertyValue": "AZÄÉßäéøŁłéÄΔΛδλ"
+            }
+          }
+        ],
+        "errors": [],
+        "wireViolations": [
+          {
+            "EventTypeId": "OracleCompositeName",
+            "SequenceNumber": "0",
+            "ConstraintType": 1,
+            "ConstraintName": "OracleUnicodeLifecycle",
+            "Message": "Event 'OracleCompositeName' on member 'last' violated a unique constraint on sequence number 0",
+            "Details": {
+              "PropertyName": "last",
+              "PropertyValue": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            }
+          },
+          {
+            "EventTypeId": "OracleCompositeName",
+            "SequenceNumber": "0",
+            "ConstraintType": 1,
+            "ConstraintName": "OracleUnicodeLifecycle",
+            "Message": "Event 'OracleCompositeName' on member 'first' violated a unique constraint on sequence number 0",
+            "Details": {
+              "PropertyName": "first",
+              "PropertyValue": "AZÄÉßäéøŁłéÄΔΛδλ"
+            }
+          }
+        ],
+        "history": [
+          {
+            "sequence": "0",
+            "source": "A",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZÄÉßäéøŁłéÄΔΛδλ",
+              "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            },
+            "hash": "whaTxOsYzwNTiOUBBu2kp9zKJ4hRq8Jq5bKqp+LQXOs="
+          }
+        ],
+        "next": "1",
+        "claimHash": null
+      },
+      {
+        "success": true,
+        "sequences": [
+          "1"
+        ],
+        "violations": [],
+        "errors": [],
+        "wireViolations": [],
+        "history": [
+          {
+            "sequence": "0",
+            "source": "A",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZÄÉßäéøŁłéÄΔΛδλ",
+              "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            },
+            "hash": "whaTxOsYzwNTiOUBBu2kp9zKJ4hRq8Jq5bKqp+LQXOs="
+          },
+          {
+            "sequence": "1",
+            "source": "B",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZäÉßäéøŁłéÄΔΛδλ",
+              "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            },
+            "hash": "1eyVzXzlN0vx5NwqGTYVXjrFvG0IDnd/orEm9ztWt0Y="
+          }
+        ],
+        "next": "2",
+        "claimHash": "513eaa42793f59d0b8e86cfd0b8a9f6a002c038668603c3a7100faf0c90fe603"
+      },
+      {
+        "success": true,
+        "sequences": [
+          "2"
+        ],
+        "violations": [],
+        "errors": [],
+        "wireViolations": [],
+        "history": [
+          {
+            "sequence": "0",
+            "source": "A",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZÄÉßäéøŁłéÄΔΛδλ",
+              "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            },
+            "hash": "whaTxOsYzwNTiOUBBu2kp9zKJ4hRq8Jq5bKqp+LQXOs="
+          },
+          {
+            "sequence": "1",
+            "source": "B",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZäÉßäéøŁłéÄΔΛδλ",
+              "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            },
+            "hash": "1eyVzXzlN0vx5NwqGTYVXjrFvG0IDnd/orEm9ztWt0Y="
+          },
+          {
+            "sequence": "2",
+            "source": "C",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF",
+              "last": "AZÄÉßäéøŁłéÄΔΛδλ"
+            },
+            "hash": "wocPMAYUknbQHsbxG8DA7u2eGdari6T0LjyESr1RFsc="
+          }
+        ],
+        "next": "3",
+        "claimHash": "0d14b277e1ad5527c39235e37b55ca1f9d82d536840cc7c12c6a4fb9119cc539"
+      },
+      {
+        "success": true,
+        "sequences": [
+          "3"
+        ],
+        "violations": [],
+        "errors": [],
+        "wireViolations": [],
+        "history": [
+          {
+            "sequence": "0",
+            "source": "A",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZÄÉßäéøŁłéÄΔΛδλ",
+              "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            },
+            "hash": "whaTxOsYzwNTiOUBBu2kp9zKJ4hRq8Jq5bKqp+LQXOs="
+          },
+          {
+            "sequence": "1",
+            "source": "B",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZäÉßäéøŁłéÄΔΛδλ",
+              "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            },
+            "hash": "1eyVzXzlN0vx5NwqGTYVXjrFvG0IDnd/orEm9ztWt0Y="
+          },
+          {
+            "sequence": "2",
+            "source": "C",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF",
+              "last": "AZÄÉßäéøŁłéÄΔΛδλ"
+            },
+            "hash": "wocPMAYUknbQHsbxG8DA7u2eGdari6T0LjyESr1RFsc="
+          },
+          {
+            "sequence": "3",
+            "source": "D",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF",
+              "last": ""
+            },
+            "hash": "aYWN4U0y2Fgyuv4k+Qg4XcHDNt8OUl/H2tV4GqNTzVQ="
+          }
+        ],
+        "next": "4",
+        "claimHash": "96740768b6aee3ed5bdaa55e6ca0617541bacaedd08fa5d783e767c0acd4e7b3"
+      },
+      {
+        "success": true,
+        "sequences": [
+          "4"
+        ],
+        "violations": [],
+        "errors": [],
+        "wireViolations": [],
+        "history": [
+          {
+            "sequence": "0",
+            "source": "A",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZÄÉßäéøŁłéÄΔΛδλ",
+              "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            },
+            "hash": "whaTxOsYzwNTiOUBBu2kp9zKJ4hRq8Jq5bKqp+LQXOs="
+          },
+          {
+            "sequence": "1",
+            "source": "B",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZäÉßäéøŁłéÄΔΛδλ",
+              "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            },
+            "hash": "1eyVzXzlN0vx5NwqGTYVXjrFvG0IDnd/orEm9ztWt0Y="
+          },
+          {
+            "sequence": "2",
+            "source": "C",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF",
+              "last": "AZÄÉßäéøŁłéÄΔΛδλ"
+            },
+            "hash": "wocPMAYUknbQHsbxG8DA7u2eGdari6T0LjyESr1RFsc="
+          },
+          {
+            "sequence": "3",
+            "source": "D",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF",
+              "last": ""
+            },
+            "hash": "aYWN4U0y2Fgyuv4k+Qg4XcHDNt8OUl/H2tV4GqNTzVQ="
+          },
+          {
+            "sequence": "4",
+            "source": "A",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleDomainCleared",
+            "content": {},
+            "hash": "GI/L6SSZYOTVEdaVbBUHL41WgnswRZVb8x/TfKPqINs="
+          }
+        ],
+        "next": "5",
+        "claimHash": null
+      },
+      {
+        "success": true,
+        "sequences": [
+          "5"
+        ],
+        "violations": [],
+        "errors": [],
+        "wireViolations": [],
+        "history": [
+          {
+            "sequence": "0",
+            "source": "A",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZÄÉßäéøŁłéÄΔΛδλ",
+              "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            },
+            "hash": "whaTxOsYzwNTiOUBBu2kp9zKJ4hRq8Jq5bKqp+LQXOs="
+          },
+          {
+            "sequence": "1",
+            "source": "B",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZäÉßäéøŁłéÄΔΛδλ",
+              "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            },
+            "hash": "1eyVzXzlN0vx5NwqGTYVXjrFvG0IDnd/orEm9ztWt0Y="
+          },
+          {
+            "sequence": "2",
+            "source": "C",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF",
+              "last": "AZÄÉßäéøŁłéÄΔΛδλ"
+            },
+            "hash": "wocPMAYUknbQHsbxG8DA7u2eGdari6T0LjyESr1RFsc="
+          },
+          {
+            "sequence": "3",
+            "source": "D",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF",
+              "last": ""
+            },
+            "hash": "aYWN4U0y2Fgyuv4k+Qg4XcHDNt8OUl/H2tV4GqNTzVQ="
+          },
+          {
+            "sequence": "4",
+            "source": "A",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleDomainCleared",
+            "content": {},
+            "hash": "GI/L6SSZYOTVEdaVbBUHL41WgnswRZVb8x/TfKPqINs="
+          },
+          {
+            "sequence": "5",
+            "source": "B",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZÄÉßäéøŁłéÄΔΛδλ",
+              "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            },
+            "hash": "JTSN330McniqVZjQsLNh4usJbeG9qq/x+joCuKmnzS0="
+          }
+        ],
+        "next": "6",
+        "claimHash": "9eebf5284e3b8e632a3e313611808ffe7b8deb3a4b27cae9e0f819e50cca7feb"
+      },
+      {
+        "success": false,
+        "sequences": [
+          "18446744073709551615"
+        ],
+        "violations": [
+          {
+            "id": "OracleUnicodeLifecycle",
+            "message": "Taken: last=БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF",
+            "details": {
+              "PropertyName": "last",
+              "PropertyValue": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            }
+          },
+          {
+            "id": "OracleUnicodeLifecycle",
+            "message": "Taken: first=AZÄÉßäéøŁłéÄΔΛδλ",
+            "details": {
+              "PropertyName": "first",
+              "PropertyValue": "AZÄÉßäéøŁłéÄΔΛδλ"
+            }
+          }
+        ],
+        "errors": [],
+        "wireViolations": [
+          {
+            "EventTypeId": "OracleCompositeName",
+            "SequenceNumber": "5",
+            "ConstraintType": 1,
+            "ConstraintName": "OracleUnicodeLifecycle",
+            "Message": "Event 'OracleCompositeName' on member 'last' violated a unique constraint on sequence number 5",
+            "Details": {
+              "PropertyName": "last",
+              "PropertyValue": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            }
+          },
+          {
+            "EventTypeId": "OracleCompositeName",
+            "SequenceNumber": "5",
+            "ConstraintType": 1,
+            "ConstraintName": "OracleUnicodeLifecycle",
+            "Message": "Event 'OracleCompositeName' on member 'first' violated a unique constraint on sequence number 5",
+            "Details": {
+              "PropertyName": "first",
+              "PropertyValue": "AZÄÉßäéøŁłéÄΔΛδλ"
+            }
+          }
+        ],
+        "history": [
+          {
+            "sequence": "0",
+            "source": "A",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZÄÉßäéøŁłéÄΔΛδλ",
+              "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            },
+            "hash": "whaTxOsYzwNTiOUBBu2kp9zKJ4hRq8Jq5bKqp+LQXOs="
+          },
+          {
+            "sequence": "1",
+            "source": "B",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZäÉßäéøŁłéÄΔΛδλ",
+              "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            },
+            "hash": "1eyVzXzlN0vx5NwqGTYVXjrFvG0IDnd/orEm9ztWt0Y="
+          },
+          {
+            "sequence": "2",
+            "source": "C",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF",
+              "last": "AZÄÉßäéøŁłéÄΔΛδλ"
+            },
+            "hash": "wocPMAYUknbQHsbxG8DA7u2eGdari6T0LjyESr1RFsc="
+          },
+          {
+            "sequence": "3",
+            "source": "D",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF",
+              "last": ""
+            },
+            "hash": "aYWN4U0y2Fgyuv4k+Qg4XcHDNt8OUl/H2tV4GqNTzVQ="
+          },
+          {
+            "sequence": "4",
+            "source": "A",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleDomainCleared",
+            "content": {},
+            "hash": "GI/L6SSZYOTVEdaVbBUHL41WgnswRZVb8x/TfKPqINs="
+          },
+          {
+            "sequence": "5",
+            "source": "B",
+            "sourceType": "Default",
+            "streamType": "All",
+            "streamId": "Default",
+            "type": "OracleCompositeName",
+            "content": {
+              "first": "AZÄÉßäéøŁłéÄΔΛδλ",
+              "last": "БЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            },
+            "hash": "JTSN330McniqVZjQsLNh4usJbeG9qq/x+joCuKmnzS0="
+          }
+        ],
+        "next": "6",
+        "claimHash": null
+      }
+    ]
+  }
+}
