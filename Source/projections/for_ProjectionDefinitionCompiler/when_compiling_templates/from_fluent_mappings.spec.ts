@@ -4,9 +4,10 @@
 import { describe, expect, it } from 'vitest';
 import type { IClientArtifactsProvider } from '../../../artifacts/IClientArtifactsProvider.js';
 import { eventType } from '../../../events/eventTypeDecorator.js';
+import { InvalidEventContextPropertyError } from '../../InvalidEventContextPropertyError.js';
 import { ProjectionDefinitionCompiler } from '../../ProjectionDefinitionCompiler.js';
 
-@eventType('person-named-fluent-template')
+@eventType('person-named')
 class PersonNamed {
     firstName = '';
     lastName = '';
@@ -34,6 +35,24 @@ describe('when compiling fluent template mappings', () => {
             status: '`Unnamed${""}`'
         });
     });
+
+    it('should emit derived dates and scalar nested context members', () => {
+        const { definitions } = compiler.compileFor(Person, builder => builder.from(PersonNamed, from => from
+            .set(person => person.label).toTemplate('${$eventContext(occurred.week)}-${$eventContext(occurred.weekYear())}')
+            .set(person => person.status).toTemplate('${$eventContext(eventType.id)}-${$eventContext(causedBy.onBehalfOf.name)}')));
+
+        expect(definitions[0].From[0].Value?.Properties).toEqual({
+            label: '`${$eventContext(Occurred.Week)}-${$eventContext(Occurred.WeekYear())}`',
+            status: '`${$eventContext(EventType.Id)}-${$eventContext(CausedBy.OnBehalfOf.Name)}`'
+        });
+    });
+
+    it.each(['eventType', 'tags', 'eventType.unknown', 'eventType.generation.weekYear()', 'occurred.week.year'])(
+        'should reject the unreadable or non-scalar template context path %s', path => {
+            expect(() => compiler.compileFor(Person, builder => builder.from(PersonNamed, from => from
+                .set(person => person.label).toTemplate('${$eventContext(' + path + ')}'))))
+                .toThrow(expect.objectContaining({ cause: expect.any(InvalidEventContextPropertyError) }));
+        });
 
     it('should reject a nested interpolation', () => {
         expect(() => compiler.compileFor(Person, builder => builder.from(PersonNamed, from => from

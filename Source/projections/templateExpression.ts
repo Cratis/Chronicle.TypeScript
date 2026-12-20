@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { eventContextPropertyExpression } from './eventContextPropertyExpression.js';
+import { templateEventContextExpression } from './templateEventContextExpression.js';
 
 const delimiter = '`';
 const contextPrefix = '$eventContext(';
@@ -61,7 +61,7 @@ function holeEnd(template: string, start: number): number {
 
 function renderHole(hole: string): string {
     if (hole.startsWith(contextPrefix) && hole.endsWith(')')) {
-        return eventContextPropertyExpression(hole.slice(contextPrefix.length, -1));
+        return templateEventContextExpression(hole.slice(contextPrefix.length, -1));
     }
     if (valueHoles.has(hole) || isLiteral(hole)) {
         return hole;
