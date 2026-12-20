@@ -1,13 +1,16 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { EventTypeVisibility } from '@cratis/chronicle.contracts';
 import { Constructor } from '@cratis/fundamentals';
 import { IClientArtifactsProvider } from '../artifacts/index.js';
 import { ChronicleConnection } from '../connection/index.js';
 import { ensureCommandSuccess } from '../connection/callResults.js';
+import { getPublishingSequenceFor } from '../sinks/publishToDecorator.js';
 import { EventTypeId } from './EventTypeId.js';
 import { IEventTypes } from './IEventTypes.js';
 import { getEventTypeMetadata, getEventTypeJsonSchemaFor } from './eventTypeDecorator.js';
+import { isPublicEventType } from './publicEventDecorator.js';
 import { EventMigrationBuilder } from './migrations/EventMigrationBuilder.js';
 import { EventTypeMigrators } from './migrations/EventTypeMigrators.js';
 import { getEventTypeMigrationMetadata } from './migrations/eventTypeMigration.js';
@@ -117,7 +120,8 @@ export class EventTypes implements IEventTypes {
                     UpcastJmesPath: string;
                     DowncastJmesPath: string;
                 }[],
-                EventStore: this._eventStore
+                EventStore: this._eventStore,
+                Visibility: registrationVisibility(latest.type, this._eventStore)
             };
 
             for (const { type } of sorted) {
@@ -184,4 +188,9 @@ export class EventTypes implements IEventTypes {
         }
         return type;
     }
+}
+
+function registrationVisibility(type: Constructor, eventStore: string): EventTypeVisibility {
+    const publishingStore = getPublishingSequenceFor(type) === undefined ? undefined : eventStore;
+    return isPublicEventType(type, publishingStore) ? EventTypeVisibility.Public : EventTypeVisibility.Unspecified;
 }

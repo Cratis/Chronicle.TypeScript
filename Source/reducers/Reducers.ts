@@ -269,6 +269,7 @@ export class Reducers implements IReducers {
                 sinkTypeId: this._defaultSinkTypeId,
                 observerType: ReadModelObserverType.Reducer,
                 observerIdentifier: id,
+                eventStore: this._eventStoreName,
                 namingPolicy: this._readModelNamingPolicy
             });
         });
