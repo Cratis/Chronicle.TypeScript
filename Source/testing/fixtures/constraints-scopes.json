@@ -16477,6 +16477,262 @@
           ]
         }
       ]
+    },
+    {
+      "name": "unicode-exact-stream-id",
+      "kind": "kernelSemantics",
+      "captureStreamClaims": true,
+      "eventSchemas": {
+        "string": {
+          "eventTypeId": "OracleDomainText",
+          "properties": {
+            "key": "string"
+          }
+        }
+      },
+      "constraintDefinitions": [
+        {
+          "kind": "uniqueProperty",
+          "name": "OracleScopedUnicode",
+          "events": [
+            {
+              "type": "string",
+              "properties": [
+                "key"
+              ]
+            }
+          ],
+          "ignoreCasing": false,
+          "removedWithEventTypeIds": [],
+          "message": "",
+          "scope": {
+            "perEventSourceType": false,
+            "perEventStreamType": false,
+            "perEventStreamId": true
+          }
+        }
+      ],
+      "isolatedConstraintOperations": [
+        {
+          "label": "claim the measured alphabet",
+          "mode": "single",
+          "options": {
+            "streamId": "North"
+          },
+          "events": [
+            {
+              "source": "A",
+              "type": "string",
+              "value": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            }
+          ]
+        },
+        {
+          "label": "claim the same value in a differently cased stream",
+          "mode": "single",
+          "options": {
+            "streamId": "north"
+          },
+          "events": [
+            {
+              "source": "B",
+              "type": "string",
+              "value": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            }
+          ]
+        },
+        {
+          "label": "collide in the original stream despite other route dimensions",
+          "mode": "single",
+          "options": {
+            "streamId": "North",
+            "sourceType": "OtherSource",
+            "streamType": "OtherStream"
+          },
+          "events": [
+            {
+              "source": "C",
+              "type": "string",
+              "value": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            }
+          ]
+        },
+        {
+          "label": "compare the case variant in the original stream",
+          "mode": "single",
+          "options": {
+            "streamId": "North"
+          },
+          "events": [
+            {
+              "source": "C",
+              "type": "string",
+              "value": "AZ-äÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+            }
+          ]
+        },
+        {
+          "label": "roll back an in-batch collision",
+          "mode": "batch",
+          "options": {
+            "streamId": "North"
+          },
+          "events": [
+            {
+              "source": "D",
+              "type": "string",
+              "value": "BÄ"
+            },
+            {
+              "source": "E",
+              "type": "string",
+              "value": "BÄ"
+            }
+          ]
+        },
+        {
+          "label": "claim the rolled-back value",
+          "mode": "single",
+          "options": {
+            "streamId": "North"
+          },
+          "events": [
+            {
+              "source": "E",
+              "type": "string",
+              "value": "BÄ"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "unicode-folded-stream-id",
+      "kind": "kernelSemantics",
+      "captureStreamClaims": true,
+      "eventSchemas": {
+        "string": {
+          "eventTypeId": "OracleDomainText",
+          "properties": {
+            "key": "string"
+          }
+        }
+      },
+      "constraintDefinitions": [
+        {
+          "kind": "uniqueProperty",
+          "name": "OracleScopedUnicode",
+          "events": [
+            {
+              "type": "string",
+              "properties": [
+                "key"
+              ]
+            }
+          ],
+          "ignoreCasing": true,
+          "removedWithEventTypeIds": [],
+          "message": "",
+          "scope": {
+            "perEventSourceType": false,
+            "perEventStreamType": false,
+            "perEventStreamId": true
+          }
+        }
+      ],
+      "isolatedConstraintOperations": [
+        {
+          "label": "claim the measured alphabet",
+          "mode": "single",
+          "options": {
+            "streamId": "North"
+          },
+          "events": [
+            {
+              "source": "A",
+              "type": "string",
+              "value": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字"
+            }
+          ]
+        },
+        {
+          "label": "claim the same value in a differently cased stream",
+          "mode": "single",
+          "options": {
+            "streamId": "north"
+          },
+          "events": [
+            {
+              "source": "B",
+              "type": "string",
+              "value": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字"
+            }
+          ]
+        },
+        {
+          "label": "collide in the original stream despite other route dimensions",
+          "mode": "single",
+          "options": {
+            "streamId": "North",
+            "sourceType": "OtherSource",
+            "streamType": "OtherStream"
+          },
+          "events": [
+            {
+              "source": "C",
+              "type": "string",
+              "value": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字"
+            }
+          ]
+        },
+        {
+          "label": "compare the case variant in the original stream",
+          "mode": "single",
+          "options": {
+            "streamId": "North"
+          },
+          "events": [
+            {
+              "source": "C",
+              "type": "string",
+              "value": "az-äéßäéøİıłłéäδλσΩδλςσбжбжשعΩk中字"
+            }
+          ]
+        },
+        {
+          "label": "roll back an in-batch collision",
+          "mode": "batch",
+          "options": {
+            "streamId": "North"
+          },
+          "events": [
+            {
+              "source": "D",
+              "type": "string",
+              "value": "BÄ"
+            },
+            {
+              "source": "E",
+              "type": "string",
+              "value": "bä"
+            }
+          ]
+        },
+        {
+          "label": "claim the rolled-back value",
+          "mode": "single",
+          "options": {
+            "streamId": "North"
+          },
+          "events": [
+            {
+              "source": "E",
+              "type": "string",
+              "value": "BÄ"
+            }
+          ]
+        }
+      ]
     }
   ],
   "expected": {
@@ -112243,6 +112499,635 @@
                 }
               ],
               "next": "2"
+            }
+          ]
+        }
+      },
+      {
+        "name": "unicode-exact-stream-id",
+        "result": {
+          "outcomes": [
+            {
+              "success": true,
+              "sequences": [
+                "0"
+              ],
+              "violations": [],
+              "errors": [],
+              "wireViolations": [],
+              "history": [
+                {
+                  "sequence": "0",
+                  "source": "A",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "North",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+                  },
+                  "hash": "KKwO2qGEbxslUb4yVwpaMcSKIFlW3BdY8ZryJ8cfVwQ="
+                }
+              ],
+              "next": "1"
+            },
+            {
+              "success": true,
+              "sequences": [
+                "1"
+              ],
+              "violations": [],
+              "errors": [],
+              "wireViolations": [],
+              "history": [
+                {
+                  "sequence": "0",
+                  "source": "A",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "North",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+                  },
+                  "hash": "KKwO2qGEbxslUb4yVwpaMcSKIFlW3BdY8ZryJ8cfVwQ="
+                },
+                {
+                  "sequence": "1",
+                  "source": "B",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "north",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+                  },
+                  "hash": "w5t4LxLGa0dGumI2rigZNaX4txwS9mYzKc+5+ZzqwWM="
+                }
+              ],
+              "next": "2"
+            },
+            {
+              "success": false,
+              "sequences": [
+                "18446744073709551615"
+              ],
+              "violations": [
+                {
+                  "id": "OracleScopedUnicode",
+                  "message": "Event 'OracleDomainText' on member 'key' violated a unique constraint on sequence number 0",
+                  "details": {
+                    "PropertyName": "key",
+                    "PropertyValue": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+                  }
+                }
+              ],
+              "errors": [],
+              "wireViolations": [
+                {
+                  "EventTypeId": "OracleDomainText",
+                  "SequenceNumber": "0",
+                  "ConstraintType": 1,
+                  "ConstraintName": "OracleScopedUnicode",
+                  "Message": "Event 'OracleDomainText' on member 'key' violated a unique constraint on sequence number 0",
+                  "Details": {
+                    "PropertyName": "key",
+                    "PropertyValue": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+                  }
+                }
+              ],
+              "history": [
+                {
+                  "sequence": "0",
+                  "source": "A",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "North",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+                  },
+                  "hash": "KKwO2qGEbxslUb4yVwpaMcSKIFlW3BdY8ZryJ8cfVwQ="
+                },
+                {
+                  "sequence": "1",
+                  "source": "B",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "north",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+                  },
+                  "hash": "w5t4LxLGa0dGumI2rigZNaX4txwS9mYzKc+5+ZzqwWM="
+                }
+              ],
+              "next": "2"
+            },
+            {
+              "success": true,
+              "sequences": [
+                "2"
+              ],
+              "violations": [],
+              "errors": [],
+              "wireViolations": [],
+              "history": [
+                {
+                  "sequence": "0",
+                  "source": "A",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "North",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+                  },
+                  "hash": "KKwO2qGEbxslUb4yVwpaMcSKIFlW3BdY8ZryJ8cfVwQ="
+                },
+                {
+                  "sequence": "1",
+                  "source": "B",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "north",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+                  },
+                  "hash": "w5t4LxLGa0dGumI2rigZNaX4txwS9mYzKc+5+ZzqwWM="
+                },
+                {
+                  "sequence": "2",
+                  "source": "C",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "North",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-äÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+                  },
+                  "hash": "nl0pHKvUTYm7I6Buz+XwAbWOrQusIYWu1wasaI+JbAA="
+                }
+              ],
+              "next": "3"
+            },
+            {
+              "success": false,
+              "sequences": [],
+              "violations": [
+                {
+                  "id": "OracleScopedUnicode",
+                  "message": "Event 'OracleDomainText' on member 'key' violated a unique constraint on sequence number 18446744073709551615",
+                  "details": {
+                    "PropertyName": "key",
+                    "PropertyValue": "BÄ"
+                  }
+                }
+              ],
+              "errors": [],
+              "wireViolations": [
+                {
+                  "EventTypeId": "OracleDomainText",
+                  "SequenceNumber": "18446744073709551615",
+                  "ConstraintType": 1,
+                  "ConstraintName": "OracleScopedUnicode",
+                  "Message": "Event 'OracleDomainText' on member 'key' violated a unique constraint on sequence number 18446744073709551615",
+                  "Details": {
+                    "PropertyName": "key",
+                    "PropertyValue": "BÄ"
+                  }
+                }
+              ],
+              "history": [
+                {
+                  "sequence": "0",
+                  "source": "A",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "North",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+                  },
+                  "hash": "KKwO2qGEbxslUb4yVwpaMcSKIFlW3BdY8ZryJ8cfVwQ="
+                },
+                {
+                  "sequence": "1",
+                  "source": "B",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "north",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+                  },
+                  "hash": "w5t4LxLGa0dGumI2rigZNaX4txwS9mYzKc+5+ZzqwWM="
+                },
+                {
+                  "sequence": "2",
+                  "source": "C",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "North",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-äÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+                  },
+                  "hash": "nl0pHKvUTYm7I6Buz+XwAbWOrQusIYWu1wasaI+JbAA="
+                }
+              ],
+              "next": "3"
+            },
+            {
+              "success": true,
+              "sequences": [
+                "3"
+              ],
+              "violations": [],
+              "errors": [],
+              "wireViolations": [],
+              "history": [
+                {
+                  "sequence": "0",
+                  "source": "A",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "North",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+                  },
+                  "hash": "KKwO2qGEbxslUb4yVwpaMcSKIFlW3BdY8ZryJ8cfVwQ="
+                },
+                {
+                  "sequence": "1",
+                  "source": "B",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "north",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+                  },
+                  "hash": "w5t4LxLGa0dGumI2rigZNaX4txwS9mYzKc+5+ZzqwWM="
+                },
+                {
+                  "sequence": "2",
+                  "source": "C",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "North",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-äÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF"
+                  },
+                  "hash": "nl0pHKvUTYm7I6Buz+XwAbWOrQusIYWu1wasaI+JbAA="
+                },
+                {
+                  "sequence": "3",
+                  "source": "E",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "North",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "BÄ"
+                  },
+                  "hash": "nPAC/ogQOji0BmDpeJHGxx2JxAcNFGxV4BVBrVbrV2A="
+                }
+              ],
+              "next": "4"
+            }
+          ],
+          "streamClaims": [
+            {
+              "source": "A",
+              "scopeKey": "esid:North",
+              "input": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF",
+              "utf8Sha256": "06926a60b525638754e2585806dc2fc0beff5b698349c3f6f47f1b7f4c5b9bf4"
+            },
+            {
+              "source": "B",
+              "scopeKey": "esid:north",
+              "input": "AZ-ÄÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF",
+              "utf8Sha256": "06926a60b525638754e2585806dc2fc0beff5b698349c3f6f47f1b7f4c5b9bf4"
+            },
+            {
+              "source": "C",
+              "scopeKey": "esid:North",
+              "input": "AZ-äÉßäéøŁłéÄΔΛδλБЖбжשع€中京字東\uD800\uDC00\uD801\uDC00\uD834\uDD1E\uD83D\uDE00\uD83D\uDE42\uD840\uDC00\uDBFF\uDFFF",
+              "utf8Sha256": "76de964b8abd134676d08c9b8f6e434f4c32a36cd796fb4961cb0d692f23cac5"
+            },
+            {
+              "source": "E",
+              "scopeKey": "esid:North",
+              "input": "BÄ",
+              "utf8Sha256": "3c603a5b8b3d2bd869526acb2f4a4b5ff96f5b371a7285a9b65704aec0058d8b"
+            }
+          ]
+        }
+      },
+      {
+        "name": "unicode-folded-stream-id",
+        "result": {
+          "outcomes": [
+            {
+              "success": true,
+              "sequences": [
+                "0"
+              ],
+              "violations": [],
+              "errors": [],
+              "wireViolations": [],
+              "history": [
+                {
+                  "sequence": "0",
+                  "source": "A",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "North",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字"
+                  },
+                  "hash": "gje694x7c4cv0FB0PrPWV9J7UF2VzhjFzF9zWi3We8U="
+                }
+              ],
+              "next": "1"
+            },
+            {
+              "success": true,
+              "sequences": [
+                "1"
+              ],
+              "violations": [],
+              "errors": [],
+              "wireViolations": [],
+              "history": [
+                {
+                  "sequence": "0",
+                  "source": "A",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "North",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字"
+                  },
+                  "hash": "gje694x7c4cv0FB0PrPWV9J7UF2VzhjFzF9zWi3We8U="
+                },
+                {
+                  "sequence": "1",
+                  "source": "B",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "north",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字"
+                  },
+                  "hash": "yo19naOIWI+6cybZbhbV1v9ayhPibxgjdfVA9igxxkg="
+                }
+              ],
+              "next": "2"
+            },
+            {
+              "success": false,
+              "sequences": [
+                "18446744073709551615"
+              ],
+              "violations": [
+                {
+                  "id": "OracleScopedUnicode",
+                  "message": "Event 'OracleDomainText' on member 'key' violated a unique constraint on sequence number 0",
+                  "details": {
+                    "PropertyName": "key",
+                    "PropertyValue": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字"
+                  }
+                }
+              ],
+              "errors": [],
+              "wireViolations": [
+                {
+                  "EventTypeId": "OracleDomainText",
+                  "SequenceNumber": "0",
+                  "ConstraintType": 1,
+                  "ConstraintName": "OracleScopedUnicode",
+                  "Message": "Event 'OracleDomainText' on member 'key' violated a unique constraint on sequence number 0",
+                  "Details": {
+                    "PropertyName": "key",
+                    "PropertyValue": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字"
+                  }
+                }
+              ],
+              "history": [
+                {
+                  "sequence": "0",
+                  "source": "A",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "North",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字"
+                  },
+                  "hash": "gje694x7c4cv0FB0PrPWV9J7UF2VzhjFzF9zWi3We8U="
+                },
+                {
+                  "sequence": "1",
+                  "source": "B",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "north",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字"
+                  },
+                  "hash": "yo19naOIWI+6cybZbhbV1v9ayhPibxgjdfVA9igxxkg="
+                }
+              ],
+              "next": "2"
+            },
+            {
+              "success": false,
+              "sequences": [
+                "18446744073709551615"
+              ],
+              "violations": [
+                {
+                  "id": "OracleScopedUnicode",
+                  "message": "Event 'OracleDomainText' on member 'key' violated a unique constraint on sequence number 0",
+                  "details": {
+                    "PropertyName": "key",
+                    "PropertyValue": "az-äéßäéøİıłłéäδλσΩδλςσбжбжשعΩk中字"
+                  }
+                }
+              ],
+              "errors": [],
+              "wireViolations": [
+                {
+                  "EventTypeId": "OracleDomainText",
+                  "SequenceNumber": "0",
+                  "ConstraintType": 1,
+                  "ConstraintName": "OracleScopedUnicode",
+                  "Message": "Event 'OracleDomainText' on member 'key' violated a unique constraint on sequence number 0",
+                  "Details": {
+                    "PropertyName": "key",
+                    "PropertyValue": "az-äéßäéøİıłłéäδλσΩδλςσбжбжשعΩk中字"
+                  }
+                }
+              ],
+              "history": [
+                {
+                  "sequence": "0",
+                  "source": "A",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "North",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字"
+                  },
+                  "hash": "gje694x7c4cv0FB0PrPWV9J7UF2VzhjFzF9zWi3We8U="
+                },
+                {
+                  "sequence": "1",
+                  "source": "B",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "north",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字"
+                  },
+                  "hash": "yo19naOIWI+6cybZbhbV1v9ayhPibxgjdfVA9igxxkg="
+                }
+              ],
+              "next": "2"
+            },
+            {
+              "success": false,
+              "sequences": [],
+              "violations": [
+                {
+                  "id": "OracleScopedUnicode",
+                  "message": "Event 'OracleDomainText' on member 'key' violated a unique constraint on sequence number 18446744073709551615",
+                  "details": {
+                    "PropertyName": "key",
+                    "PropertyValue": "bä"
+                  }
+                }
+              ],
+              "errors": [],
+              "wireViolations": [
+                {
+                  "EventTypeId": "OracleDomainText",
+                  "SequenceNumber": "18446744073709551615",
+                  "ConstraintType": 1,
+                  "ConstraintName": "OracleScopedUnicode",
+                  "Message": "Event 'OracleDomainText' on member 'key' violated a unique constraint on sequence number 18446744073709551615",
+                  "Details": {
+                    "PropertyName": "key",
+                    "PropertyValue": "bä"
+                  }
+                }
+              ],
+              "history": [
+                {
+                  "sequence": "0",
+                  "source": "A",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "North",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字"
+                  },
+                  "hash": "gje694x7c4cv0FB0PrPWV9J7UF2VzhjFzF9zWi3We8U="
+                },
+                {
+                  "sequence": "1",
+                  "source": "B",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "north",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字"
+                  },
+                  "hash": "yo19naOIWI+6cybZbhbV1v9ayhPibxgjdfVA9igxxkg="
+                }
+              ],
+              "next": "2"
+            },
+            {
+              "success": true,
+              "sequences": [
+                "2"
+              ],
+              "violations": [],
+              "errors": [],
+              "wireViolations": [],
+              "history": [
+                {
+                  "sequence": "0",
+                  "source": "A",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "North",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字"
+                  },
+                  "hash": "gje694x7c4cv0FB0PrPWV9J7UF2VzhjFzF9zWi3We8U="
+                },
+                {
+                  "sequence": "1",
+                  "source": "B",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "north",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字"
+                  },
+                  "hash": "yo19naOIWI+6cybZbhbV1v9ayhPibxgjdfVA9igxxkg="
+                },
+                {
+                  "sequence": "2",
+                  "source": "E",
+                  "sourceType": "Default",
+                  "streamType": "All",
+                  "streamId": "North",
+                  "type": "OracleDomainText",
+                  "content": {
+                    "key": "BÄ"
+                  },
+                  "hash": "nPAC/ogQOji0BmDpeJHGxx2JxAcNFGxV4BVBrVbrV2A="
+                }
+              ],
+              "next": "3"
+            }
+          ],
+          "streamClaims": [
+            {
+              "source": "A",
+              "scopeKey": "esid:North",
+              "input": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字",
+              "utf8Sha256": "bdaff8b1331d324c21b90512181428ea79692b2d4437c41f0dd62d91bdd53fe7"
+            },
+            {
+              "source": "B",
+              "scopeKey": "esid:north",
+              "input": "AZ-ÄÉßäéøİıŁłéÄΔΛΣΩδλςσБЖбжשعΩK中字",
+              "utf8Sha256": "bdaff8b1331d324c21b90512181428ea79692b2d4437c41f0dd62d91bdd53fe7"
+            },
+            {
+              "source": "E",
+              "scopeKey": "esid:North",
+              "input": "BÄ",
+              "utf8Sha256": "191ed43e57f9b1b5515ca2e887e275327f258abf77af82ea0e91b85710e6f725"
             }
           ]
         }
