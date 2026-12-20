@@ -50,7 +50,7 @@ import {
     toIdempotencyConflict, validateIdempotencyKey, validateIdempotentAppendEvent
 } from './idempotentAppendContracts.js';
 import type { AppendMetricsContext } from './AppendMetricsContext.js';
-import { createPreparedEvent, type PreparedEvent, preparedEventOwner, preparedEventSource, preparedEventType } from './PreparedEvent.js';
+import { createPreparedEvent, type PreparedEvent, preparedEventAudience, preparedEventOwner, preparedEventSource, preparedEventType } from './PreparedEvent.js';
 import { PreparedEventBelongsToAnotherSequence } from './PreparedEventBelongsToAnotherSequence.js';
 import { ContentVerificationResult } from './ContentVerificationResult.js';
 import { createAppendResult } from './createAppendResult.js';
@@ -122,7 +122,7 @@ import { resolveConcurrencyScope } from './resolveConcurrencyScope.js';
 import { planConcurrencyScopeStrategies } from './planConcurrencyScopeStrategies.js';
 import { IUnitOfWorkManager } from '../transactions/IUnitOfWorkManager.js';
 import { getPreparedEventTags } from '../events/preparedEventTags.js';
-import { createEventTagResolver, resolveDeferredEventTags, type ResolveEventTags } from '../events/resolveEventTags.js';
+import { audienceTagsOf, createEventTagResolver, resolveDeferredEventTags, type ResolveEventTags } from '../events/resolveEventTags.js';
 import { DeferredEvent } from '../events/DeferredEvent.js';
 import { beginEventImport } from '../imports/beginEventImport.js';
 import { importEvents } from '../imports/importEvents.js';
@@ -195,6 +195,7 @@ export class EventSequence implements IEventSequence {
         const eventConstructor = event.constructor as Constructor<object>;
         // Captured synchronously, so edits made while enrichment is awaited reach neither the wire nor strategies.
         const captured = JsonSerializer.serialize(event);
+        const audience = audienceTagsOf(event);
         const subject = resolveEventSubject(event);
         let content = captured;
         if (this._eventEnrichmentProviders.length > 0) {
@@ -202,7 +203,7 @@ export class EventSequence implements IEventSequence {
             const snapshot = JsonSerializer.deserialize(eventConstructor, captured);
             content = await this.enrichContent({ eventSourceId: '', event: snapshot, content, correlationId });
         }
-        return createPreparedEvent(this, eventConstructor, captured, eventType, content, subject,
+        return createPreparedEvent(this, eventConstructor, captured, audience, eventType, content, subject,
             getTagsFor(event.constructor as Function).map(tag => tag.value));
     }
 
@@ -277,9 +278,9 @@ export class EventSequence implements IEventSequence {
             prepared.content = await this.enrichContent({ ...prepared, event: source.event });
         }
         const { eventType, correlationId, tags, causationChain } = prepared;
-        // With the built-in resolver a prepared event is rehydrated only if an audience property or a tag enricher reads it.
+        // With the built-in resolver a prepared event is rehydrated only if a tag enricher reads it.
         const namedTags = source.prepared
-            ? resolveDeferredEventTags(this._resolveEventTags, this.id, eventSourceId, new DeferredEvent(preparedEventType(source.prepared), () => source.event), prepared.namedTags)
+            ? resolveDeferredEventTags(this._resolveEventTags, this.id, eventSourceId, new DeferredEvent(preparedEventType(source.prepared), preparedEventAudience(source.prepared), () => source.event), prepared.namedTags)
             : this._resolveEventTags(this.id, eventSourceId, source.event, prepared.namedTags);
 
         const sequenceMetricAttributes = this.sequenceMetricAttributes;

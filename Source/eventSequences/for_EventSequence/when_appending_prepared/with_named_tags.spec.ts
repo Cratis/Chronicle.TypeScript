@@ -30,6 +30,26 @@ class ReminderSent {
     constructor(recipient = 'default') { this.recipient = recipient; }
 }
 
+@eventType('frozen-reminder-sent')
+class FrozenReminderSent {
+    @audience() recipient: string;
+    constructor(recipient = 'default') {
+        this.recipient = recipient;
+        Object.freeze(this);
+    }
+}
+
+@eventType('payment-scheduled')
+class PaymentScheduled {
+    @field(String) reference: string;
+    due: Date;
+    constructor(reference = '', due = new Date(Date.UTC(2000, 0, 1))) {
+        this.reference = reference;
+        this.due = due;
+    }
+    get dueYear() { return this.due.getUTCFullYear(); }
+}
+
 @eventType('refund-issued')
 class RefundIssued {
     static constructed = 0;
@@ -114,5 +134,22 @@ describe('when appending a prepared event with named tags', () => {
         chai.assert.equal(RefundIssued.constructed, 1);
         chai.assert.isEmpty(append.mock.calls);
         chai.assert.isEmpty(appendWithNamedTags.mock.calls);
+    });
+
+    it('should send the captured audience of a frozen event', async () => {
+        const { sequence, appendWithNamedTags } = a_sequence_with(() => []);
+
+        await sequence.appendPrepared('reminder-1', await sequence.prepare(new FrozenReminderSent('actual')));
+
+        chai.assert.deepEqual(tags(appendWithNamedTags.mock.calls[0][0]), ['audience=actual']);
+    });
+
+    it('should give enrichers a typed rehydrated event', async () => {
+        const { sequence, appendWithNamedTags } = a_sequence_with(({ event }) => [new NamedTag('year', String((event as PaymentScheduled).dueYear))]);
+        const prepared = await sequence.prepare(new PaymentScheduled('payment-1', new Date(Date.UTC(2030, 5, 1))));
+
+        await sequence.appendPrepared('payment-1', prepared);
+
+        chai.assert.match(tags(appendWithNamedTags.mock.calls[0][0])[0], /^year=\d{4}$/);
     });
 });
