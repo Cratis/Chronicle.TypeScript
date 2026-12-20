@@ -6,10 +6,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ChronicleConnection } from '../../connection/index.js';
 import { EventTypeId } from '../../events/EventTypeId.js';
 import type { IEventTypes } from '../../events/index.js';
-import type { ChronicleLogEntry } from '../../logging/ChronicleLogEntry.js';
-import { ChronicleLogLevel } from '../../logging/ChronicleLogLevel.js';
 import { IEnumerableEventStoreSubscriptionDefinitionMessage } from '../contracts.js';
 import { EventStoreSubscriptions } from '../EventStoreSubscriptions.js';
+import { ImplicitSubscriptionIsConstrained } from '../ImplicitSubscriptionIsConstrained.js';
 import { ImplicitSubscriptions } from '../ImplicitSubscriptions.js';
 
 type Constraint = (definition: BinaryWriter) => void;
@@ -32,22 +31,18 @@ function existingOnTheWire(constrain: Constraint) {
 
 describe('when the existing subscription is constrained', () => {
     it.each([
-        { constraint: 'a named-tag filter', constrain: namedTag },
-        { constraint: 'pinned generation delivery', constrain: pinnedDelivery },
-        { constraint: 'source namespaces', constrain: sourceNamespace }
-    ])('should send only what this client needs and warn once, instead of forwarding its event types without $constraint', async ({ constrain }) => {
+        { constraint: 'namedTags', constrain: namedTag },
+        { constraint: 'pinnedGenerationDelivery', constrain: pinnedDelivery },
+        { constraint: 'sourceNamespaces', constrain: sourceNamespace }
+    ])('should refuse to replace it instead of dropping $constraint', async ({ constraint, constrain }) => {
         const add = vi.fn().mockResolvedValue({});
         const getSubscriptions = vi.fn().mockResolvedValue(existingOnTheWire(constrain));
         const connection = { eventStoreSubscriptions: { add, getSubscriptions } } as unknown as ChronicleConnection;
-        const entries: ChronicleLogEntry[] = [];
-        const implicit = new ImplicitSubscriptions(new EventStoreSubscriptions({ hasFor: () => false } as unknown as IEventTypes, 'store', connection), { log: entry => entries.push(entry) });
-        const pass = () => implicit.replace('pass:Default', [{ sourceEventStore: 'other', eventTypes: [new EventTypeId('known')] }]);
+        const implicit = new ImplicitSubscriptions(new EventStoreSubscriptions({ hasFor: () => false } as unknown as IEventTypes, 'store', connection));
 
-        await pass();
-        await pass();
+        const replacing = implicit.replace('pass:Default', [{ sourceEventStore: 'other', eventTypes: [new EventTypeId('known')] }]);
 
-        expect(add.mock.calls.map(([request]) => request.Subscriptions[0].EventTypes.map((type: { Id: string }) => type.Id))).toEqual([['known'], ['known']]);
-        const warnings = entries.filter(entry => entry.level === ChronicleLogLevel.Warn);
-        expect(warnings.map(warning => warning.attributes)).toEqual([{ sourceEventStore: 'other' }]);
+        await expect(replacing).rejects.toMatchObject({ constructor: ImplicitSubscriptionIsConstrained, sourceEventStore: 'other', constraints: [constraint] });
+        expect(add).not.toHaveBeenCalled();
     });
 });

@@ -255,7 +255,7 @@ export class ChronicleClient implements IChronicleClient {
         this._stores.set(key, created);
         created.useScopeOpener((scopedNamespace, branch) => this.openScope(storeName, scopedNamespace, branch));
         let implicitSubscriptions = this._implicitSubscriptions.get(storeName.value);
-        if (!implicitSubscriptions) this._implicitSubscriptions.set(storeName.value, implicitSubscriptions = new ImplicitSubscriptions(created.subscriptions, this._connection.logger));
+        if (!implicitSubscriptions) this._implicitSubscriptions.set(storeName.value, implicitSubscriptions = new ImplicitSubscriptions(created.subscriptions));
         created.useImplicitSubscriptions(implicitSubscriptions);
         const branchName = this._branchNames.get(key);
         if (branchName) created.runInBranch(branchName);

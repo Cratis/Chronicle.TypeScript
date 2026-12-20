@@ -6,14 +6,10 @@ import { ISetBuilder } from './ISetBuilder.js';
 import { constantValueExpression } from '../constantValueExpression.js';
 import { CausedByProperty, causedByExpression } from '../causedBy.js';
 import { eventContextPropertyExpression } from '../eventContextPropertyExpression.js';
+import { templateExpression } from '../templateExpression.js';
 
-/**
- * Concrete implementation of {@link ISetBuilder} that records the property mapping
- * into the owning from/join builder.
- * @template TEvent - The event type.
- * @template TParentBuilder - The parent builder type.
- */
-export class SetBuilder<TEvent, TParentBuilder> implements ISetBuilder<TEvent, TParentBuilder> {
+/** Event-value assignments shared with graph mappings and composite keys, which do not support templates. */
+export class EventValueSetBuilder<TEvent, TParentBuilder> implements Omit<ISetBuilder<TEvent, TParentBuilder>, 'toTemplate'> {
     constructor(
         private readonly _readModelProperty: string,
         private readonly _setProperty: (readModelProp: string, expression: string) => void,
@@ -25,31 +21,44 @@ export class SetBuilder<TEvent, TParentBuilder> implements ISetBuilder<TEvent, T
         const handler = new PropertyPathResolverProxyHandler();
         const proxy = new Proxy({}, handler);
         eventPropertyAccessor(proxy as TEvent);
-        this._setProperty(this._readModelProperty, handler.property);
-        return this._parent;
+        return this.setExpression(handler.property);
     }
 
     /** @inheritdoc */
     toValue<TProperty>(value: TProperty): TParentBuilder {
-        this._setProperty(this._readModelProperty, constantValueExpression(value));
-        return this._parent;
+        return this.setExpression(constantValueExpression(value));
     }
 
     /** @inheritdoc */
     toEventContextProperty(contextPropertyName: string): TParentBuilder {
-        this._setProperty(this._readModelProperty, eventContextPropertyExpression(contextPropertyName));
-        return this._parent;
+        return this.setExpression(eventContextPropertyExpression(contextPropertyName));
     }
 
     /** @inheritdoc */
     toEventSourceId(): TParentBuilder {
-        this._setProperty(this._readModelProperty, '$eventSourceId');
-        return this._parent;
+        return this.setExpression('$eventSourceId');
     }
 
     /** @inheritdoc */
     toCausedBy(property?: CausedByProperty): TParentBuilder {
-        this._setProperty(this._readModelProperty, causedByExpression(property));
+        return this.setExpression(causedByExpression(property));
+    }
+
+    /** Records the mapping and returns its owning builder. */
+    protected setExpression(expression: string): TParentBuilder {
+        this._setProperty(this._readModelProperty, expression);
         return this._parent;
+    }
+}
+
+/**
+ * Concrete implementation of {@link ISetBuilder} for projection property mappings.
+ * @template TEvent - The event type.
+ * @template TParentBuilder - The parent builder type.
+ */
+export class SetBuilder<TEvent, TParentBuilder> extends EventValueSetBuilder<TEvent, TParentBuilder> implements ISetBuilder<TEvent, TParentBuilder> {
+    /** @inheritdoc */
+    toTemplate(template: string): TParentBuilder {
+        return this.setExpression(templateExpression(template));
     }
 }
