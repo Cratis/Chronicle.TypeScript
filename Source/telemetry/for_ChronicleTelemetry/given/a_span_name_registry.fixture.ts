@@ -34,6 +34,8 @@ export const conventionSpans = {
     redactForEventSource: 'cratis.chronicle.client.event_sequence.redact_for_event_source',
     copyForEventSource: 'cratis.chronicle.client.event_sequence.copy_for_event_source',
     completeStream: 'cratis.chronicle.client.event_sequence.complete_stream',
+    isStreamCompleted: 'cratis.chronicle.client.event_sequence.is_stream_completed',
+    getClosedStreams: 'cratis.chronicle.client.event_sequence.get_closed_streams',
     getEventStore: 'cratis.chronicle.client.event_store.get',
     getEventStores: 'cratis.chronicle.client.event_store.list',
     getNamespaces: 'cratis.chronicle.client.event_store.get_namespaces'
