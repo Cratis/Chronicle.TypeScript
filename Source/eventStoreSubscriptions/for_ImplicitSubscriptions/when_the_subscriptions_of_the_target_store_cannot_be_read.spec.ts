@@ -4,15 +4,15 @@
 import { status } from '@grpc/grpc-js';
 import { describe, expect, it, vi } from 'vitest';
 import { EventTypeId } from '../../events/EventTypeId.js';
-import { ImplicitSubscriptionCannotBeVerified } from '../ImplicitSubscriptionCannotBeVerified.js';
 import { ImplicitSubscriptions } from '../ImplicitSubscriptions.js';
+import { ImplicitSubscriptionCannotBeVerified } from '../index.js';
 import { a_kernel_replacing_subscriptions_by_id } from './given/a_kernel_replacing_subscriptions_by_id.js';
 
 function aClientThatCannotRead(error: unknown) {
     const kernel = new a_kernel_replacing_subscriptions_by_id();
     kernel.subscriptions.getAll = vi.fn().mockRejectedValue(error);
     const implicit = new ImplicitSubscriptions(kernel.subscriptions);
-    const pass = () => implicit.replace('pass:Default', [{ sourceEventStore: 'other', eventTypes: [new EventTypeId('known')] }]);
+    const pass = () => implicit.replace('pass:Default', [{ sourceEventStore: 'other', eventTypes: [new EventTypeId('invoice-paid')] }]);
     return { kernel, pass };
 }
 

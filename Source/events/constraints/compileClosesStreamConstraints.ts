@@ -18,7 +18,7 @@ const defaultDimensions = ClosedStreamDimensions.eventSourceId | ClosedStreamDim
 
 function hasSchemaProperty(schema: JsonSchema | undefined, path: string): boolean {
     for (const segment of path.split('.')) {
-        const properties: JsonSchema['properties'] = schema?.items?.properties ?? schema?.properties;
+        const properties: JsonSchema['properties'] = schema?.properties;
         if (!properties || !Object.hasOwn(properties, segment)) return false;
         schema = properties[segment];
     }

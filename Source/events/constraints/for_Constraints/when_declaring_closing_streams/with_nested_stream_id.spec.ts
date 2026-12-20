@@ -28,6 +28,17 @@ class InvoiceVoided { @field(InvoiceReference) invoice!: InvoiceReference; }
 @closesStream({ eventStreamIdFrom: 'invoice.id', reopenedBy: [InvoiceReopened] })
 class InvoiceCancelled { @field(InvoiceNumber) invoice!: InvoiceNumber; }
 
+@eventType('invoice-refunded')
+class InvoiceRefunded { @field(Array, { genericArguments: [InvoiceReference] }) invoice!: InvoiceReference[]; }
+
+@eventType('invoice-written-off')
+@closesStream({ eventStreamIdFrom: 'invoice.id', reopenedBy: [InvoiceReopened] })
+class InvoiceWrittenOff { @field(Array, { genericArguments: [InvoiceReference] }) invoice!: InvoiceReference[]; }
+
+@eventType('invoice-settled')
+@closesStream({ eventStreamIdFrom: 'invoice.id', reopenedBy: [InvoiceRefunded] })
+class InvoiceSettled { @field(InvoiceReference) invoice!: InvoiceReference; }
+
 describe('when a nested payload property supplies the stream identifier', () => {
     it('should register the path shared by the closing and reopening events', async () => {
         const { constraints, register } = constraintRegistration([InvoiceClosed, InvoiceReopened]);
@@ -41,8 +52,10 @@ describe('when a nested payload property supplies the stream identifier', () => 
 
     it.each([
         { eventTypes: [InvoiceCancelled, InvoiceReopened], missingOn: 'invoice-cancelled' },
-        { eventTypes: [InvoiceVoided, InvoicePaid], missingOn: 'invoice-paid' }
-    ])('should reject registration when the nested segment is missing on $missingOn', async ({ eventTypes, missingOn }) => {
+        { eventTypes: [InvoiceVoided, InvoicePaid], missingOn: 'invoice-paid' },
+        { eventTypes: [InvoiceWrittenOff, InvoiceReopened], missingOn: 'invoice-written-off' },
+        { eventTypes: [InvoiceSettled, InvoiceRefunded], missingOn: 'invoice-refunded' }
+    ])('should reject registration when the nested path cannot be resolved on $missingOn', async ({ eventTypes, missingOn }) => {
         const { constraints, register } = constraintRegistration(eventTypes);
 
         const error = await constraints.register().catch((error: unknown) => error);
