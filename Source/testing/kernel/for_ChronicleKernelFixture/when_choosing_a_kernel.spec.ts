@@ -22,7 +22,6 @@ describe('when choosing a kernel', () => {
         const given = a_fixture_environment(variables);
         const fixture = await startChronicleKernelFixture({ ...options, launcher: given.launcher }, given.dependencies);
 
-        expect(fixture.connectionString).toBe(expected);
         expect(given.createClient).toHaveBeenCalledWith(expected, undefined);
         expect(fixture.ownsKernel).toBe(expected === startedConnectionString);
         expect(given.launcher).toHaveBeenCalledTimes(expected === startedConnectionString ? 1 : 0);

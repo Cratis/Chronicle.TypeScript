@@ -24,7 +24,9 @@ interface StartedContainer {
 }
 
 // The subset of the testcontainers API the launcher uses; the package itself is an optional peer.
-interface ContainerBuilder {
+declare class ContainerBuilder {
+    protected hostConfig: { PortBindings?: Record<string, { HostIp: string; HostPort: string }[]> };
+    constructor(image: string);
     withExposedPorts(...ports: number[]): ContainerBuilder;
     withExtraHosts(hosts: { host: string; ipAddress: string }[]): ContainerBuilder;
     withWaitStrategy(strategy: unknown): ContainerBuilder;
@@ -33,7 +35,7 @@ interface ContainerBuilder {
 }
 
 interface Testcontainers {
-    GenericContainer: new (image: string) => ContainerBuilder;
+    GenericContainer: typeof ContainerBuilder;
     Wait: { forHttp(path: string, port: number): { usingTls(): { allowInsecure(): unknown } } };
 }
 
@@ -59,8 +61,19 @@ export function testcontainersLauncher(environmentVariable: string, load: Module
         }
 
         const { GenericContainer, Wait } = testcontainers;
-        const started = await new GenericContainer(request.image)
-            .withExposedPorts(KernelPort)
+        class LoopbackKernelContainer extends GenericContainer {
+            constructor(image: string) {
+                super(image);
+                this.withExposedPorts(KernelPort);
+                // Testcontainers 10 and 11 track exposed ports for waits and lookups, but only
+                // allow setting the host port there. Replace the wildcard binding via protected HostConfig.
+                this.hostConfig.PortBindings = {
+                    [`${KernelPort}/tcp`]: [{ HostIp: '127.0.0.1', HostPort: '0' }]
+                };
+            }
+        }
+
+        const started = await new LoopbackKernelContainer(request.image)
             // Lets the kernel reach webhook receivers in the test process, as Docker Desktop does by default.
             .withExtraHosts([{ host: 'host.docker.internal', ipAddress: 'host-gateway' }])
             .withWaitStrategy(Wait.forHttp('/health', KernelPort).usingTls().allowInsecure())

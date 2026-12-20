@@ -2,10 +2,12 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { randomUUID } from 'node:crypto';
+import { inspect } from 'node:util';
 import { ChronicleClient } from '../../ChronicleClient.js';
 import { ChronicleOptions } from '../../ChronicleOptions.js';
 import type { IChronicleClient } from '../../IChronicleClient.js';
 import type { IEventStore } from '../../IEventStore.js';
+import { ChronicleConnectionString } from '../../connection/ChronicleConnectionString.js';
 import type { ChronicleKernelFixtureClientOptions, ChronicleKernelFixtureOptions } from './ChronicleKernelFixtureOptions.js';
 import type { KernelContainer } from './KernelContainer.js';
 import { testcontainersLauncher, type ModuleLoader } from './testcontainersLauncher.js';
@@ -40,22 +42,47 @@ const defaultDependencies: ChronicleKernelFixtureDependencies = {
  * afterAll(() => fixture?.stop());
  */
 export class ChronicleKernelFixture {
-    private _stopped?: Promise<void>;
+    readonly #connectionString: string;
+    readonly #client: IChronicleClient;
+    readonly #eventStore: IEventStore;
+    readonly #container?: KernelContainer;
+    #stopped?: Promise<void>;
 
     /** @internal Use {@link ChronicleKernelFixture.start}. */
-    constructor(
-        /** The connection string the client uses. */
-        readonly connectionString: string,
-        /** The connected client. */
-        readonly client: IChronicleClient,
-        /** The event store the fixture opened. */
-        readonly eventStore: IEventStore,
-        private readonly _container?: KernelContainer) {
+    constructor(connectionString: string, client: IChronicleClient, eventStore: IEventStore, container?: KernelContainer) {
+        this.#connectionString = connectionString;
+        this.#client = client;
+        this.#eventStore = eventStore;
+        this.#container = container;
+    }
+
+    /** The redacted connection string for diagnostics, not for opening a connection. */
+    get connectionString(): string {
+        return ChronicleConnectionString.redact(this.#connectionString);
+    }
+
+    /** The connected client. */
+    get client(): IChronicleClient {
+        return this.#client;
+    }
+
+    /** The event store the fixture opened. */
+    get eventStore(): IEventStore {
+        return this.#eventStore;
     }
 
     /** Whether the fixture started the kernel itself, and therefore stops it. */
     get ownsKernel(): boolean {
-        return this._container !== undefined;
+        return this.#container !== undefined;
+    }
+
+    /** Returns only safe diagnostics, without traversing the client, store or container. */
+    toJSON() {
+        return { connectionString: this.connectionString, ownsKernel: this.ownsKernel };
+    }
+
+    [inspect.custom]() {
+        return this.toJSON();
     }
 
     /**
@@ -69,8 +96,9 @@ export class ChronicleKernelFixture {
 
     /** Disposes the client and stops the kernel if the fixture started it. Calling it again has no further effect. */
     stop(): Promise<void> {
-        this._stopped ??= release(this.client, this._container);
-        return this._stopped;
+        // Publish the promise before invoking client code that can call stop() again.
+        this.#stopped ??= Promise.resolve().then(() => release(this.#client, this.#container));
+        return this.#stopped;
     }
 }
 
@@ -105,10 +133,10 @@ export async function startChronicleKernelFixture(
             startupTimeoutMs: options.startupTimeoutMs ?? defaultStartupTimeoutMs
         });
     }
-    const connectionString = configured ?? container!.connectionString;
 
     let client: IChronicleClient | undefined;
     try {
+        const connectionString = configured ?? container!.connectionString;
         client = dependencies.createClient(connectionString, options.client);
         const storeName = options.eventStore ?? `IntegrationSpecs${randomUUID().replaceAll('-', '').slice(0, 12)}`;
         const eventStore = await client.getEventStore(storeName, options.namespace);

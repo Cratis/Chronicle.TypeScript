@@ -30,6 +30,20 @@ describe('when starting fails', () => {
         expect((error as AggregateError).errors).toEqual([failure, stopFailure]);
     });
 
+    it('should stop the started kernel when reading its connection string throws', async () => {
+        const given = a_fixture_environment();
+        const failure = new Error('connection details unavailable');
+        const launcher = async () => ({
+            get connectionString(): string { throw failure; },
+            stop: given.container.stop
+        });
+
+        await expect(startChronicleKernelFixture({ launcher }, given.dependencies)).rejects.toBe(failure);
+
+        expect(given.container.stop).toHaveBeenCalledOnce();
+        expect(given.createClient).not.toHaveBeenCalled();
+    });
+
     it('should not create a client when the kernel cannot be started', async () => {
         const given = a_fixture_environment();
         const failure = new Error('image not found');
