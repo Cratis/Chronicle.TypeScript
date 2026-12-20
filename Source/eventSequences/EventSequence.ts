@@ -48,7 +48,7 @@ import {
     toIdempotencyConflict, validateIdempotencyKey, validateIdempotentAppendEvent
 } from './idempotentAppendContracts.js';
 import type { AppendMetricsContext } from './AppendMetricsContext.js';
-import { PreparedEvent, preparedEventOwner, preparedEventSource } from './PreparedEvent.js';
+import { createPreparedEvent, type PreparedEvent, preparedEventOwner, preparedEventSource } from './PreparedEvent.js';
 import { PreparedEventBelongsToAnotherSequence } from './PreparedEventBelongsToAnotherSequence.js';
 import { ContentVerificationResult } from './ContentVerificationResult.js';
 import { createAppendResult } from './createAppendResult.js';
@@ -175,7 +175,7 @@ export class EventSequence implements IEventSequence {
             // No event source is known yet, so providers see an empty one.
             content = await this.enrichContent({ eventSourceId: '', event, content, correlationId });
         }
-        return new PreparedEvent(this, event, eventType, content, resolveEventSubject(event),
+        return createPreparedEvent(this, event, eventType, content, resolveEventSubject(event),
             getTagsFor(event.constructor as Function).map(tag => tag.value));
     }
 
