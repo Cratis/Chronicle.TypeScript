@@ -31,3 +31,8 @@ export { InvalidNamedTag } from './InvalidNamedTag.js';
 export { mergeNamedTags } from './mergeNamedTags.js';
 export * from './constraints/index.js';
 export * from './migrations/index.js';
+export { audience } from './audienceDecorator.js';
+export type { EventTagContext } from './EventTagContext.js';
+export type { EventTagEnricher } from './EventTagEnricher.js';
+export { EventTags } from './EventTags.js';
+export { MissingAudience } from './MissingAudience.js';

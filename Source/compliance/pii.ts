@@ -17,6 +17,12 @@ const PII_PROPERTY_METADATA_KEY = 'chronicle:compliance:pii:property';
 /** Metadata key for PII decorator on types. */
 const PII_TYPE_METADATA_KEY = 'chronicle:compliance:pii:type';
 
+/** Details and optional client-side classification for @pii. */
+export interface PIIOptions extends Pick<ComplianceMetadata, 'specialCategory' | 'criminal'> {
+    /** Additional details about the PII. */
+    readonly details?: string;
+}
+
 /**
  * Decorator that marks a property or type as containing Personal Identifiable Information (PII)
  * according to the GDPR definition. When applied to read model properties or ConceptAs types,
@@ -26,7 +32,7 @@ const PII_TYPE_METADATA_KEY = 'chronicle:compliance:pii:type';
  * - As a property decorator: `@pii('details') propertyName: type`
  * - As a class decorator: `@pii('details') class TypeName { }`
  *
- * @param details - Optional details explaining why or to what extent the property/type is classified as PII.
+ * @param details - Optional details text or options including client-side classification.
  * @returns A decorator function that can be applied to either properties or classes (but not both on the same target).
  *
  * @example
@@ -56,14 +62,13 @@ const PII_TYPE_METADATA_KEY = 'chronicle:compliance:pii:type';
  * }
  * ```
  */
-export function pii(details?: string): ChronicleClassOrPropertyDecorator {
+export function pii(details?: string | PIIOptions): ChronicleClassOrPropertyDecorator {
+    const options = typeof details === 'string' ? { details } : details;
     return decorateClassOrProperty((target: object | Function, propertyKey?: string | symbol) => {
+        const metadata = createPIIMetadata(options);
+
         // Class decorator usage (for types like ConceptAs)
         if (typeof target === 'function' && propertyKey === undefined) {
-            const metadata: ComplianceMetadata = {
-                metadataType: ComplianceMetadataType.PII,
-                details: details ?? ''
-            };
             Reflect.defineMetadata(PII_TYPE_METADATA_KEY, metadata, target);
             return;
         }
@@ -83,13 +88,19 @@ export function pii(details?: string): ChronicleClassOrPropertyDecorator {
             }
 
             TypeIntrospector.trackProperty(declaringType, key);
-            const metadata: ComplianceMetadata = {
-                metadataType: ComplianceMetadataType.PII,
-                details: details ?? ''
-            };
             Reflect.defineMetadata(PII_PROPERTY_METADATA_KEY, metadata, target, key);
         }
     });
+}
+
+function createPIIMetadata(options: PIIOptions | undefined): ComplianceMetadata {
+    const { details, specialCategory, criminal } = options ?? {};
+    return {
+        metadataType: ComplianceMetadataType.PII,
+        details: details ?? '',
+        ...(specialCategory !== undefined ? { specialCategory } : {}),
+        ...(criminal !== undefined ? { criminal } : {})
+    };
 }
 
 /**

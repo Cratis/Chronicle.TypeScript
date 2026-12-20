@@ -251,11 +251,11 @@ export class ChronicleClient implements IChronicleClient {
         });
         ensureCommandSuccess('ensure event store', await this._connection.eventStores.ensureEventStore({ Name: storeName.value }));
 
-        const created = new EventStore(storeName, namespaceName, this._connection, this._lifecycle, this.options.defaultSinkTypeId, this.options.clientArtifactsProvider, this.options.reactorResultHandler, this.options.artifactActivator, this.options.readModelNamingPolicy, this.options.telemetry, this.options.skipKeepAlive, this.options.defaultGraphSinkTypeId, this.options.eventEnrichmentProviders, this.options.concurrencyScopeStrategy, this.options.readModelReactorActivator, this.options.readModelReactorResultHandler, this.options.readModelReactorOnError);
+        const created = new EventStore(storeName, namespaceName, this._connection, this._lifecycle, this.options.defaultSinkTypeId, this.options.clientArtifactsProvider, this.options.reactorResultHandler, this.options.artifactActivator, this.options.readModelNamingPolicy, this.options.telemetry, this.options.skipKeepAlive, this.options.defaultGraphSinkTypeId, this.options.eventEnrichmentProviders, this.options.concurrencyScopeStrategy, this.options.readModelReactorActivator, this.options.readModelReactorResultHandler, this.options.readModelReactorOnError, this.options.eventTagEnrichers);
         this._stores.set(key, created);
         created.useScopeOpener((scopedNamespace, branch) => this.openScope(storeName, scopedNamespace, branch));
         let implicitSubscriptions = this._implicitSubscriptions.get(storeName.value);
-        if (!implicitSubscriptions) this._implicitSubscriptions.set(storeName.value, implicitSubscriptions = new ImplicitSubscriptions(created.subscriptions, this._connection.logger));
+        if (!implicitSubscriptions) this._implicitSubscriptions.set(storeName.value, implicitSubscriptions = new ImplicitSubscriptions(created.subscriptions, this.options.audiences));
         created.useImplicitSubscriptions(implicitSubscriptions);
         const branchName = this._branchNames.get(key);
         if (branchName) created.runInBranch(branchName);

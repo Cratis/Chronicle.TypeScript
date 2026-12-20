@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { EventTagEnricher } from './events/EventTagEnricher.js';
 import { types } from 'node:util';
 import { DefaultClientArtifactsProvider, IClientArtifactsProvider } from './artifacts/index.js';
 import { ChronicleConnectionString } from './connection/index.js';
@@ -30,6 +31,8 @@ type ChronicleOptionsConstructorParams = ReadModelReactorOptions & {
     concurrencyScopeStrategy?: ConcurrencyScopeStrategy;
     namespaceResolver?: EventStoreNamespaceResolver;
     eventEnrichmentProviders?: readonly EventEnrichmentProvider[];
+    eventTagEnrichers?: readonly EventTagEnricher[];
+    audiences?: Readonly<Record<string, readonly string[]>>;
     telemetry?: ChronicleTelemetryOptions;
     logger?: IChronicleLogger;
     connectionString: ChronicleConnectionString;
@@ -56,6 +59,8 @@ type ChronicleOptionsFactoryParams = ReadModelReactorOptions & {
     concurrencyScopeStrategy?: ConcurrencyScopeStrategy;
     namespaceResolver?: EventStoreNamespaceResolver;
     eventEnrichmentProviders?: readonly EventEnrichmentProvider[];
+    eventTagEnrichers?: readonly EventTagEnricher[];
+    audiences?: Readonly<Record<string, readonly string[]>>;
     skipKeepAlive?: boolean;
     telemetry?: ChronicleTelemetryOptions;
     logger?: IChronicleLogger;
@@ -155,6 +160,12 @@ export class ChronicleOptions {
     /** Ordered post-serialization providers for single and batch appends on every event store and sequence. */
     readonly eventEnrichmentProviders: readonly EventEnrichmentProvider[];
 
+    /** Named-tag enrichers in registration order, after the built-in enrichers. */
+    readonly eventTagEnrichers: readonly EventTagEnricher[];
+
+    /** Audiences to receive from each source store through implicit subscriptions. */
+    readonly audiences: Readonly<Record<string, readonly string[]>>;
+
     /** Policy for appends without an explicit scope. Defaults to optimistic routing-derived checks. */
     readonly concurrencyScopeStrategy: ConcurrencyScopeStrategy;
 
@@ -215,6 +226,8 @@ export class ChronicleOptions {
         this.readModelReactorResultHandler = options.readModelReactorResultHandler;
         this.readModelReactorOnError = options.readModelReactorOnError;
         this.eventEnrichmentProviders = [...(options.eventEnrichmentProviders ?? [])];
+        this.eventTagEnrichers = [...(options.eventTagEnrichers ?? [])];
+        this.audiences = Object.fromEntries(Object.entries(options.audiences ?? {}).map(([store, values]) => [store, [...values]]));
         this.concurrencyScopeStrategy = options.concurrencyScopeStrategy ?? ConcurrencyScopeStrategies.optimistic;
         this.artifactActivator = options.artifactActivator;
         this.readModelNamingPolicy = options.readModelNamingPolicy;
@@ -327,6 +340,8 @@ export class ChronicleOptions {
             readModelReactorResultHandler: factoryOptions.readModelReactorResultHandler,
             readModelReactorOnError: factoryOptions.readModelReactorOnError,
             eventEnrichmentProviders: factoryOptions.eventEnrichmentProviders,
+            eventTagEnrichers: factoryOptions.eventTagEnrichers,
+            audiences: factoryOptions.audiences,
             concurrencyScopeStrategy: factoryOptions.concurrencyScopeStrategy,
             artifactActivator: factoryOptions.artifactActivator,
             readModelNamingPolicy: factoryOptions.readModelNamingPolicy,

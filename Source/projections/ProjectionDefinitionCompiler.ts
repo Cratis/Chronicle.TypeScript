@@ -55,6 +55,7 @@ import { getEntersOnMetadata } from './modelBound/entersOn.js';
 import { getGlobalForMetadata } from './modelBound/globalFor.js';
 import { getSetFromMetadata } from './modelBound/setFrom.js';
 import { getSetFromContextMetadata } from './modelBound/setFromContext.js';
+import { getSetFromTemplateMetadata } from './modelBound/setFromTemplate.js';
 import { getSetValueMetadata } from './modelBound/setValue.js';
 import { getAddFromMetadata } from './modelBound/addFrom.js';
 import { getSubtractFromMetadata } from './modelBound/subtractFrom.js';
@@ -595,6 +596,7 @@ function recordMappings(collection: ModelBoundCollection, property: string, meta
 function recordDeclaredMappings(prototype: object, property: string, collection: ModelBoundCollection): void {
     recordMappings(collection, property, getSetFromMetadata(prototype, property), '@setFrom');
     recordMappings(collection, property, getSetFromContextMetadata(prototype, property), '@setFromContext');
+    recordMappings(collection, property, getSetFromTemplateMetadata(prototype, property), '@setFromTemplate');
     recordMappings(collection, property, getSetValueMetadata(prototype, property), '@setValue');
     recordMappings(collection, property, getAddFromMetadata(prototype, property), '@addFrom');
     recordMappings(collection, property, getSubtractFromMetadata(prototype, property), '@subtractFrom');
