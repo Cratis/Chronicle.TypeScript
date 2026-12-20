@@ -22,6 +22,7 @@ import { mergeNamedTags } from '../events/mergeNamedTags.js';
 import { getTagsFor } from '../events/tagDecorator.js';
 import { prepareBatchAppend } from './prepareBatchAppend.js';
 import { enrichEventContent } from './enrichEventContent.js';
+import { createEnrichmentSnapshot } from './createEnrichmentSnapshot.js';
 import type { EventEnrichmentProvider } from './EventEnrichmentProvider.js';
 import { ensureNamedTagBatchIsSupported } from './ensureNamedTagBatchIsSupported.js';
 import type { PreparedBatchAppend } from './PreparedBatchAppend.js';
@@ -199,8 +200,8 @@ export class EventSequence implements IEventSequence {
         const subject = resolveEventSubject(event);
         let content = captured;
         if (this._eventEnrichmentProviders.length > 0) {
-            // No event source is known yet, so providers see an empty one and a copy rehydrated from the captured content.
-            const snapshot = JsonSerializer.deserialize(eventConstructor, captured);
+            // No event source is known yet, so providers see an empty one and a detached copy of the event.
+            const snapshot = createEnrichmentSnapshot(event, eventConstructor, captured);
             content = await this.enrichContent({ eventSourceId: '', event: snapshot, content, correlationId });
         }
         return createPreparedEvent(this, eventConstructor, captured, audience, eventType, content, subject,
