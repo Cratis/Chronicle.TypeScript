@@ -35,6 +35,7 @@ export { RejectedChronicleCredentials } from './connection/RejectedChronicleCred
 export { ClientObserversRequireKeepAlive } from './connection/ClientObserversRequireKeepAlive.js';
 export type { IChronicleClient } from './IChronicleClient.js';
 export { ChronicleOptions } from './ChronicleOptions.js';
+export type { ChronicleAuthenticationOptions } from './ChronicleAuthenticationOptions.js';
 export { ChronicleConnectionString } from './connection/ChronicleConnectionString.js';
 export { EventStore } from './EventStore.js';
 export type { ArtifactRegistrationResult, ArtifactRegistrationState, ProjectionRegistrationOutcome, ProjectionRegistrationResponse } from './ArtifactRegistrationResult.js';

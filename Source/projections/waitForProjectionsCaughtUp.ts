@@ -19,6 +19,7 @@ export interface CaughtUpTarget {
 
 const defaultTimeoutMs = 5000;
 const clientGraceMs = 200;
+const maxClientTimerMs = 2_147_483_647;
 
 /**
  * Waits for projections to catch up, checking each event sequence separately so projections on one sequence share
@@ -48,13 +49,19 @@ export async function waitForProjectionsCaughtUp(
         groups.set(target.eventSequenceId, ids);
     }
 
+    // When one sequence fails the whole wait fails, so the other sequences stop waiting instead of running to their deadline.
+    const siblings = new AbortController();
+    const signal = options.signal ? AbortSignal.any([options.signal, siblings.signal]) : siblings.signal;
     const results = await Promise.all([...groups].map(([eventSequenceId, ids]) => waitForSequence(observers, {
         EventStore: eventStore,
         Namespace: namespace,
         EventSequenceId: eventSequenceId,
         ObserverIds: [...ids],
         TimeoutMilliseconds: timeoutMs === Infinity ? 0n : BigInt(Math.max(1, Math.floor(timeoutMs)))
-    }, timeoutMs, options.signal)));
+    }, timeoutMs, signal).catch((error: unknown) => {
+        siblings.abort(error);
+        throw error;
+    })));
 
     return {
         isCaughtUp: results.every(result => result.isCaughtUp),
@@ -71,7 +78,7 @@ async function waitForSequence(
     signal: AbortSignal | undefined
 ): Promise<ProjectionCaughtUpResult> {
     const deadline = new AbortController();
-    const timer = timeoutMs === Infinity ? undefined : setTimeout(() => deadline.abort(), timeoutMs + clientGraceMs);
+    const cancelDeadline = startDeadline(timeoutMs + clientGraceMs, () => deadline.abort());
     const combined = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
     try {
         const response = await observers.waitForCaughtUp(request, { signal: combined });
@@ -87,6 +94,29 @@ async function waitForSequence(
         if (deadline.signal.aborted) return { isCaughtUp: false, timedOut: true, failedPartitions: [], outstandingProjections: [] };
         throw error;
     } finally {
-        if (timer !== undefined) clearTimeout(timer);
+        cancelDeadline();
     }
+}
+
+/**
+ * Calls `onElapsed` once `delayMs` has passed, re-arming bounded timers because Node fires a longer one immediately.
+ * An infinite delay never elapses.
+ * @returns A function that stops the pending timer.
+ */
+function startDeadline(delayMs: number, onElapsed: () => void): () => void {
+    if (delayMs === Infinity) return () => undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = (remainingMs: number): void => {
+        const chunkMs = Math.min(remainingMs, maxClientTimerMs);
+        timer = setTimeout(() => {
+            timer = undefined;
+            if (remainingMs > chunkMs) arm(remainingMs - chunkMs);
+            else onElapsed();
+        }, chunkMs);
+    };
+    arm(delayMs);
+    return () => {
+        if (timer !== undefined) clearTimeout(timer);
+        timer = undefined;
+    };
 }
