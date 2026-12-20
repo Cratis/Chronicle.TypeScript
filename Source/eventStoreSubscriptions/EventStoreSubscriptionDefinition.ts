@@ -18,6 +18,6 @@ export class EventStoreSubscriptionDefinition {
         /** Whether the kernel narrows what it forwards by named tags, source namespaces or pinned generation delivery. */
         readonly isConstrained: boolean = false,
         /** The constraints that narrow what the kernel forwards, when known. */
-        readonly constraints: readonly EventStoreSubscriptionConstraint[] = []
+        readonly constraints?: readonly EventStoreSubscriptionConstraint[]
     ) {}
 }

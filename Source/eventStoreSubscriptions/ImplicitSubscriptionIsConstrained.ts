@@ -19,7 +19,7 @@ export class ImplicitSubscriptionIsConstrained extends Error {
      * @param sourceEventStore - The source store the implicit subscription reads, which is also its identifier.
      * @param constraints - The constraints of the existing subscription; empty when they are not known.
      */
-    constructor(readonly sourceEventStore: string, readonly constraints: readonly EventStoreSubscriptionConstraint[]) {
+    constructor(readonly sourceEventStore: string, readonly constraints: readonly EventStoreSubscriptionConstraint[] = []) {
         const described = constraints.length > 0
             ? constraints.map(constraint => descriptions[constraint]).join(', ')
             : 'named tags, source namespaces or pinned generation delivery';
