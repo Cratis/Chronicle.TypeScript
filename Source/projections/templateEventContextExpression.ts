@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { derivedEventContextFunctionName } from './eventContextPropertyExpression.js';
 import { InvalidEventContextPropertyError } from './InvalidEventContextPropertyError.js';
 
 interface ContextType {
@@ -43,7 +44,6 @@ const generation = concept(scalar);
 
 // Both pinned kernels (CI v19.245.0 and oracle v19.251.0) read public CLR EventContext
 // properties. TemplateExpression.IsScalarContextPath unwraps concepts at the leaf.
-// Other SDK context mappings retain their existing, more restrictive path contract.
 const eventContext: ContextType = { members: {
     EventType: { members: { Id: concept(text), Generation: generation, Tombstone: scalar } },
     EventSourceType: concept(text, { IsDefaultOrUnspecified: scalar }),
@@ -73,8 +73,6 @@ const eventContext: ContextType = { members: {
     NamedTags: collection
 } };
 
-const derivedFunctions = new Map([['week', 'Week'], ['weekyear', 'WeekYear']]);
-
 function memberType(segments: readonly string[]): ContextType | undefined {
     let type: ContextType | undefined = eventContext;
     for (const segment of segments) {
@@ -87,7 +85,7 @@ function memberType(segments: readonly string[]): ContextType | undefined {
 
 function scalarPath(segments: string[], isCall: boolean): string | undefined {
     const last = segments.length - 1;
-    const derived = derivedFunctions.get(segments[last].toLowerCase());
+    const derived = derivedEventContextFunctionName(segments[last]);
     if (derived) {
         if (!memberType(segments.slice(0, last))?.calendar) return undefined;
         segments[last] = derived;

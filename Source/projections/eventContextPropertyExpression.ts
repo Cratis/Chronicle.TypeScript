@@ -28,10 +28,14 @@ const contextProperties = {
 } satisfies Record<Exclude<keyof EventContext,
     'eventSource' | 'namedTags' | 'compensationFor' | 'appendedGeneration' | 'rehearsal' | 'branch'>, true>;
 
-// Mirror the kernel's DerivedPropertyFunctions registry: Week() applies to dates only.
-const derivedFunctions: Record<string, string> = { week: 'Week' };
-const dateProperties = new Set(['occurred']);
+// The kernel's DerivedPropertyFunctions registry requires the CLR spelling.
+const derivedFunctions = new Map([['week', 'Week'], ['weekyear', 'WeekYear']]);
 const identityProperties = new Set(['subject', 'name', 'userName']);
+
+/** Normalize an SDK derived accessor name to its case-sensitive kernel name. */
+export function derivedEventContextFunctionName(name: string): string | undefined {
+    return derivedFunctions.get(name.toLowerCase());
+}
 
 function lower(segment: string): string {
     return segment.charAt(0).toLowerCase() + segment.slice(1);
@@ -48,25 +52,15 @@ function validNestedPath(root: string, segments: string[]): boolean {
     return members.length === 1 && (identityProperties.has(members[0]) || members[0] === 'onBehalfOf');
 }
 
-function isSupportedDerivedFunction(functionName: string, lastIndex: number, contextProperty: string): boolean {
-    return Object.hasOwn(derivedFunctions, functionName) && lastIndex === 1 && dateProperties.has(contextProperty);
-}
-
-function isSupportedMemberPath(segments: string[], contextProperty: string): boolean {
-    const usesDerivedFunctionName = segments.some(segment => Object.hasOwn(derivedFunctions, segment.toLowerCase()));
-    return !usesDerivedFunctionName && validNestedPath(contextProperty, segments.slice(1));
-}
-
 function normalizeMemberPath(segments: string[], contextProperty: string, propertyPath: string): void {
     const lastIndex = segments.length - 1;
-    const isFunction = segments[lastIndex].endsWith('()');
-    if (isFunction) {
-        const functionName = segments[lastIndex].slice(0, -2).toLowerCase();
-        if (!isSupportedDerivedFunction(functionName, lastIndex, contextProperty)) {
-            throw new InvalidEventContextPropertyError(propertyPath);
-        }
-        segments[lastIndex] = derivedFunctions[functionName];
-    } else if (!isSupportedMemberPath(segments, contextProperty)) {
+    const lastSegment = segments[lastIndex];
+    const isCall = lastSegment.endsWith('()');
+    const derived = derivedEventContextFunctionName(isCall ? lastSegment.slice(0, -2) : lastSegment);
+    const isOccurredAccessor = lastIndex === 1 && contextProperty === 'occurred';
+    if (derived && isOccurredAccessor) {
+        segments[lastIndex] = derived;
+    } else if (isCall || !validNestedPath(contextProperty, segments.slice(1))) {
         throw new InvalidEventContextPropertyError(propertyPath);
     }
 }
