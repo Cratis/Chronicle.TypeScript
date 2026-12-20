@@ -8,7 +8,7 @@ import { closesStream } from '../../index.js';
 import { constraintRegistration } from './given/constraint_registration.js';
 
 @closesStream({ name: 'standard-closure', eventSequences: ['event-log'] })
-@eventType('standard-shipment-closed')
+@eventType('shipment-closed')
 class ShipmentClosed {}
 
 describe('when registering a standard closesStream class decorator', () => {
@@ -19,7 +19,7 @@ describe('when registering a standard closesStream class decorator', () => {
 
         const definition = register.mock.calls[0]?.[0].Constraints[0];
         chai.assert.deepEqual({ name: definition?.Name, sequences: definition?.EventSequences, events: definition?.ClosesStream?.EventTypeIds }, {
-            name: 'standard-closure', sequences: ['event-log'], events: ['standard-shipment-closed']
+            name: 'standard-closure', sequences: ['event-log'], events: ['shipment-closed']
         });
     });
 

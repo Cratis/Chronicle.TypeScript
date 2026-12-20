@@ -8,12 +8,12 @@ import { eventType, tags } from '../../events/index.js';
 import type { ChronicleConnection } from '../../connection/index.js';
 import type { IUnitOfWorkManager } from '../../transactions/index.js';
 
-export class PreparedOrder {
+export class OrderPlaced {
     @field(String) value: string;
     constructor(value = 'original') { this.value = value; }
 }
-eventType('prepared-order')(PreparedOrder);
-tags('static')(PreparedOrder);
+eventType('order-placed')(OrderPlaced);
+tags('static')(OrderPlaced);
 
 export function a_prepared_sequence(providers: readonly EventEnrichmentProvider[] = [], verifyContent = vi.fn(), strategy?: ConcurrencyScopeStrategy) {
     const append = vi.fn().mockResolvedValue({ Response: { SequenceNumber: 7n, ConstraintViolations: [], Errors: [] } });
