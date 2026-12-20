@@ -6,10 +6,12 @@ import { field } from '@cratis/fundamentals';
 import { chai, describe, it } from 'vitest';
 import { eventType } from '../../events/eventTypeDecorator.js';
 import { unique } from '../../events/constraints/unique.js';
+import { constraint } from '../../events/constraints/constraint.js';
+import type { IConstraintBuilder } from '../../events/constraints/IConstraintBuilder.js';
 import { EventSequenceId } from '../../eventSequences/EventSequenceId.js';
 import { EventSequenceNumber } from '../../eventSequences/EventSequenceNumber.js';
 import type { IEventStore } from '../../IEventStore.js';
-import { EventStoreForTesting, UnsupportedEventStoreOperation } from '../index.js';
+import { EventStoreForTesting, UnsupportedEventStoreOperation, type EventStoreForTestingOptions } from '../index.js';
 
 chai.should();
 
@@ -18,6 +20,17 @@ class StoreAccountOpened {
     constructor(name: string) { this.name = name; }
 }
 eventType('StoreAccountOpened')(StoreAccountOpened);
+
+class StoreOutboxLabelled {
+    @field(String) label: string;
+    constructor(label: string) { this.label = label; }
+}
+eventType('StoreOutboxLabelled')(StoreOutboxLabelled);
+
+class StoreOutboxLabel {
+    define(builder: IConstraintBuilder) { builder.forEventSequences('outbox').unique(key => key.on(StoreOutboxLabelled, event => event.label)); }
+}
+constraint('StoreOutboxLabel')(StoreOutboxLabel);
 
 const create = (): EventStoreForTesting => new EventStoreForTesting({ artifacts: { eventTypes: [StoreAccountOpened] } });
 
@@ -55,6 +68,30 @@ describe('when using the event store in process', () => {
         store.getEventSequence(EventSequenceId.outbox).should.equal(outbox);
         store.getEventSequence(EventSequenceId.eventLog).should.equal(store.eventLog);
         (await store.eventLog.getFromSequenceNumber(EventSequenceNumber.first)).length.should.equal(1);
+    });
+
+    it('should enforce a constraint only on the sequence it names', async () => {
+        const store = new EventStoreForTesting({ artifacts: { eventTypes: [StoreOutboxLabelled], constraints: [StoreOutboxLabel] } });
+        const outbox = store.getEventSequence(EventSequenceId.outbox);
+        await store.eventLog.append('a', new StoreOutboxLabelled('shared'));
+        await outbox.append('a', new StoreOutboxLabelled('shared'));
+
+        (await store.eventLog.append('b', new StoreOutboxLabelled('shared'))).isSuccess.should.equal(true);
+        (await outbox.append('b', new StoreOutboxLabelled('shared'))).constraintViolations
+            .map(violation => violation.constraintId).should.deep.equal(['StoreOutboxLabel']);
+    });
+
+    it.each([
+        ['the event types it lists', (store: EventStoreForTesting) => { store.eventTypes.all.length = 0; }],
+        ['the options it was created with', (_: EventStoreForTesting, options: EventStoreForTestingOptions) => { options.namespace = 'changed'; }]
+    ])('should keep named sequences working after a caller changes %s', async (_, change) => {
+        const options: EventStoreForTestingOptions = { artifacts: { eventTypes: [StoreAccountOpened] } };
+        const store = new EventStoreForTesting(options);
+        change(store, options);
+
+        (await store.getEventSequence(EventSequenceId.outbox).append('account-1', new StoreAccountOpened('Primary'))).isSuccess.should.equal(true);
+        store.namespace.value.should.equal('default');
+        store.eventTypes.all.should.deep.equal([StoreAccountOpened]);
     });
 
     it.each([

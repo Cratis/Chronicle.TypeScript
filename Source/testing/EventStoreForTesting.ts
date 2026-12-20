@@ -45,9 +45,12 @@ export class EventStoreForTesting implements IEventStore {
     readonly constraints: IConstraints;
     private readonly _catalog: ScenarioCatalog;
     private readonly _sequences = new Map<string, InProcessEventSequence>();
+    private readonly _options: EventStoreForTestingOptions;
 
-    constructor(private readonly _options: EventStoreForTestingOptions = {}) {
-        this._catalog = resolveScenarioCatalog(_options);
+    constructor(options: EventStoreForTestingOptions = {}) {
+        // Snapshot the options so later caller changes cannot alter sequences created on demand.
+        this._options = Object.freeze({ ...options });
+        this._catalog = resolveScenarioCatalog(this._options);
         this.eventTypes = new InProcessEventTypes(this._catalog.eventTypes);
         this.constraints = new InProcessConstraintNames(this._catalog.constraintNames);
         this.getEventSequence(EventSequenceId.eventLog);

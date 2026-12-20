@@ -8,10 +8,17 @@ import type { IEventTypes } from '../events/IEventTypes.js';
 
 /** The selected event types of an in-process event store; there is no kernel to discover for or register with. */
 export class InProcessEventTypes implements IEventTypes {
+    private readonly _types: readonly Constructor[];
     private readonly _byId: ReadonlyMap<string, Constructor>;
 
-    constructor(readonly all: Constructor[]) {
-        this._byId = new Map(all.map(type => [getEventTypeFor(type).id.value, type]));
+    constructor(types: readonly Constructor[]) {
+        this._types = [...types];
+        this._byId = new Map(this._types.map(type => [getEventTypeFor(type).id.value, type]));
+    }
+
+    /** A copy of the selected event types; changing it does not change the store. */
+    get all(): Constructor[] {
+        return [...this._types];
     }
 
     async discover(): Promise<void> {}
