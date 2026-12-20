@@ -8,6 +8,7 @@ export { DecisionReadRefusalReason } from './DecisionReadRefusalReason.js';
 export { DecisionReadRefused } from './DecisionReadRefused.js';
 export { DecisionReadTargetMismatch } from './DecisionReadTargetMismatch.js';
 export { DecisionReadValidateOnlyNotSupported } from './DecisionReadValidateOnlyNotSupported.js';
+export { EventsWithDecisionReads } from './EventsWithDecisionReads.js';
 export type { GuardedAppendResult } from './GuardedAppendResult.js';
 export type { IDecisionRead } from './IDecisionRead.js';
 export type { IDecisionReads } from './IDecisionReads.js';
