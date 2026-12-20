@@ -144,6 +144,11 @@ export class EventSeeding implements IEventSeeding {
         this._entries.length = 0;
     }
 
+    /** @deprecated Use `forNamespace(targetNamespace).forEventSource(eventSourceId, events)` instead. */
+    addScoped(eventSourceId: string, events: Iterable<object>, targetNamespace: string): void {
+        this.addFor(eventSourceId, events, undefined, false, targetNamespace);
+    }
+
     addFor(eventSourceId: string, events: Iterable<object>, routing: EventSeedingRouting | undefined, isGlobal: boolean, targetNamespace: string): void {
         if (routing) {
             this.addRoutedEntries(routedEvents(eventSourceId, events, routing), isGlobal, targetNamespace);
