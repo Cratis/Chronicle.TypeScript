@@ -4,6 +4,7 @@
 import type { WebhookDefinition } from '@cratis/chronicle.contracts';
 import { IWebhookDefinitionBuilder } from './IWebhookDefinitionBuilder.js';
 import { WebhookId } from './WebhookId.js';
+import type { WebhookSigningPublicKey } from './WebhookSigningPublicKey.js';
 import { WebhookTargetUrl } from './WebhookTargetUrl.js';
 
 /**
@@ -36,6 +37,20 @@ export interface IWebhooks {
      * Gets all registered webhooks for the event store.
      */
     getWebhooks(): Promise<WebhookDefinition[]>;
+
+    /**
+     * Gets the active and overlapping Ed25519 public signing keys for the event store.
+     * Optional for compatibility with custom implementations; the SDK manager always provides it.
+     */
+    getSigningKeys?(): Promise<WebhookSigningPublicKey[]>;
+
+    /**
+     * Rotates the signing key for the event store. Requires kernel administrator authorization.
+     * Optional for compatibility with custom implementations; the SDK manager always provides it.
+     * @param overlapSeconds - How long to keep the previous key usable, from zero to 30 days in seconds.
+     * Omit to use the kernel's 24-hour default. Zero retires the previous key immediately.
+     */
+    rotateSigningKey?(overlapSeconds?: number): Promise<void>;
 
     /**
      * Removes a webhook by identifier.

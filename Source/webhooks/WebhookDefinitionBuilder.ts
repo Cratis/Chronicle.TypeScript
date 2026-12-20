@@ -3,7 +3,7 @@
 
 import {
     EventGenerationDelivery,
-    WebhookSigningMode,
+    WebhookSigningMode as ContractSigningMode,
     type BasicAuthorization,
     type BearerTokenAuthorization,
     type OAuthAuthorization,
@@ -16,6 +16,7 @@ import { getEventTypeFor } from '../events/eventTypeDecorator.js';
 import { EventSequenceId } from '../eventSequences/EventSequenceId.js';
 import { IWebhookDefinitionBuilder } from './IWebhookDefinitionBuilder.js';
 import { WebhookId } from './WebhookId.js';
+import { WebhookSigningMode } from './WebhookSigningMode.js';
 import { WebhookTargetUrl } from './WebhookTargetUrl.js';
 
 /**
@@ -28,6 +29,7 @@ export class WebhookDefinitionBuilder implements IWebhookDefinitionBuilder {
     private _authorization: OneOfBasicAuthorizationBearerTokenAuthorizationOAuthAuthorization | undefined;
     private _isReplayable = true;
     private _isActive = true;
+    private _signing = ContractSigningMode.Unspecified;
 
     /**
      * Creates a new builder.
@@ -79,6 +81,21 @@ export class WebhookDefinitionBuilder implements IWebhookDefinitionBuilder {
             Value1: undefined,
             Value2: value
         };
+        return this;
+    }
+
+    /** @inheritdoc */
+    withSigning(signing: WebhookSigningMode): IWebhookDefinitionBuilder {
+        switch (signing) {
+            case WebhookSigningMode.None:
+                this._signing = ContractSigningMode.Disabled;
+                break;
+            case WebhookSigningMode.Ed25519:
+                this._signing = ContractSigningMode.WEBHOOK_SIGNING_MODE_Ed25519;
+                break;
+            default:
+                throw new RangeError('Unsupported webhook signing mode.');
+        }
         return this;
     }
 
@@ -146,7 +163,7 @@ export class WebhookDefinitionBuilder implements IWebhookDefinitionBuilder {
             IsNotReplayable: !this._isReplayable,
             IsInactive: !this._isActive,
             GenerationDelivery: EventGenerationDelivery.Compatibility,
-            Signing: WebhookSigningMode.Unspecified
+            Signing: this._signing
         };
     }
 }
