@@ -376,6 +376,9 @@ export interface IEventSequence {
      * @param options - Optional append options. Tags are merged with the prepared event's static tags and
      * `subject` overrides the prepared subject. Correlation, causation and identity are resolved now.
      * @returns The append result.
+     * @remarks
+     * Concurrency scope strategies, routing and notifications receive a fresh event instance rehydrated from
+     * the content captured by {@link prepare} (before enrichment), not the caller's original object.
      * @throws {PreparedEventBelongsToAnotherSequence} When another event sequence prepared the event.
      */
     appendPrepared(eventSourceId: string, prepared: PreparedEvent, options?: AppendOptions): Promise<AppendResult>;

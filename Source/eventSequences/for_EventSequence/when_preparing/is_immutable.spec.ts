@@ -38,7 +38,7 @@ describe('when constructing a prepared event directly', () => {
         const { sequence } = a_prepared_sequence();
         const construct = PreparedEvent as unknown as new (...args: unknown[]) => PreparedEvent;
         try {
-            new construct({}, sequence, new PreparedOrder(), new EventType(new EventTypeId('forged'), EventTypeGeneration.first), 'forged', undefined, []);
+            new construct({}, sequence, PreparedOrder, '{}', new EventType(new EventTypeId('forged'), EventTypeGeneration.first), 'forged', undefined, []);
         } catch (error) {
             thrown = error;
         }

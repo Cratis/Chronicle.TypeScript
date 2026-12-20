@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { JsonSerializer, type Constructor } from '@cratis/fundamentals';
 import { EventType } from '../events/EventType.js';
 import { EventTypeId } from '../events/EventTypeId.js';
 import { EventTypeGeneration } from '../events/EventTypeGeneration.js';
@@ -9,7 +10,8 @@ import type { IEventSequence } from './IEventSequence.js';
 /** What a prepared event keeps for the sequence that prepared it; never exposed to callers. */
 interface PreparedEventInternals {
     readonly owner: IEventSequence;
-    readonly event: object;
+    readonly constructor: Constructor<object>;
+    readonly captured: string;
 }
 
 const creationToken = {};
@@ -27,7 +29,8 @@ export class PreparedEvent {
     constructor(
         token: object,
         owner: IEventSequence,
-        event: object,
+        eventConstructor: Constructor<object>,
+        captured: string,
         readonly eventType: EventType,
         readonly content: string,
         readonly subject: string | undefined,
@@ -36,18 +39,19 @@ export class PreparedEvent {
         if (token !== creationToken) {
             throw new TypeError('A PreparedEvent can only be created by IEventSequence.prepare.');
         }
-        internals.set(this, { owner, event });
+        internals.set(this, { owner, constructor: eventConstructor, captured });
         Object.freeze(this);
     }
 }
 
 /**
- * Creates the snapshot for a sequence. The event type, tags and event are detached copies, so later changes to
- * the caller's objects cannot alter what is appended or verified.
+ * Creates the snapshot for a sequence. It keeps only immutable data: detached copies of the event type and tags,
+ * and the event's constructor and serialized content. The caller's event is never retained.
  */
 export function createPreparedEvent(
     owner: IEventSequence,
-    event: object,
+    eventConstructor: Constructor<object>,
+    captured: string,
     eventType: EventType,
     content: string,
     subject: string | undefined,
@@ -57,47 +61,7 @@ export function createPreparedEvent(
         Object.freeze(new EventTypeId(eventType.id.value)),
         Object.freeze(new EventTypeGeneration(eventType.generation.value)),
         eventType.tombstone));
-    return new PreparedEvent(creationToken, owner, deepFreeze(detach(event)), detachedType, content, subject, Object.freeze([...tags]));
-}
-
-function detach<T>(value: T, seen = new Map<object, unknown>()): T {
-    if (typeof value !== 'object' || value === null) return value;
-    const known = seen.get(value);
-    if (known !== undefined) return known as T;
-    if (value instanceof Date) return new Date(value.getTime()) as T;
-    if (value instanceof Map) {
-        const copy = new Map();
-        seen.set(value, copy);
-        value.forEach((v, k) => copy.set(detach(k, seen), detach(v, seen)));
-        return copy as T;
-    }
-    if (value instanceof Set) {
-        const copy = new Set();
-        seen.set(value, copy);
-        value.forEach(v => copy.add(detach(v, seen)));
-        return copy as T;
-    }
-    if (ArrayBuffer.isView(value)) return (value as unknown as { slice(): unknown }).slice() as T;
-    const copy = Array.isArray(value) ? [] : Object.create(Object.getPrototypeOf(value));
-    seen.set(value, copy);
-    for (const key of Reflect.ownKeys(value)) {
-        const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
-        if ('value' in descriptor) descriptor.value = detach(descriptor.value, seen);
-        Object.defineProperty(copy, key, descriptor);
-    }
-    return copy;
-}
-
-function deepFreeze<T>(value: T, seen = new Set<object>()): T {
-    if (typeof value !== 'object' || value === null || seen.has(value)) return value;
-    seen.add(value);
-    if (!ArrayBuffer.isView(value)) {
-        for (const key of Reflect.ownKeys(value)) deepFreeze((value as Record<string | symbol, unknown>)[key], seen);
-        if (value instanceof Map) value.forEach((v, k) => { deepFreeze(k, seen); deepFreeze(v, seen); });
-        if (value instanceof Set) value.forEach(v => deepFreeze(v, seen));
-        Object.freeze(value);
-    }
-    return value;
+    return new PreparedEvent(creationToken, owner, eventConstructor, captured, detachedType, content, subject, Object.freeze([...tags]));
 }
 
 /** Gets the sequence that prepared the event. */
@@ -105,7 +69,8 @@ export function preparedEventOwner(prepared: PreparedEvent): IEventSequence | un
     return internals.get(prepared)?.owner;
 }
 
-/** Gets the frozen event copy captured by prepare, used for routing, concurrency scopes and notifications; never for serialization. */
+/** Rehydrates a fresh event instance from the content captured by prepare, for routing, concurrency scopes and notifications; never for serialization. */
 export function preparedEventSource(prepared: PreparedEvent): object {
-    return internals.get(prepared)!.event;
+    const { constructor, captured } = internals.get(prepared)!;
+    return JsonSerializer.deserialize(constructor, captured);
 }

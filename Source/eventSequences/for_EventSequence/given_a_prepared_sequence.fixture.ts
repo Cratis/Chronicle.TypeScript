@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { field } from '@cratis/fundamentals';
 import { vi } from 'vitest';
 import { EventSequence, EventSequenceId, type ConcurrencyScopeStrategy, type EventEnrichmentProvider } from '../index.js';
 import { eventType, tags } from '../../events/index.js';
@@ -8,7 +9,8 @@ import type { ChronicleConnection } from '../../connection/index.js';
 import type { IUnitOfWorkManager } from '../../transactions/index.js';
 
 export class PreparedOrder {
-    constructor(public value = 'original') {}
+    @field(String) value: string;
+    constructor(value = 'original') { this.value = value; }
 }
 eventType('prepared-order')(PreparedOrder);
 tags('static')(PreparedOrder);
