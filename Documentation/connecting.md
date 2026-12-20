@@ -248,6 +248,16 @@ When a stream ends because the kernel no longer knows the client's connection, f
 
 These waits match the .NET client and are not configurable.
 
+### Subscriptions to other event stores
+
+When projections, reactors or reducers read events from another event store, the client subscribes the store to that source store and registers the subscription with the store's artifacts. The subscription is named after the source store, as in the .NET client, so every client of the store shares it. Because the kernel replaces a subscription with the same name, each registration first reads the store's subscriptions and keeps the event types they already forward. The client never removes or narrows the subscription, and it sends nothing in these cases:
+
+- It may not read the store's subscriptions: `ImplicitSubscriptionCannotBeVerified`. Grant the client Read on the store.
+- A subscription with that name reads another store: `ImplicitSubscriptionIdentifierInUse`.
+- The subscription is constrained by named tags, source namespaces or pinned generation delivery, which the client cannot express: `ImplicitSubscriptionIsConstrained`.
+
+When a runtime projection registration fails, the client stops asking for its event types. Event types it already added stay on the subscription, and later registrations keep them, until the kernel tracks which client needs which event types ([Cratis/Chronicle#6547](https://github.com/Cratis/Chronicle/issues/6547)).
+
 ## Short-lived processes
 
 For a CLI, script, or short-lived job, use `ChronicleOptions.forShortLivedProcess`:

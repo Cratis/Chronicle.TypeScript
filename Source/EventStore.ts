@@ -59,6 +59,8 @@ import { DefaultClientArtifactsProvider } from './artifacts/DefaultClientArtifac
 import type { IClientArtifactsProvider } from './artifacts/IClientArtifactsProvider.js';
 import { validateArtifactSchemas } from './artifacts/validateArtifactSchemas.js';
 import { refuseClientHostedObservers } from './artifacts/refuseClientHostedObservers.js';
+import type { EventTagEnricher } from './events/EventTagEnricher.js';
+import { createEventTagResolver, type ResolveEventTags } from './events/resolveEventTags.js';
 import { IUnitOfWorkManager } from './transactions/IUnitOfWorkManager.js';
 import { UnitOfWorkManager } from './transactions/UnitOfWorkManager.js';
 import { IJobs } from './jobs/IJobs.js';
@@ -131,6 +133,7 @@ export class EventStore implements IEventStore {
     private readonly _sequences: Map<string, IEventSequence> = new Map();
     private readonly _constraints: Constraints;
     private readonly _projections: Projections;
+    private readonly _resolveEventTags: ResolveEventTags;
     private _implicitSubscriptions: ImplicitSubscriptions;
     private _registrationAttempt = new ArtifactRegistrationAttempt();
     private _registrationMode = RegistrationMode.Inline;
@@ -161,11 +164,14 @@ export class EventStore implements IEventStore {
         private readonly _concurrencyScopeStrategy: ConcurrencyScopeStrategy = ConcurrencyScopeStrategies.optimistic,
         readModelReactorActivator?: ReadModelReactorActivator,
         readModelReactorResultHandler?: ReadModelReactorResultHandler,
-        readModelReactorOnError?: ReadModelReactorErrorHandler
+        readModelReactorOnError?: ReadModelReactorErrorHandler,
+        eventTagEnrichers: readonly EventTagEnricher[] = []
     ) {
         this._logger = createLogger('@cratis/chronicle/EventStore', _connection.logger);
+        this._resolveEventTags = createEventTagResolver(name.value, eventTagEnrichers);
         this.unitOfWorkManager = new UnitOfWorkManager(this, {
             concurrencyScopeStrategy: _concurrencyScopeStrategy,
+            resolveEventTags: this._resolveEventTags,
             hasKernelCapability: capability => _connection.hasKernelCapability(capability)
         });
 
@@ -174,7 +180,7 @@ export class EventStore implements IEventStore {
         this.constraints = this._constraints;
         this.eventSources = new EventSources(name.value, _connection, artifacts);
         const resolveConstraintMessage = this._constraints.resolveMessageFor.bind(this._constraints);
-        this.eventLog = new EventLog(name.value, namespace.value, _connection, this.unitOfWorkManager, resolveConstraintMessage, _telemetry, this.eventSources, _eventEnrichmentProviders, _concurrencyScopeStrategy);
+        this.eventLog = new EventLog(name.value, namespace.value, _connection, this.unitOfWorkManager, resolveConstraintMessage, _telemetry, this.eventSources, _eventEnrichmentProviders, _concurrencyScopeStrategy, this._resolveEventTags);
         this._sequences.set(EventSequenceId.eventLog.value, this.eventLog);
 
         this.eventTypes = new EventTypes(name.value, _connection, artifacts);
@@ -189,13 +195,13 @@ export class EventStore implements IEventStore {
         this.decisionReads = this._decisionReads = new DecisionReads(name.value, namespace.value, _connection, artifacts, this._projections, this.unitOfWorkManager);
         this.readModelReactors = new ReadModelReactors(artifacts, this,
             targetNamespace => targetNamespace === namespace.value ? this.eventLog : new EventLog(name.value, targetNamespace, _connection,
-                this.unitOfWorkManager, resolveConstraintMessage, _telemetry, this.eventSources, _eventEnrichmentProviders, _concurrencyScopeStrategy),
+                this.unitOfWorkManager, resolveConstraintMessage, _telemetry, this.eventSources, _eventEnrichmentProviders, _concurrencyScopeStrategy, this._resolveEventTags),
             readModelReactorActivator, readModelReactorResultHandler, readModelReactorOnError, _connection.logger);
         this.jobs = new Jobs(name.value, namespace.value, _connection);
         this.patterns = new Patterns(name.value, namespace.value, _connection);
         this.webhooks = new Webhooks(name.value, _connection, this.eventTypes, artifacts);
         this.subscriptions = new EventStoreSubscriptions(this.eventTypes, name.value, _connection);
-        this._implicitSubscriptions = new ImplicitSubscriptions(this.subscriptions, _connection.logger);
+        this._implicitSubscriptions = new ImplicitSubscriptions(this.subscriptions);
         this._projections[subscribeForRuntimeProjections] = (definitions, register) => this._implicitSubscriptions.registerWith(
             `runtime:${namespace.value}/${definitions.map(definition => definition.Identifier).join(',')}`, resolveProjectionSubscriptions(definitions), register);
         this.seeding = new EventSeeding(name.value, _connection, artifacts, this.eventSources);
@@ -376,7 +382,7 @@ export class EventStore implements IEventStore {
 
         const sequence = new EventSequence(
             id, this.name.value, this.namespace.value, this._connection, this.unitOfWorkManager,
-            this._constraints.resolveMessageFor.bind(this._constraints), this._telemetry, this.eventSources, this._eventEnrichmentProviders, this._concurrencyScopeStrategy
+            this._constraints.resolveMessageFor.bind(this._constraints), this._telemetry, this.eventSources, this._eventEnrichmentProviders, this._concurrencyScopeStrategy, this._resolveEventTags
         );
         this._sequences.set(id.value, sequence);
         return sequence;

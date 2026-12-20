@@ -9,6 +9,8 @@ import type { ChildrenOrderingDefinitionLike } from '../childrenOrdering.js';
 import { constantValueExpression } from '../constantValueExpression.js';
 import { eventContextPropertyExpression } from '../eventContextPropertyExpression.js';
 import { notSetPropertyPath } from '../notSetPropertyPath.js';
+import { setOnceExpression } from '../propertyExpressions.js';
+import { templateExpression } from '../templateExpression.js';
 import { getEventTypeFor } from '../../events/eventTypeDecorator.js';
 import { getAddFromMetadata } from './addFrom.js';
 import { ChildrenFromMetadata, getChildrenFromMetadata, getChildrenOrdering } from './childrenFrom.js';
@@ -23,6 +25,7 @@ import { getRemovedWithClassMetadata, getRemovedWithPropertyMetadata } from './r
 import { getRemovedWithJoinClassMetadata, getRemovedWithJoinPropertyMetadata } from './removedWithJoin.js';
 import { getSetFromMetadata, setFromExpression } from './setFrom.js';
 import { getSetFromContextMetadata, setFromContextExpression } from './setFromContext.js';
+import { getSetFromTemplateMetadata } from './setFromTemplate.js';
 import { getSetValueMetadata } from './setValue.js';
 import { getSubtractFromMetadata } from './subtractFrom.js';
 
@@ -98,7 +101,7 @@ export function ensureFromEntry(fromByEventType: Map<string, FromRecord>, eventT
 }
 
 /**
- * Applies the property-mapping decorators (`@setFrom`, `@setFromContext`, `@setValue`,
+ * Applies the property-mapping decorators (`@setFrom`, `@setFromContext`, `@setFromTemplate`, `@setValue`,
  * `@addFrom`, `@subtractFrom`, `@increment`, `@decrement`, `@count`) declared on a single
  * property into the given from-by-event-type map. Shared by the root model-bound processing
  * loop and by child/nested type processing below, so both honor the same decorators.
@@ -115,6 +118,12 @@ export function applyPropertyMappings(prototype: object, property: string, fromB
     for (const mapping of getSetFromContextMetadata(prototype, property)) {
         const entry = ensureFromEntry(fromByEventType, mapping.eventType);
         entry.Value.Properties[property] = setFromContextExpression(mapping, property);
+    }
+
+    for (const mapping of getSetFromTemplateMetadata(prototype, property)) {
+        const entry = ensureFromEntry(fromByEventType, mapping.eventType);
+        const expression = templateExpression(mapping.template);
+        entry.Value.Properties[property] = mapping.setOnce ? setOnceExpression(expression) : expression;
     }
 
     for (const mapping of getSetValueMetadata(prototype, property)) {
@@ -372,6 +381,7 @@ export function buildChildrenEntry(
         const hasExplicitMapping = prototype !== undefined && (
             getSetFromMetadata(prototype, identifier).length > 0 ||
             getSetFromContextMetadata(prototype, identifier).length > 0 ||
+            getSetFromTemplateMetadata(prototype, identifier).length > 0 ||
             getSetValueMetadata(prototype, identifier).length > 0 ||
             getAddFromMetadata(prototype, identifier).length > 0 ||
             getSubtractFromMetadata(prototype, identifier).length > 0);
