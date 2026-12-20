@@ -1,0 +1,56 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import type { IncomingMessage } from 'node:http';
+import { CausationType, causationManager } from '../auditing/index.js';
+import { requestContext } from './requestContext.js';
+
+const requestCausationType = new CausationType('ASP.NET Request');
+
+type RequestRoute = {
+    readonly routeTemplate?: string;
+    readonly routeValues?: Readonly<Record<string, string | null | undefined>>;
+};
+
+/**
+ * Runs a handler with request causation and namespace resolution scoped to its async context.
+ * @param request - The Node HTTP request. The request establishes context even for `/.cratis` routes, which are not audited.
+ * @param handler - The synchronous or asynchronous handler to run in the request scope.
+ * @param matchedRoute - Optional template and route values supplied by the application's router.
+ * @returns The result of the handler.
+ */
+export function withRequestCausation<T>(request: IncomingMessage, handler: () => T, matchedRoute?: RequestRoute): T {
+    return requestContext.run(request, () => {
+        // An absolute-form request target includes the authority; only audit its path and query.
+        const target = (request.url ?? '').replace(/^https?:\/\/[^/?]+/i, '');
+        const queryStart = target.indexOf('?');
+        const route = queryStart < 0 ? target : target.slice(0, queryStart);
+        if (/^\/\.cratis(?:\/|$)/i.test(route)) return causationManager.run(handler);
+
+        const query = queryStart < 0 ? '' : target.slice(queryStart);
+        return causationManager.run(requestCausationType, requestProperties(request, route, query, matchedRoute), handler);
+    });
+}
+
+function requestProperties(request: IncomingMessage, route: string, query: string, matchedRoute: RequestRoute = {}): Record<string, string> {
+    const { method = '', httpVersion, socket, headers } = request;
+    const { host = '', origin, referer = '' } = headers;
+    const properties: Record<string, string> = {
+        route,
+        method,
+        host,
+        protocol: `HTTP/${httpVersion}`,
+        scheme: 'encrypted' in socket && socket.encrypted === true ? 'https' : 'http',
+        query
+    };
+    if (matchedRoute.routeTemplate) properties.routeTemplate = matchedRoute.routeTemplate;
+    // .NET includes both properties only when Origin is present.
+    if (origin !== undefined) {
+        properties.origin = origin;
+        properties.referer = referer;
+    }
+    for (const [key, value] of Object.entries(matchedRoute.routeValues ?? {})) {
+        properties[`route-value:${key}`] = value ?? '';
+    }
+    return properties;
+}
