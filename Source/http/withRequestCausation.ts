@@ -24,12 +24,21 @@ export function withRequestCausation<T>(request: IncomingMessage, handler: () =>
         // An absolute-form request target includes the authority; only audit its path and query.
         const target = (request.url ?? '').replace(/^https?:\/\/[^/?]+/i, '');
         const queryStart = target.indexOf('?');
-        const route = queryStart < 0 ? target : target.slice(0, queryStart);
+        const route = decodeRequestPath(queryStart < 0 ? target : target.slice(0, queryStart));
         if (/^\/\.cratis(?:\/|$)/i.test(route)) return causationManager.run(handler);
 
         const query = queryStart < 0 ? '' : target.slice(queryStart);
         return causationManager.run(requestCausationType, requestProperties(request, route, query, matchedRoute), handler);
     });
+}
+
+function decodeRequestPath(path: string): string {
+    try {
+        // Like ASP.NET Request.Path, leave escaped slashes encoded to preserve segment boundaries.
+        return decodeURIComponent(path.replace(/%(2f)/gi, '%25$1'));
+    } catch {
+        return path;
+    }
 }
 
 function requestProperties(request: IncomingMessage, route: string, query: string, matchedRoute: RequestRoute = {}): Record<string, string> {
@@ -39,7 +48,7 @@ function requestProperties(request: IncomingMessage, route: string, query: strin
         route,
         method,
         host,
-        protocol: `HTTP/${httpVersion}`,
+        protocol: httpVersion === '2.0' ? 'HTTP/2' : `HTTP/${httpVersion}`,
         scheme: 'encrypted' in socket && socket.encrypted === true ? 'https' : 'http',
         query
     };

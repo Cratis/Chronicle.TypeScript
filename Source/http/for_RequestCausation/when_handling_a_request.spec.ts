@@ -11,9 +11,9 @@ chai.should();
 describe('when handling an HTTP request', () => {
     it('should record only the request causation fields', () => {
         const request = new IncomingMessage(new Socket());
-        request.url = '/orders/123?view=summary';
+        request.url = '/orders/caf%C3%A9%2F123?view=summary';
         request.method = 'POST';
-        request.httpVersion = '1.1';
+        request.httpVersion = '2.0';
         request.headers = {
             host: 'orders.example.com:8080',
             origin: 'https://example.com',
@@ -31,10 +31,10 @@ describe('when handling an HTTP request', () => {
         ({ type: entry.type.name, properties: entry.properties }).should.deep.equal({
             type: 'ASP.NET Request',
             properties: {
-                route: '/orders/123',
+                route: '/orders/café%2F123',
                 method: 'POST',
                 host: 'orders.example.com:8080',
-                protocol: 'HTTP/1.1',
+                protocol: 'HTTP/2',
                 scheme: 'http',
                 query: '?view=summary',
                 origin: 'https://example.com',
@@ -44,6 +44,15 @@ describe('when handling an HTTP request', () => {
                 'route-value:optional': ''
             }
         });
+    });
+
+    it('should record the raw path when it contains a malformed escape', () => {
+        const request = new IncomingMessage(new Socket());
+        request.url = '/orders/caf%C3%A9%zz?view=summary';
+
+        const entry = chronicle.withRequestCausation(request, () => chronicle.causationManager.getCurrentChain().at(-1)!);
+
+        entry.properties.route.should.equal('/orders/caf%C3%A9%zz');
     });
 
     it('should resolve the namespace without adding causation for a Chronicle internal route', () => {

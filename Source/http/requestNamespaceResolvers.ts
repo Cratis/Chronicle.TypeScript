@@ -12,8 +12,7 @@ import { requestContext } from './requestContext.js';
 export function createHeaderNamespaceResolver(headerName = 'x-cratis-tenant-id'): () => EventStoreNamespaceName {
     const name = headerName.toLowerCase();
     return () => {
-        const request = requestContext.getStore();
-        const header = request?.headersDistinct[name] ?? request?.headers[name];
+        const header = requestContext.getStore()?.headers[name];
         const values = Array.isArray(header) ? header : typeof header === 'string' ? [header] : [];
         const namespaces = new Set(values.flatMap(value => value.split(',').map(part => part.trim()).filter(Boolean)));
         if (namespaces.size > 1) throw new TypeError('The namespace header contains more than one distinct namespace.');
