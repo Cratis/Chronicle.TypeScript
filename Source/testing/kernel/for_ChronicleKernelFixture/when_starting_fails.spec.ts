@@ -1,0 +1,42 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import { describe, expect, it } from 'vitest';
+import { startChronicleKernelFixture } from '../ChronicleKernelFixture.js';
+import { a_fixture_environment } from './given/a_fixture_environment.fixture.js';
+
+describe('when starting fails', () => {
+    it('should dispose the client, stop the started kernel and rethrow when the event store cannot be opened', async () => {
+        const given = a_fixture_environment();
+        const failure = new Error('kernel refused the connection');
+        given.getEventStore.mockRejectedValueOnce(failure);
+
+        await expect(startChronicleKernelFixture({ launcher: given.launcher }, given.dependencies)).rejects.toBe(failure);
+
+        expect(given.client.dispose).toHaveBeenCalledOnce();
+        expect(given.container.stop).toHaveBeenCalledOnce();
+    });
+
+    it('should report both failures when the started kernel also cannot be stopped', async () => {
+        const given = a_fixture_environment();
+        const failure = new Error('kernel refused the connection');
+        const stopFailure = new Error('container would not stop');
+        given.getEventStore.mockRejectedValueOnce(failure);
+        given.container.stop = async () => { throw stopFailure; };
+
+        const error = await startChronicleKernelFixture({ launcher: given.launcher }, given.dependencies).catch(caught => caught);
+
+        expect(error).toBeInstanceOf(AggregateError);
+        expect((error as AggregateError).errors).toEqual([failure, stopFailure]);
+    });
+
+    it('should not create a client when the kernel cannot be started', async () => {
+        const given = a_fixture_environment();
+        const failure = new Error('image not found');
+        given.launcher.mockRejectedValueOnce(failure);
+
+        await expect(startChronicleKernelFixture({ launcher: given.launcher }, given.dependencies)).rejects.toBe(failure);
+
+        expect(given.createClient).not.toHaveBeenCalled();
+    });
+});

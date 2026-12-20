@@ -91,6 +91,10 @@ __metadata:
     vitest: "npm:^5.0.3"
   peerDependencies:
     "@cratis/fundamentals": ^7.24.1
+    testcontainers: ^10.0.0 || ^11.0.0
+  peerDependenciesMeta:
+    testcontainers:
+      optional: true
   languageName: unknown
   linkType: soft
 
