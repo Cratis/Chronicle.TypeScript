@@ -48,8 +48,16 @@ export class EventStoreForTesting implements IEventStore {
     private readonly _options: EventStoreForTestingOptions;
 
     constructor(options: EventStoreForTestingOptions = {}) {
-        // Snapshot the options so later caller changes cannot alter sequences created on demand.
-        this._options = Object.freeze({ ...options });
+        // Snapshot each supported option by reading it, so getter-backed options keep their values and later caller
+        // changes cannot alter sequences created on demand.
+        this._options = Object.freeze({
+            artifacts: options.artifacts,
+            constraints: options.constraints,
+            eventStore: options.eventStore,
+            namespace: options.namespace,
+            clock: options.clock,
+            correlationId: options.correlationId
+        });
         this._catalog = resolveScenarioCatalog(this._options);
         this.eventTypes = new InProcessEventTypes(this._catalog.eventTypes);
         this.constraints = new InProcessConstraintNames(this._catalog.constraintNames);

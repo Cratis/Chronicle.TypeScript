@@ -94,6 +94,20 @@ describe('when using the event store in process', () => {
         store.eventTypes.all.should.deep.equal([StoreAccountOpened]);
     });
 
+    it('should keep options a caller supplies through getters', async () => {
+        const occurred = new Date('2026-01-02T03:04:05.000Z');
+        class GetterOptions {
+            get artifacts() { return { eventTypes: [StoreAccountOpened] }; }
+            get clock() { return () => occurred; }
+        }
+        const store = new EventStoreForTesting(new GetterOptions());
+        const outbox = store.getEventSequence(EventSequenceId.outbox);
+        await outbox.append('account-1', new StoreAccountOpened('Primary'));
+
+        (await outbox.getFromSequenceNumber(EventSequenceNumber.first))[0].context.occurred.toISOString()
+            .should.equal(occurred.toISOString());
+    });
+
     it.each([
         ['projections', (store: IEventStore) => store.projections],
         ['reactors', (store: IEventStore) => store.reactors],
