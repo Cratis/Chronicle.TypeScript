@@ -2,8 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { ClosedStreamDimensions } from '../../eventSequences/ClosedStreamDimensions.js';
-import { TypeIntrospector } from '../../types/TypeIntrospector.js';
-import { getEventTypeFor } from '../eventTypeDecorator.js';
+import { getEventTypeFor, getEventTypeMetadata } from '../eventTypeDecorator.js';
 import type { ClosesStreamCapture } from './ClosesStreamCapture.js';
 import type { ClosesStreamOptions } from './ClosesStreamOptions.js';
 import { ConflictingClosesStreamDeclarations } from './ConflictingClosesStreamDeclarations.js';
@@ -22,7 +21,8 @@ function compileDeclaration(eventType: Function, options: ClosesStreamOptions): 
     let dimensions = options.dimensions ?? defaultDimensions;
     if (eventStreamIdFrom !== undefined) {
         for (const type of [eventType, ...reopenedBy]) {
-            if (!TypeIntrospector.getMembers(type).has(eventStreamIdFrom)) {
+            // The members the event type's schema was generated from, resolved once and cached; no event constructor runs here.
+            if (!getEventTypeMetadata(type)?.members.has(eventStreamIdFrom)) {
                 throw new PropertyDoesNotExistOnEventType(getEventTypeFor(type).id.value, eventStreamIdFrom);
             }
         }
