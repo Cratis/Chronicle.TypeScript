@@ -16,6 +16,10 @@ import { AppendResult } from './AppendResult.js';
 import type { IdempotentAppendResult } from './IdempotentAppendResult.js';
 import { EventSequenceId } from './EventSequenceId.js';
 import { EventSequenceNumber } from './EventSequenceNumber.js';
+import type { EventMetadata } from './EventMetadata.js';
+import type { EventSequenceFilter } from './EventSequenceFilter.js';
+import type { EventSequencePage } from './EventSequencePage.js';
+import type { EventSequencePageRequest } from './EventSequencePageRequest.js';
 import { ITransactionalEventSequence } from './ITransactionalEventSequence.js';
 import type {
     AppendManyWithSchedulesResult,
@@ -209,6 +213,51 @@ export interface IEventSequence {
         eventStreamType?: string,
         eventStreamId?: string,
         eventSourceType?: string
+    ): Promise<AppendedEvent[]>;
+
+    /**
+     * Reads a bounded page of events with inclusive sequence-number bounds.
+     * @param request - Page size (1–1000), direction, bounds and optional filters.
+     * @param options - Optional cancellation signal for the read.
+     * @returns The events and the inclusive starting point of the next page, if available.
+     */
+    getPage(request: EventSequencePageRequest, options?: { signal?: AbortSignal }): Promise<EventSequencePage>;
+
+    /**
+     * Reads up to the given number of events from the tail, newest first.
+     * @param count - Page size between 1 and 1000.
+     * @param filter - Optional filters applied before limiting the result.
+     * @param options - Optional cancellation signal for the read.
+     * @returns The events and the inclusive starting point of the next backward page, if available.
+     */
+    getLatest(count: number, filter?: EventSequenceFilter, options?: { signal?: AbortSignal }): Promise<EventSequencePage>;
+
+    /**
+     * Reads metadata without payload for an event at a sequence number.
+     * @param sequenceNumber - The event's sequence number.
+     * @returns The metadata, or undefined if there is no event at the sequence number.
+     */
+    getMetadataAt(sequenceNumber: EventSequenceNumber): Promise<EventMetadata | undefined>;
+
+    /**
+     * Reads metadata without payload for at most 500 event locators, before deduplication.
+     * @param sequenceNumbers - The event sequence numbers to look up.
+     * @returns The metadata keyed by bigint sequence number, omitting missing events.
+     */
+    getMetadataAt(sequenceNumbers: Iterable<EventSequenceNumber>): Promise<Map<bigint, EventMetadata>>;
+
+    /**
+     * Reads events from a sequence number, including erased property paths when available.
+     * Empty metadata is not proof of no erasure; original, revision and generational content are not covered.
+     * @param sequenceNumber - The inclusive first sequence number to read from.
+     * @param eventSourceId - Optional event source identifier to filter by.
+     * @param filterEventTypes - Optional event type constructors to filter by.
+     * @returns The appended events and any available erased property paths.
+     */
+    getFromSequenceNumberWithErasedProperties(
+        sequenceNumber: EventSequenceNumber,
+        eventSourceId?: string,
+        filterEventTypes?: Constructor[]
     ): Promise<AppendedEvent[]>;
 
     /**
