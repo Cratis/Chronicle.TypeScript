@@ -14,6 +14,26 @@ If you need to distinguish an event from an arbitrary command response, call `is
 
 Once the type is registered, [append an instance to the event log](./event-log.md) and check the append result. Registration describes what Chronicle can store; it is not evidence that an event was accepted. [Events and event logs](/chronicle/events/) explains where those instances live. When the event's shape needs to change, follow [Event evolution](/chronicle/understanding-event-evolution/) for naming, generations, and schema changes rather than treating a new class definition as a migration.
 
+## Public events and the outbox
+
+Use `@publicEvent` to include an event type in the store's public contract. The client registers it with public visibility. Other event types keep the kernel's unspecified visibility unless they opt into publication and declare the publishing store with `@eventStore`.
+
+```typescript
+import { EventSequenceId, eventType, publicEvent, publishTo } from '@cratis/chronicle';
+import { field } from '@cratis/fundamentals';
+
+@eventType()
+@publicEvent
+@publishTo(EventSequenceId.outbox)
+class OrderShipped {
+    @field(String) orderId = '';
+}
+```
+
+`@publishTo` selects where a [projection or reducer targeting this event type](./read-models.md#publish-events-instead-of-storing-read-models) writes its output. It doesn't change where a manual append goes. The outbox accepts only public event types, and the event log is not a valid publication target. To publish to another sequence, pass its ID, for example `@publishTo('shipping-audit')`.
+
+Unlike .NET, which implicitly sends event-type targets to the outbox, the TypeScript client requires `@publishTo`. Omit it to keep the existing read-model sink. Changing that default is reserved for a major release.
+
 ## Original and delivered generations
 
 `EventContext.eventType.generation` describes the delivered content, not necessarily its original schema. `EventContext.appendedGeneration` is an optional `EventTypeGeneration`; read its number through `.value`. An unknown original generation is `undefined` (the kernel's zero sentinel is not a real generation), including for events written before it was recorded. Do not substitute the delivered generation for an unknown original.

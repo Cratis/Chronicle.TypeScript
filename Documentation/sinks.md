@@ -24,7 +24,7 @@ A sink type identifier is a string, so you can also pass the identifier of a cus
 
 ## Configuring the Default Sink Type
 
-The default sink type is configured on `ChronicleOptions` through `defaultSinkTypeId`. The client registers every active projection, reducer, and read model with this sink type. A passive projection is registered with `WellKnownSinks.None` instead.
+The default sink type is configured on `ChronicleOptions` through `defaultSinkTypeId`. The client uses this sink for active projections, reducers, and read models unless the target opts into event publication. A passive projection without a publication target is registered with `WellKnownSinks.None` instead.
 
 When you don't set it, it defaults to `WellKnownSinks.MongoDB`.
 
@@ -48,6 +48,12 @@ import { ChronicleClient, ChronicleOptions, WellKnownSinks } from '@cratis/chron
 const options = ChronicleOptions.development({ defaultSinkTypeId: WellKnownSinks.SQL });
 const client = new ChronicleClient(options);
 ```
+
+## Event sequence sink: .NET parity
+
+The `EventSequence` sink publishes the output of a projection or reducer as events. Like .NET v19.258.0, the TypeScript client rejects the event log as a destination and rejects outbox publication for a non-public event type. Use [`@publishTo`](./event-types.md#public-events-and-the-outbox) on the target event type to select the output sequence.
+
+The default differs deliberately: .NET implicitly targets the outbox when the target is an event type. TypeScript requires `@publishTo` and preserves the existing sink when it is absent. Changing that default is reserved for a major release.
 
 ## Reading the Configured Sink Type
 

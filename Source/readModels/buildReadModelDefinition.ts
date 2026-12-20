@@ -4,6 +4,9 @@
 import { ReadModelObserverType } from '@cratis/chronicle.contracts';
 import { Constructor, Guid } from '@cratis/fundamentals';
 import { toContractsGuid } from '../connection/Guid.js';
+import { getEventTypeJsonSchemaFor } from '../events/eventTypeDecorator.js';
+import { eventPublicationSinkFor } from '../sinks/eventPublicationSinkFor.js';
+import { WellKnownSinks } from '../sinks/WellKnownSinks.js';
 import { getIndexesForType } from './indexDecorator.js';
 import type { ReadModelNamingPolicy } from './ReadModelNamingPolicy.js';
 
@@ -14,12 +17,15 @@ interface ReadModelDefinitionOptions {
     sinkTypeId: string;
     observerType: ReadModelObserverType;
     observerIdentifier: string;
+    /** The store hosting the projection or reducer, if known. */
+    eventStore?: string;
     /** Chooses the container name. Absent means the container is named by the identifier. */
     namingPolicy?: ReadModelNamingPolicy;
 }
 
 /** Builds the registration payload shared by projections, reducers, and direct read-model registration. */
 export function buildReadModelDefinition(options: ReadModelDefinitionOptions) {
+    const eventPublication = eventPublicationSinkFor(options.type, options.eventStore);
     return {
         Type: {
             Identifier: options.identifier,
@@ -29,10 +35,12 @@ export function buildReadModelDefinition(options: ReadModelDefinitionOptions) {
         DisplayName: options.identifier,
         Sink: {
             ConfigurationId: toContractsGuid(Guid.empty),
-            TypeId: options.sinkTypeId
+            ...(eventPublication
+                ? { TypeId: WellKnownSinks.EventSequence, EventSequence: eventPublication }
+                : { TypeId: options.sinkTypeId })
         },
-        Schema: options.schema,
-        Indexes: options.type ? getIndexesForType(options.type) : [],
+        Schema: eventPublication && options.type ? JSON.stringify(getEventTypeJsonSchemaFor(options.type)) : options.schema,
+        Indexes: !eventPublication && options.type ? getIndexesForType(options.type) : [],
         ObserverType: options.observerType,
         ObserverIdentifier: options.observerIdentifier,
         Owner: 1,

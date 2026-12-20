@@ -8,6 +8,7 @@ export { EventType } from './EventType.js';
 export { EventTypeId } from './EventTypeId.js';
 export { EventTypeGeneration } from './EventTypeGeneration.js';
 export { eventType, getEventTypeFor, hasEventType, getEventTypeMetadata, getEventTypeJsonSchemaFor, getCompensatedEventTypeIdFor } from './eventTypeDecorator.js';
+export { publicEvent } from './publicEventDecorator.js';
 export { compensationFor, getCompensatedTypeFor } from './compensationForDecorator.js';
 export type { EventTypeMetadata } from './eventTypeDecorator.js';
 export type { EventContext } from './EventContext.js';
