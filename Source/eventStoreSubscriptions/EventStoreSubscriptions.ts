@@ -3,6 +3,8 @@
 
 import { createLogger } from '../logging/createLogger.js';
 import { ChronicleConnection } from '../connection/index.js';
+import { mergeNamedTags } from '../events/mergeNamedTags.js';
+import type { NamedTag } from '../events/NamedTag.js';
 import { EventStoreName } from '../EventStoreName.js';
 import { EventType, EventTypeGeneration, EventTypeId, IEventTypes } from '../events/index.js';
 import { EventStoreSubscriptionBuilder } from './EventStoreSubscriptionBuilder.js';
@@ -29,13 +31,18 @@ export class EventStoreSubscriptions implements IEventStoreSubscriptions {
     async subscribe(
         subscriptionId: EventStoreSubscriptionId | string,
         sourceEventStore: EventStoreName | string,
-        configure?: (builder: IEventStoreSubscriptionBuilder) => void
+        configure?: (builder: IEventStoreSubscriptionBuilder) => void,
+        namedTags?: readonly NamedTag[]
     ): Promise<void> {
         const id = typeof subscriptionId === 'string' ? new EventStoreSubscriptionId(subscriptionId) : subscriptionId;
         const source = typeof sourceEventStore === 'string' ? sourceEventStore : sourceEventStore.value;
         const builder = new EventStoreSubscriptionBuilder(this._eventTypes, id, source);
         configure?.(builder);
         const definition = builder.build();
+        const filters = mergeNamedTags(namedTags);
+        if (filters.length > 0 && !supportsSubscriptionFilters(await this._connection.getKernelVersion())) {
+            throw new Error('Named-tag subscription filters require Chronicle kernel 19.131.0 or later with compatibility checking enabled.');
+        }
 
         this._logger.info('Registering event store subscription', {
             targetEventStore: this._targetEventStore,
@@ -53,7 +60,8 @@ export class EventStoreSubscriptions implements IEventStoreSubscriptions {
                     Id: _.id.value,
                     Generation: _.generation.value,
                     Tombstone: _.tombstone
-                }))
+                })),
+                ...(filters.length > 0 ? { NamedTags: filters.map(tag => ({ Name: tag.name, Value: tag.value })) } : {})
             }]
         });
     }
@@ -90,4 +98,9 @@ export class EventStoreSubscriptions implements IEventStoreSubscriptions {
             (definition.GenerationDelivery ?? 0) !== 0 || (definition.NamedTags?.length ?? 0) > 0 || (definition.SourceNamespaces?.length ?? 0) > 0
         ));
     }
+}
+
+function supportsSubscriptionFilters(kernelVersion?: string): boolean {
+    const version = /^(\d+)\.(\d+)\.\d+(?:[-+][0-9A-Za-z.+-]+)?$/.exec(kernelVersion ?? '');
+    return version !== null && (Number(version[1]) > 19 || (Number(version[1]) === 19 && Number(version[2]) >= 131));
 }

@@ -173,6 +173,12 @@ export const EventStoreSubscriptionDefinitionMessage: MessageFns<EventStoreSubsc
         for (const eventType of message.EventTypes) {
             EventTypeMessage.encode(eventType, writer.uint32(26).fork()).join();
         }
+        for (const tag of message.NamedTags ?? []) {
+            const entry = writer.uint32(42).fork();
+            if (tag.Name !== '') entry.uint32(10).string(tag.Name);
+            if (tag.Value !== '') entry.uint32(18).string(tag.Value);
+            entry.join();
+        }
         return writer;
     },
     decode(input: BinaryReader | Uint8Array, length?: number): EventStoreSubscriptionDefinitionContract {

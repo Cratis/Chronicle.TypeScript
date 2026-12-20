@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { NamedTag } from '../events/NamedTag.js';
 import { EventStoreName } from '../EventStoreName.js';
 import { EventStoreSubscriptionDefinition } from './EventStoreSubscriptionDefinition.js';
 import { EventStoreSubscriptionId } from './EventStoreSubscriptionId.js';
@@ -15,11 +16,13 @@ export interface IEventStoreSubscriptions {
      * @param subscriptionId - The unique identifier for the subscription.
      * @param sourceEventStore - The source event store to subscribe to.
      * @param configure - Optional callback to configure the subscription.
+     * @param namedTags - Optional named-tag filters. Values under the same name are alternatives.
      */
     subscribe(
         subscriptionId: EventStoreSubscriptionId | string,
         sourceEventStore: EventStoreName | string,
-        configure?: (builder: IEventStoreSubscriptionBuilder) => void
+        configure?: (builder: IEventStoreSubscriptionBuilder) => void,
+        namedTags?: readonly NamedTag[]
     ): Promise<void>;
 
     /**
