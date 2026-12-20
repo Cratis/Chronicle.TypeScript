@@ -3,19 +3,19 @@
 
 import { beforeEach, chai, describe, it, vi } from 'vitest';
 import { EventSequenceNumber } from '../../index.js';
-import { a_prepared_sequence, PreparedOrder, verified } from '../given_a_prepared_sequence.fixture.js';
+import { a_prepared_sequence, OrderPlaced, verified } from '../given_a_prepared_sequence.fixture.js';
 
 chai.should();
 
 describe('when preparing an event and then appending and verifying it', () => {
     const provider = vi.fn((content: Record<string, unknown>) => { content.added = 'by provider'; });
-    let event: PreparedOrder;
+    let event: OrderPlaced;
     let content: string;
     let contexts: { eventSourceId: string }[];
     let wire: { append: { Content: string }; verify: { Content: string } };
     beforeEach(async () => {
         provider.mockClear();
-        event = new PreparedOrder();
+        event = new OrderPlaced();
         const { sequence, append, verifyContent } = a_prepared_sequence([provider], verified(1));
         const prepared = await sequence.prepare(event);
         content = prepared.content;
