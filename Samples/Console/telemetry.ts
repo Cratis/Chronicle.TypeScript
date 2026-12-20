@@ -129,11 +129,11 @@ const sdk = telemetryEnabled
     ? new NodeSDK({
         resource,
         traceExporter,
-        metricReader: new PeriodicExportingMetricReader({
+        metricReaders: [new PeriodicExportingMetricReader({
             exporter: metricExporter!,
             // Export metrics every 10 seconds (override via OTEL_METRIC_EXPORT_INTERVAL).
             exportIntervalMillis: parseInt(process.env.OTEL_METRIC_EXPORT_INTERVAL ?? '', 10) || 10_000
-        }),
+        })],
         // Auto-instrumentation patches popular Node.js libraries (http, grpc, dns,
         // fs, etc.) automatically — no code changes needed for those libraries.
         instrumentations: [getNodeAutoInstrumentations()]
