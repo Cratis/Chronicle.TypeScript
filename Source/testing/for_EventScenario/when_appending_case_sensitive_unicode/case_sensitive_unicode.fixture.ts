@@ -29,7 +29,7 @@ const fixture = JSON.parse(readFileSync(new URL('../../fixtures/constraints-case
 };
 const candidates = ['Λ', 'λ', 'Ж', 'ж', '中', '€'];
 // Exact neighbours, never ranges. Ω also remains outside the measured payload allowlist.
-const unmeasured = ['Κ', 'μ', 'З', 'з', '丮', 'Ω', '\u{1f601}', '\u{10001}', '\u0002', '\ud83d', '\ude00', '\ude00\ud83d'];
+const unmeasured = ['Å', '\u0309', 'Κ', 'μ', 'З', 'з', '丮', 'Ω', '\u{1f601}', '\u{10001}', '\u0002', '\ud83d', '\ude00', '\ude00\ud83d'];
 
 function define(builder: IConstraintBuilder, types: Types, shape: Shape, secondary = false): void {
     if (shape === 'scoped') builder.perEventSourceType();
@@ -182,7 +182,7 @@ export function caseSensitiveUnicode(types: Types): void {
         for (const shape of ['scoped', 'composite', 'removable', 'overlapping', 'shared', 'multiple'] as const) {
             for (const value of candidates) rejectText(types, value, shape);
         }
-        rejectText(types, '€', 'ignoreCasing');
+        for (const value of ['€', 'Ä']) rejectText(types, value, 'ignoreCasing');
     });
     describe('when plain-string payloads use the shared measured alphabet', () => payloads(types));
 }
