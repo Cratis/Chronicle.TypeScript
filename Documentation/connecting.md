@@ -137,6 +137,15 @@ Call `getEventStore` inside the application's tenant context. The client calls t
 
 Do not keep a mutable current tenant on the shared client or in a global variable. Concurrent callbacks run in their callers' contexts; the client does not retain a resolved namespace as its default. Obtain the store for the current request rather than sharing one tenant's store with other tenants. Throw when context is missing or invalid: a thrown error, rejected promise, empty or whitespace-only name, or invalid runtime result rejects `getEventStore` without falling back to `Default`.
 
+### Resolve namespaces from Node HTTP requests
+
+With a handler wrapped in [`withRequestCausation`](./auditing.md#node-http-request-causation), set `namespaceResolver` to one of these exports from `@cratis/chronicle`:
+
+- `createHeaderNamespaceResolver()` reads the current `request.headers` value for `x-cratis-tenant-id` by default. Pass a custom header name as the argument. The resolver splits comma-separated or repeated values, trims them, and ignores blanks. Values are case-sensitive. One distinct namespace is accepted; multiple distinct values reject `getEventStore` with `TypeError`. No request or no nonblank value selects `Default`.
+- `subdomainNamespaceResolver` reads the request's `Host` header, not forwarding headers. It strips the port and follows the .NET client's label-count rule: `North.region.example.com` selects `North`, and `example.com` selects `Default`. A missing request or malformed host also selects `Default`. This is not a public-suffix lookup: an IPv4 host such as `10.0.0.1` selects `10`, as in .NET.
+
+Both resolvers select a namespace; they do not authorize a tenant. The tenant header is caller-controlled. Authenticate the caller and authorize the supplied namespace, or rewrite the header before resolution using a namespace authorized for that caller. Do not trust a client-supplied host as proof of access. Verify access even when resolution would select `Default`; if a tenant is required, reject requests without a usable tenant rather than relying on the fallback.
+
 ## Remove a namespace
 
 `store.removeNamespace(namespace)` removes a namespace from the event store, together with its observers, their reminders and the data Chronicle stores for it. Stop every client that uses the namespace first. Removing a namespace that does not exist does nothing, and the kernel refuses to remove the default namespace.

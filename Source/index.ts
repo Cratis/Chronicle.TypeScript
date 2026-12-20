@@ -21,6 +21,7 @@ import * as types from './types/index.js';
 import * as artifacts from './artifacts/index.js';
 import * as identity from './identity/index.js';
 import * as auditing from './auditing/index.js';
+import * as http from './http/index.js';
 import * as correlation from './correlation/index.js';
 import * as transactions from './transactions/index.js';
 import * as eventStoreSubscriptions from './eventStoreSubscriptions/index.js';
@@ -79,6 +80,7 @@ export * from './types/index.js';
 export * from './artifacts/index.js';
 export * from './identity/index.js';
 export * from './auditing/index.js';
+export * from './http/index.js';
 export * from './correlation/index.js';
 export * from './transactions/index.js';
 export * from './eventStoreSubscriptions/index.js';
@@ -108,6 +110,7 @@ export {
     artifacts,
     identity,
     auditing,
+    http,
     correlation,
     transactions,
     eventStoreSubscriptions,

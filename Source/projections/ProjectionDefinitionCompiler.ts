@@ -206,6 +206,7 @@ export class ProjectionDefinitionCompiler {
                 sinkTypeId: projection.IsActive === false ? WellKnownSinks.None : this._defaultSinkTypeId,
                 observerType: ReadModelObserverType.Projection,
                 observerIdentifier: projection.Identifier,
+                eventStore: this._currentStore,
                 namingPolicy: this._readModelNamingPolicy
             }));
         }
