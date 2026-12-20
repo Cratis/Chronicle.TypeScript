@@ -81,6 +81,11 @@
             "import": "./dist/testing/index.js",
             "default": "./dist/testing/index.js"
         },
+        "./testing/kernel": {
+            "types": "./dist/testing/kernel/index.d.ts",
+            "import": "./dist/testing/kernel/index.js",
+            "default": "./dist/testing/kernel/index.js"
+        },
         "./seeding": {
             "types": "./dist/seeding/index.d.ts",
             "import": "./dist/seeding/index.js",
@@ -213,6 +218,12 @@
         "vitest": "^5.0.3"
     },
     "peerDependencies": {
-        "@cratis/fundamentals": "^7.24.1"
+        "@cratis/fundamentals": "^7.24.1",
+        "testcontainers": "^10.0.0 || ^11.0.0"
+    },
+    "peerDependenciesMeta": {
+        "testcontainers": {
+            "optional": true
+        }
     }
 }
