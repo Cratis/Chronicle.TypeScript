@@ -4,6 +4,9 @@
 import { EventType } from '../events/index.js';
 import { EventStoreSubscriptionId } from './EventStoreSubscriptionId.js';
 
+/** A way the kernel narrows what a subscription forwards beyond its event types. */
+export type EventStoreSubscriptionConstraint = 'namedTags' | 'sourceNamespaces' | 'pinnedGenerationDelivery';
+
 /**
  * Represents a definition of an event store subscription.
  */
@@ -13,6 +16,8 @@ export class EventStoreSubscriptionDefinition {
         readonly sourceEventStore: string,
         readonly eventTypes: EventType[],
         /** Whether the kernel narrows what it forwards by named tags, source namespaces or pinned generation delivery. */
-        readonly isConstrained: boolean = false
+        readonly isConstrained: boolean = false,
+        /** The constraints that narrow what the kernel forwards, when known. */
+        readonly constraints?: readonly EventStoreSubscriptionConstraint[]
     ) {}
 }

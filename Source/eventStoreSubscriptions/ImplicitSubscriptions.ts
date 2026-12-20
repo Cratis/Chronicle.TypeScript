@@ -3,11 +3,11 @@
 
 import { status } from '@grpc/grpc-js';
 import { EventTypeId } from '../events/EventTypeId.js';
-import { createLogger } from '../logging/createLogger.js';
-import type { IChronicleLogger } from '../logging/IChronicleLogger.js';
 import type { EventStoreSubscriptionDefinition } from './EventStoreSubscriptionDefinition.js';
 import type { IEventStoreSubscriptionBuilder } from './IEventStoreSubscriptionBuilder.js';
+import { ImplicitSubscriptionCannotBeVerified } from './ImplicitSubscriptionCannotBeVerified.js';
 import { ImplicitSubscriptionIdentifierInUse } from './ImplicitSubscriptionIdentifierInUse.js';
+import { ImplicitSubscriptionIsConstrained } from './ImplicitSubscriptionIsConstrained.js';
 import type { IEventStoreSubscriptions } from './IEventStoreSubscriptions.js';
 import type { ImplicitSubscription } from './resolveImplicitSubscriptions.js';
 
@@ -18,31 +18,26 @@ import type { ImplicitSubscription } from './resolveImplicitSubscriptions.js';
  * The subscription is identified by the name of its source store, as the .NET client does, so clients of either share it.
  * The kernel replaces a subscription by identifier, and other clients - another service, or an older replica during a
  * rolling deploy - may need event types this one does not know. Every send therefore carries the event types the kernel
- * already has for the subscription as well as what this client needs, so a subscription only ever widens. A subscription
- * with the identifier that reads another source store is not this one, and is never replaced. When this client may not
- * read the target store's subscriptions, it sends only what it needs, as clients did before, and warns once per source.
+ * already has for the subscription as well as what this client needs, so a subscription only ever widens. Each source of a
+ * send is checked before any is sent, and a send that cannot keep what others need writes nothing:
+ * - when this client may not read the target store's subscriptions, it fails with {@link ImplicitSubscriptionCannotBeVerified};
+ * - a subscription with the identifier that reads another source store is not this one, and fails with
+ *   {@link ImplicitSubscriptionIdentifierInUse};
+ * - a send carries only event types, which the client cannot narrow by named tags, source namespaces or pinned generation
+ *   delivery, so a subscription constrained by any of them fails with {@link ImplicitSubscriptionIsConstrained}.
+ * Event types of an unconstrained definition this client does not know are sent with their first generation.
  *
  * It never removes or narrows a subscription: the kernel applies a removal after acknowledging it, so a later send could
- * be erased by it, and another client may need what this one does not. A runtime registration the kernel rejects
- * therefore leaves the event types it subscribed to in place; forwarding more event types than needed is harmless.
- *
- * Known limitation: a send carries only event types, which the client cannot narrow by named tags, source namespaces or
- * pinned generation delivery. An existing definition constrained by any of them is therefore not merged: forwarding its
- * event types without the constraint would deliver more than it allowed. The send carries only what this client needs,
- * as every send did before, replacing the constraint and those event types, and the client warns once per source store.
- * Event types of an unconstrained definition this client does not know are sent with their first generation. Merging
- * registrations in the kernel (Cratis/Chronicle#6547) is the real fix.
+ * be erased by it, and the client cannot tell whether another client now needs an event type. When a runtime registration
+ * fails, only this client stops asking for its event types; those its send already added stay on the kernel subscription,
+ * and later sends carry them on with the rest of what the kernel has, until the kernel tracks which client needs which
+ * event types (Cratis/Chronicle#6547). Forwarding more event types than needed is harmless.
  */
 export class ImplicitSubscriptions {
     private readonly _contributions = new Map<string, readonly ImplicitSubscription[]>();
-    private readonly _warnedUnreadable = new Set<string>();
-    private readonly _warnedConstrained = new Set<string>();
-    private readonly _logger: ReturnType<typeof createLogger>;
     private _sending: Promise<void> = Promise.resolve();
 
-    constructor(private readonly _subscriptions: IEventStoreSubscriptions, logger?: IChronicleLogger) {
-        this._logger = createLogger('@cratis/chronicle/ImplicitSubscriptions', logger);
-    }
+    constructor(private readonly _subscriptions: IEventStoreSubscriptions) {}
 
     /**
      * Replaces what a registration pass needs and sends the subscription to every source store anyone needs,
@@ -57,7 +52,7 @@ export class ImplicitSubscriptions {
 
     /**
      * Subscribes to the source stores a runtime registration needs, then registers it. When subscribing or registration
-     * fails, its needs are withdrawn so later sends do not carry them on its behalf; what the kernel acknowledged stays.
+     * fails, its needs are withdrawn so later sends do not ask for them on its behalf; what the kernel acknowledged stays.
      * @param contributor - Identifies the runtime registration.
      * @param planned - The subscriptions the registration needs.
      * @param register - Registers the artifact once the subscriptions are acknowledged.
@@ -93,36 +88,22 @@ export class ImplicitSubscriptions {
             const needed = [...new Set(sources)].filter(source => union.has(source)).sort();
             if (needed.length === 0) return;
             const existing = await this.existing(needed);
+            const existingTypes = new Map(needed.map(source => [source, replaceableEventTypes(source, existing.get(source))]));
             for (const source of needed) {
-                const existingTypes = this.mergeableEventTypes(source, existing.get(source));
-                await this._subscriptions.subscribe(source, source, builder => configure(builder, union.get(source)!, existingTypes));
+                await this._subscriptions.subscribe(source, source, builder => configure(builder, union.get(source)!, existingTypes.get(source)!));
             }
         });
         this._sending = sending.catch(() => undefined);
         return sending;
     }
 
-    private mergeableEventTypes(source: string, existing: EventStoreSubscriptionDefinition | undefined): Set<string> {
-        const types = existingEventTypes(source, existing);
-        if (!existing?.isConstrained) return types;
-        // The client cannot express the constraint, so it must not re-forward these event types without it (Cratis/Chronicle#6547).
-        if (!this._warnedConstrained.has(source)) {
-            this._warnedConstrained.add(source);
-            this._logger.warn('The subscription to the source store is constrained by named tags, source namespaces or pinned generation delivery and was not merged; subscribing with only the event types this client needs', { sourceEventStore: source });
-        }
-        return new Set();
-    }
-
     private async existing(sources: readonly string[]): Promise<Map<string, EventStoreSubscriptionDefinition>> {
         try {
             return new Map((await this._subscriptions.getAll()).map(definition => [definition.id.value, definition]));
         } catch (error) {
-            if (!isNotPermitted(error)) throw error;
-            for (const source of sources.filter(source => !this._warnedUnreadable.has(source))) {
-                this._warnedUnreadable.add(source);
-                this._logger.warn('Cannot read the subscriptions of the target store; subscribing with only the event types this client needs, which may replace those other clients need', { sourceEventStore: source });
-            }
-            return new Map();
+            // Without what the kernel has, a send would replace what other clients need, so nothing is sent.
+            if (isNotPermitted(error)) throw new ImplicitSubscriptionCannotBeVerified(sources[0], error);
+            throw error;
         }
     }
 }
@@ -132,10 +113,11 @@ function isNotPermitted(error: unknown): boolean {
     return code === status.PERMISSION_DENIED || code === status.UNAUTHENTICATED;
 }
 
-function existingEventTypes(source: string, existing: EventStoreSubscriptionDefinition | undefined): Set<string> {
+function replaceableEventTypes(source: string, existing: EventStoreSubscriptionDefinition | undefined): Set<string> {
     if (existing && existing.sourceEventStore !== source) {
         throw new ImplicitSubscriptionIdentifierInUse(source, existing.sourceEventStore);
     }
+    if (existing?.isConstrained) throw new ImplicitSubscriptionIsConstrained(source, existing.constraints ?? []);
     // A definition without event types forwards none of them, so it adds nothing; it is not a wildcard.
     return new Set(existing?.eventTypes.map(type => type.id.value) ?? []);
 }
