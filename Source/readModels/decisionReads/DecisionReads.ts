@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { ProjectionCallObserver } from '../../EventStoreStartupTracker.js';
 import type { Constructor } from '@cratis/fundamentals';
 import type { IClientArtifactsProvider } from '../../artifacts/IClientArtifactsProvider.js';
 import type { ChronicleConnection } from '../../connection/ChronicleConnection.js';
@@ -35,6 +36,9 @@ export class DecisionReads implements IDecisionReads {
     private readonly _assessments = new Map<Constructor, DecisionReadAssessment>();
     private readonly _agreements = new Map<Constructor, Promise<void>>();
     private _registrationVersion = -1;
+
+    /** @internal Tracks the projection interactions of a client-owned event store. */
+    observeProjectionCalls?: () => ProjectionCallObserver;
 
     constructor(
         private readonly _eventStore: string,
@@ -115,7 +119,7 @@ export class DecisionReads implements IDecisionReads {
     }
 
     private async ensureAgreement(type: Constructor, assessment: Extract<DecisionReadAssessment, { isAdmitted: true }>): Promise<void> {
-        const agreement = this._agreements.get(type) ?? checkDecisionReadAgreement(this._connection, this._eventStore, type, assessment);
+        const agreement = this._agreements.get(type) ?? checkDecisionReadAgreement(this._connection, this._eventStore, type, assessment, this.observeProjectionCalls?.());
         this._agreements.set(type, agreement);
         try {
             await agreement;

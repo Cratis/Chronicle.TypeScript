@@ -3,6 +3,8 @@
 
 import type { EventTagEnricher } from './events/EventTagEnricher.js';
 import { types } from 'node:util';
+import { RegistrationMode } from './RegistrationMode.js';
+import { validatedCallDeadline } from './connection/defaultCallDeadline.js';
 import { DefaultClientArtifactsProvider, IClientArtifactsProvider } from './artifacts/index.js';
 import { ChronicleConnectionString } from './connection/index.js';
 import { WellKnownSinks } from './sinks/index.js';
@@ -38,6 +40,8 @@ type ChronicleOptionsConstructorParams = ReadModelReactorOptions & {
     connectionString: ChronicleConnectionString;
     authentication?: ChronicleAuthenticationOptions;
     skipKeepAlive?: boolean;
+    registrationMode?: RegistrationMode;
+    defaultCallDeadline?: number;
     programIdentifier?: string;
     softwareVersion?: string;
     softwareCommit?: string;
@@ -62,6 +66,8 @@ type ChronicleOptionsFactoryParams = ReadModelReactorOptions & {
     eventTagEnrichers?: readonly EventTagEnricher[];
     audiences?: Readonly<Record<string, readonly string[]>>;
     skipKeepAlive?: boolean;
+    registrationMode?: RegistrationMode;
+    defaultCallDeadline?: number;
     telemetry?: ChronicleTelemetryOptions;
     logger?: IChronicleLogger;
     clientArtifactsProvider?: IClientArtifactsProvider;
@@ -91,6 +97,12 @@ export class ChronicleOptions {
 
     /** Skip the keep-alive stream and health watchdog for short-lived processes. Either input can enable this. */
     readonly skipKeepAlive: boolean;
+
+    /** Automatic registration mode used unless a store is opened with its own mode. */
+    readonly registrationMode: RegistrationMode;
+
+    /** Default deadline for ordinary unary RPCs in milliseconds, or Infinity to disable it. */
+    readonly defaultCallDeadline: number;
 
     /** Per-client telemetry privacy settings. Event source identifiers are omitted by default. */
     readonly telemetry?: ChronicleTelemetryOptions;
@@ -214,6 +226,8 @@ export class ChronicleOptions {
         this.connectionString = options.connectionString;
         this.authentication = options.authentication && { ...options.authentication };
         this.skipKeepAlive = options.skipKeepAlive === true;
+        this.registrationMode = options.registrationMode ?? RegistrationMode.Inline;
+        this.defaultCallDeadline = validatedCallDeadline(options.defaultCallDeadline);
         this.programIdentifier = options.programIdentifier ?? 'Unknown';
         this.softwareVersion = options.softwareVersion ?? '0.0.0';
         this.softwareCommit = options.softwareCommit ?? 'Unknown';
@@ -331,6 +345,8 @@ export class ChronicleOptions {
             connectionString: parsed,
             authentication: factoryOptions.authentication,
             skipKeepAlive: ChronicleOptions.shouldSkipKeepAlive(parsed, options),
+            registrationMode: factoryOptions.registrationMode,
+            defaultCallDeadline: factoryOptions.defaultCallDeadline,
             clientArtifactsProvider: factoryOptions.clientArtifactsProvider,
             discoveryPatterns: factoryOptions.discoveryPatterns,
             defaultSinkTypeId: factoryOptions.defaultSinkTypeId,
@@ -352,6 +368,28 @@ export class ChronicleOptions {
             telemetry: factoryOptions.telemetry,
             logger: factoryOptions.logger
         });
+    }
+
+    /**
+     * Configures a short-lived process with keep-alive disabled and client-hosted observers omitted.
+     * @param connectionString - The connection string to parse and use.
+     * @param options - Other client options, including the registration mode (inline by default).
+     * @returns A new ChronicleOptions instance.
+     */
+    static forShortLivedProcess(
+        connectionString: string | ChronicleConnectionString,
+        options?: Omit<ChronicleOptionsFactoryParams, 'skipKeepAlive'>
+    ): ChronicleOptions {
+        const result = ChronicleOptions.fromConnectionString(connectionString, { ...options, skipKeepAlive: true });
+        ChronicleOptions._shortLivedProcesses.add(result);
+        return result;
+    }
+
+    private static readonly _shortLivedProcesses = new WeakSet<ChronicleOptions>();
+
+    /** @internal Whether automatic registration should omit client-hosted observers. */
+    static isShortLivedProcess(options: ChronicleOptions): boolean {
+        return ChronicleOptions._shortLivedProcesses.has(options);
     }
 
     /**

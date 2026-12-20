@@ -90,6 +90,14 @@ import type { IBranches } from './branches/IBranches.js';
 import { runsIn } from './branches/runsInBranch.js';
 import type { ScopeOpener } from './branches/ScopeOpener.js';
 
+import { RegistrationMode } from './RegistrationMode.js';
+import { RegistrationArtifactKind as Artifact } from './RegistrationArtifactKind.js';
+import { EventStoreStartupState } from './EventStoreStartupState.js';
+import type { EventStoreStartupTracker } from './EventStoreStartupTracker.js';
+import { startupArtifacts } from './StartupRegistration.js';
+
+type RegistrationStage = (kinds: Artifact | Artifact[], work: () => Promise<void>) => Promise<void>;
+
 /**
  * Implements {@link IEventStore} by communicating with the Chronicle Kernel
  * via gRPC using the provided {@link ChronicleConnection}.
@@ -128,6 +136,11 @@ export class EventStore implements IEventStore {
     private readonly _resolveEventTags: ResolveEventTags;
     private _implicitSubscriptions: ImplicitSubscriptions;
     private _registrationAttempt = new ArtifactRegistrationAttempt();
+    private _registrationMode = RegistrationMode.Inline;
+    private _startup?: EventStoreStartupTracker;
+    private _isShortLivedProcess = false;
+    private readonly _graphs: Graphs;
+    private readonly _decisionReads: DecisionReads;
 
     /** Gets a snapshot of the latest registration attempt, not observer readiness. */
     get registrationResult(): ArtifactRegistrationResult {
@@ -173,13 +186,13 @@ export class EventStore implements IEventStore {
         this.eventTypes = new EventTypes(name.value, _connection, artifacts);
         this._projections = new Projections(name.value, namespace.value, _connection, artifacts, defaultSinkTypeId, readModelNamingPolicy);
         this.projections = this._projections;
-        this.graphs = new Graphs(name.value, _connection, artifacts, defaultGraphSinkTypeId);
+        this.graphs = this._graphs = new Graphs(name.value, _connection, artifacts, defaultGraphSinkTypeId);
         this.reactors = new Reactors(artifacts, _connection, name.value, namespace.value, lifecycle, this.eventLog, reactorResultHandler, this, artifactActivator, _skipKeepAlive);
         this.reducers = new Reducers(artifacts, _connection, name.value, namespace.value, lifecycle, defaultSinkTypeId, this, artifactActivator, readModelNamingPolicy, _skipKeepAlive);
         this.readModels = new ReadModels(name.value, namespace.value, _connection, artifacts, defaultSinkTypeId, readModelType => this.projections.hasForModel(readModelType), readModelNamingPolicy, lifecycle,
             (projectionId, type, modelBound) => this._projections[eventSequenceIdForProjection](projectionId, type, modelBound),
             readModelType => this._projections[projectionBindingForReadModel](readModelType));
-        this.decisionReads = new DecisionReads(name.value, namespace.value, _connection, artifacts, this._projections, this.unitOfWorkManager);
+        this.decisionReads = this._decisionReads = new DecisionReads(name.value, namespace.value, _connection, artifacts, this._projections, this.unitOfWorkManager);
         this.readModelReactors = new ReadModelReactors(artifacts, this,
             targetNamespace => targetNamespace === namespace.value ? this.eventLog : new EventLog(name.value, targetNamespace, _connection,
                 this.unitOfWorkManager, resolveConstraintMessage, _telemetry, this.eventSources, _eventEnrichmentProviders, _concurrencyScopeStrategy, this._resolveEventTags),
@@ -237,6 +250,17 @@ export class EventStore implements IEventStore {
         return this._scopeOpener(scopedNamespace, branch);
     }
 
+    /** @internal Configures client-managed startup before the handle is published. */
+    configureStartup(mode: RegistrationMode, startup: EventStoreStartupTracker, shortLived: boolean): void {
+        this._registrationMode = mode;
+        this._startup = startup;
+        this._isShortLivedProcess = shortLived;
+        const observe = () => startup.projectionObserver();
+        this._projections.observeProjectionCalls = observe;
+        this._graphs.observeProjectionCalls = observe;
+        this._decisionReads.observeProjectionCalls = observe;
+    }
+
     /**
      * Registers all discovered artifacts with the Chronicle Kernel.
      * Called on initial connect and on reconnect.
@@ -246,17 +270,73 @@ export class EventStore implements IEventStore {
     async registerArtifacts(reason = 'explicit'): Promise<void> {
         const attempt = new ArtifactRegistrationAttempt(this._registrationAttempt.attemptId + 1, reason);
         this._registrationAttempt = attempt;
+        const pending = this._startup?.start(startupArtifacts(this._registrationMode, !this._skipKeepAlive));
+        const stage = async (kinds: Artifact | Artifact[], work: () => Promise<void>) => {
+            await work();
+            for (const kind of Array.isArray(kinds) ? kinds : [kinds]) pending?.delete(kind);
+        };
         try {
-            await this.performRegistration(attempt);
+            await this.performRegistration(attempt, stage);
             attempt.complete();
+            this._startup?.finish(EventStoreStartupState.Completed, pending);
         } catch (error) {
             attempt.fail(error);
+            this._startup?.finish(EventStoreStartupState.Failed, pending);
             throw error;
         }
     }
 
-    private async performRegistration(attempt: ArtifactRegistrationAttempt): Promise<void> {
-        if (this._skipKeepAlive) refuseClientHostedObservers(this._artifacts);
+    private async performRegistration(attempt: ArtifactRegistrationAttempt, stage: RegistrationStage): Promise<void> {
+        if (this._registrationMode !== RegistrationMode.Inline) {
+            // Local projection metadata is still needed for reads, without registering it in the kernel.
+            await this.projections.discover();
+            if (this._registrationMode === RegistrationMode.EventTypesOnly) {
+                await this.eventTypes.discover();
+                await stage(Artifact.EventType, () => this.eventTypes.register());
+            }
+            if (!this._skipKeepAlive) await (this.reactors as Reactors).restoreExplicitRegistrations();
+            return;
+        }
+
+        await this.discoverInlineArtifacts();
+        const recordProjection = (outcome: ProjectionRegistrationOutcome) => attempt.record(outcome);
+        const projectionDefinitions = await this._projections[prepareProjectionRegistration](recordProjection);
+        const subscriptionArtifacts = this._isShortLivedProcess ? {
+            eventTypes: this._artifacts.eventTypes, reactors: [], reducers: []
+        } : this._artifacts;
+        const implicitSubscriptions = resolveImplicitSubscriptions(subscriptionArtifacts, this.name.value, projectionDefinitions);
+
+        this._logger.debug('Registering discovered artifacts', {
+            eventStore: this.name.value,
+            namespace: this.namespace.value
+        });
+
+        await stage(Artifact.EventType, () => this.eventTypes.register());
+        await stage(Artifact.EventSource, () => this.eventSources.register());
+        await stage(Artifact.ExternalSubscription, () => this._implicitSubscriptions.replace(`pass:${this.namespace.value}`, implicitSubscriptions));
+        await Promise.all([
+            stage(Artifact.Constraint, () => this.constraints.register()),
+            stage([Artifact.ReadModel, Artifact.Projection], () => this._projections.register(recordProjection)),
+            stage(Artifact.Graph, () => this.graphs.register()),
+            ...(!this._isShortLivedProcess ? [
+                stage(Artifact.Reactor, () => this.reactors.register()),
+                stage(Artifact.Reducer, () => this.reducers.register())
+            ] : []),
+            stage(Artifact.Webhook, () => this.webhooks.registerDiscovered())
+        ]);
+
+        await stage(Artifact.SeedData, () => this.seeding.register());
+        if (!this._isShortLivedProcess) await stage(Artifact.ReadModelReactor, () => this.readModelReactors.start());
+
+        this._logger.info('Artifact registration completed', {
+            eventStore: this.name.value,
+            namespace: this.namespace.value
+        });
+    }
+
+    private async discoverInlineArtifacts(): Promise<void> {
+        const rejectHostedObservers = this._skipKeepAlive && !this._isShortLivedProcess;
+        if (rejectHostedObservers) refuseClientHostedObservers(this._artifacts);
 
         this._logger.debug('Discovering artifacts for registration', {
             eventStore: this.name.value,
@@ -269,48 +349,20 @@ export class EventStore implements IEventStore {
             this.constraints.discover(),
             this.projections.discover(),
             this.graphs.discover(),
-            this.reactors.discover(),
-            this.reducers.discover(),
+            ...(!this._isShortLivedProcess ? [this.reactors.discover(), this.reducers.discover()] : []),
             this.webhooks.discover(),
             this.seeding.discover()
         ]);
 
-        if (this._skipKeepAlive) refuseClientHostedObservers(this._artifacts);
+        if (rejectHostedObservers) refuseClientHostedObservers(this._artifacts);
         validateArtifactSchemas(this._artifacts);
+        if (this._isShortLivedProcess) return;
         for (const type of this._artifacts.reactors) {
             getReactorEventTypes(type, this._artifacts.eventTypes);
         }
         for (const type of this._artifacts.reducers) {
             new ReducerEventDispatcher(type, this._artifacts.eventTypes);
         }
-        const recordProjection = (outcome: ProjectionRegistrationOutcome) => attempt.record(outcome);
-        const projectionDefinitions = await this._projections[prepareProjectionRegistration](recordProjection);
-        const implicitSubscriptions = resolveImplicitSubscriptions(this._artifacts, this.name.value, projectionDefinitions);
-
-        this._logger.debug('Registering discovered artifacts', {
-            eventStore: this.name.value,
-            namespace: this.namespace.value
-        });
-
-        await this.eventTypes.register();
-        await this.eventSources.register();
-        await this._implicitSubscriptions.replace(`pass:${this.namespace.value}`, implicitSubscriptions);
-        await Promise.all([
-            this.constraints.register(),
-            this._projections.register(recordProjection),
-            this.graphs.register(),
-            this.reactors.register(),
-            this.reducers.register(),
-            this.webhooks.registerDiscovered()
-        ]);
-
-        await this.seeding.register();
-        await this.readModelReactors.start();
-
-        this._logger.info('Artifact registration completed', {
-            eventStore: this.name.value,
-            namespace: this.namespace.value
-        });
     }
 
     /** Stops the store's long-lived observations when the client is disposed. */
