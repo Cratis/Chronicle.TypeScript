@@ -26,13 +26,17 @@ import type { ImplicitSubscription } from './resolveImplicitSubscriptions.js';
  * be erased by it, and another client may need what this one does not. A runtime registration the kernel rejects
  * therefore leaves the event types it subscribed to in place; forwarding more event types than needed is harmless.
  *
- * Known limitation: the rewrite carries only event types, so it drops the named-tag filters and generation delivery of the
- * existing definition, and event types this client does not know are sent with its first generation - as every send did
- * before. Merging registrations in the kernel (Cratis/Chronicle#6547) is the real fix.
+ * Known limitation: a send carries only event types, which the client cannot narrow by named tags, source namespaces or
+ * pinned generation delivery. An existing definition constrained by any of them is therefore not merged: forwarding its
+ * event types without the constraint would deliver more than it allowed. The send carries only what this client needs,
+ * as every send did before, replacing the constraint and those event types, and the client warns once per source store.
+ * Event types of an unconstrained definition this client does not know are sent with their first generation. Merging
+ * registrations in the kernel (Cratis/Chronicle#6547) is the real fix.
  */
 export class ImplicitSubscriptions {
     private readonly _contributions = new Map<string, readonly ImplicitSubscription[]>();
     private readonly _warnedUnreadable = new Set<string>();
+    private readonly _warnedConstrained = new Set<string>();
     private readonly _logger: ReturnType<typeof createLogger>;
     private _sending: Promise<void> = Promise.resolve();
 
@@ -90,12 +94,23 @@ export class ImplicitSubscriptions {
             if (needed.length === 0) return;
             const existing = await this.existing(needed);
             for (const source of needed) {
-                const existingTypes = existingEventTypes(source, existing.get(source));
+                const existingTypes = this.mergeableEventTypes(source, existing.get(source));
                 await this._subscriptions.subscribe(source, source, builder => configure(builder, union.get(source)!, existingTypes));
             }
         });
         this._sending = sending.catch(() => undefined);
         return sending;
+    }
+
+    private mergeableEventTypes(source: string, existing: EventStoreSubscriptionDefinition | undefined): Set<string> {
+        const types = existingEventTypes(source, existing);
+        if (!existing?.isConstrained) return types;
+        // The client cannot express the constraint, so it must not re-forward these event types without it (Cratis/Chronicle#6547).
+        if (!this._warnedConstrained.has(source)) {
+            this._warnedConstrained.add(source);
+            this._logger.warn('The subscription to the source store is constrained by named tags, source namespaces or pinned generation delivery and was not merged; subscribing with only the event types this client needs', { sourceEventStore: source });
+        }
+        return new Set();
     }
 
     private async existing(sources: readonly string[]): Promise<Map<string, EventStoreSubscriptionDefinition>> {

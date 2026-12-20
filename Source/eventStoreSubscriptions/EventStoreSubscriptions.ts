@@ -86,7 +86,8 @@ export class EventStoreSubscriptions implements IEventStoreSubscriptions {
                 new EventTypeId(eventType.Id),
                 new EventTypeGeneration(eventType.Generation),
                 eventType.Tombstone
-            ))
+            )),
+            (definition.GenerationDelivery ?? 0) !== 0 || (definition.NamedTags?.length ?? 0) > 0 || (definition.SourceNamespaces?.length ?? 0) > 0
         ));
     }
 }
