@@ -174,6 +174,32 @@ Select a route with `given.forEventSource(id, options?: AppendOptions)` or `when
 
 `ReadModelScenario.given.forEventSource(id, options?: AppendOptions)` shares single-append route validation and accepts omitted, explicit or empty-string defaults. Nondefault routes still throw `UnsupportedProjectionOperation` before collecting events: routed projection/reducer evaluation is not fixture-backed. The overload does not enable nondefault source/stream routing for projections.
 
+## EventStoreForTesting: an in-process event store
+
+`EventStoreForTesting` implements `IEventStore` without a kernel, connection or network, so you can hand it to code that takes an event store. It takes the same `artifacts`, `constraints`, `clock` and `correlationId` options as `EventScenario`, with the same fixture-backed boundary. The store is named `test-event-store`, its namespace is `default`, and `getNamespaces()` returns an empty list, as the .NET test event store does.
+
+```typescript
+import { field } from '@cratis/fundamentals';
+import { eventType, unique, EventSequenceId, EventSequenceNumber } from '@cratis/chronicle';
+import { EventStoreForTesting } from '@cratis/chronicle/testing';
+
+class AccountOpened {
+    @field(String) @unique('AccountName') name: string;
+    constructor(name: string) { this.name = name; }
+}
+eventType('AccountOpened')(AccountOpened);
+
+const store = new EventStoreForTesting({ artifacts: { eventTypes: [AccountOpened] } });
+await store.eventLog.append('account-1', new AccountOpened('Primary'));
+const duplicate = await store.eventLog.append('account-2', new AccountOpened('Primary'));
+// duplicate.isSuccess === false: the AccountName constraint refused it.
+const outbox = store.getEventSequence(EventSequenceId.outbox);
+await outbox.append('account-2', new AccountOpened('Primary')); // Accepted: each sequence has its own history and constraints.
+const events = await store.eventLog.getFromSequenceNumber(EventSequenceNumber.first);
+```
+
+`eventLog` and every sequence from `getEventSequence` append and read in memory with the same limits as `EventScenario.eventSequence`. A constraint applies to the sequences it names, or to every sequence when it names none. `eventTypes` and `constraints` list the selected event types and compiled constraints; `discover()` and `register()` do nothing. The members the kernel serves (`projections`, `reactors`, `reducers`, `readModels`, `unitOfWorkManager`, `patterns`, `jobs`, `webhooks`, `subscriptions`, `seeding`, `externalServices`, `identities`, `pii`, `failedPartitions` and `observers`) throw `UnsupportedEventStoreOperation` naming the member; use `ReactorScenario`, `ReadModelScenario` or a kernel-backed test for them. The optional members, such as `eventSources`, `branches` and `removeNamespace`, are not provided. Unlike the .NET `EventStoreForTesting`, which wires the real client managers to in-process services, this store covers appends and reads only.
+
 ## ReactorScenario: live event deliveries and recorded effects
 
 `ReactorScenario` shares the production reactor's handler discovery, per-event invocation boundary and returned-event normalization. Its input is the fixture-bounded `EventScenario`: each `given` or `when` call appends registered events and immediately delivers their serialized history in source-partition order. Reactor inputs are **client-serialized JSON, not kernel-normalized content**, so Guid casing and date-time spelling can differ from production (for example `Z` versus `+00:00`, or dropped `.000`). Compare Guids case-insensitively and dates as instants, not strings. `given.events` uses sequential single appends; `when.events` uses an atomic batch (including one event). Both await completion before returning. A returned event is **recorded, not appended or recursively delivered**. In production, returning an event type that the same reactor subscribes to delivers it back to the reactor; the scenario does not simulate that feedback loop.
