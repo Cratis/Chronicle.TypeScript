@@ -26,7 +26,7 @@ const fixture = JSON.parse(readFileSync(new URL('../../fixtures/constraints-igno
     fieldConstraintCases: Array<{ name: string; localSteps: number; operations: Operation[] }>;
     expected: Array<{ steps: Outcome[]; casingObservations: Observation[] }>;
 };
-const unmeasuredNeighbours = ['\u00c8', '\u00e8', '\u00d8', '\u00de', '\u00e0', '\u0300', '\u0302', '\u03c9', '\u1e9e', '\u6771', '\u4eac',
+const unmeasuredNeighbours = ['\u00c5', '\u00c8', '\u00e8', '\u00d8', '\u00de', '\u00e0', '\u0300', '\u0302', '\u03c9', '\u1e9e', '\u6771', '\u4eac',
     '\u{10400}', '\u{1f600}', '\ud83d', '\ude00', '\ude00\ud83d', '\u00c9\ud83d', '\u00c9\u6771'];
 
 function definition(type: Constructor, mode: 'ignoreCasing' | 'scoped' | 'removable' | 'composite' | 'overlapping', name = 'OracleFieldKey'): Constructor {

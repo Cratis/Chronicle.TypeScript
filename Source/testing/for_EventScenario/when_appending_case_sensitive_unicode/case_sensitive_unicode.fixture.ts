@@ -182,7 +182,7 @@ export function caseSensitiveUnicode(types: Types): void {
         for (const shape of ['scoped', 'composite', 'removable', 'overlapping', 'shared', 'multiple'] as const) {
             for (const value of candidates) rejectText(types, value, shape);
         }
-        for (const value of ['€', 'Ä']) rejectText(types, value, 'ignoreCasing');
+        for (const value of ['€', '京']) rejectText(types, value, 'ignoreCasing');
     });
     describe('when plain-string payloads use the shared measured alphabet', () => payloads(types));
 }

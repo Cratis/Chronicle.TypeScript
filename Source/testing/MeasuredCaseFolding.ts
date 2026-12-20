@@ -5,11 +5,14 @@ import type { ConstraintCapture } from '../events/constraints/ConstraintBuilder.
 
 // constraints-ignore-casing-measurements.json: only these non-ASCII inputs were measured against string.ToLowerInvariant.
 const measuredNonAsciiLower = new Map([
-    ['\u00c9', '\u00e9'], ['\u00df', '\u00df'], ['\u00e9', '\u00e9'], ['\u00f8', '\u00f8'],
-    ['\u0130', '\u0130'], ['\u0131', '\u0131'], ['\u0301', '\u0301'],
-    ['\u039b', '\u03bb'], ['\u03a3', '\u03c3'], ['\u03a9', '\u03c9'], ['\u03bb', '\u03bb'],
-    ['\u03c2', '\u03c2'], ['\u03c3', '\u03c3'], ['\u0416', '\u0436'], ['\u0436', '\u0436'],
-    ['\u2126', '\u03c9'], ['\u212a', 'k'], ['\u4e2d', '\u4e2d']
+    ['\u00c4', '\u00e4'], ['\u00c9', '\u00e9'], ['\u00df', '\u00df'], ['\u00e4', '\u00e4'],
+    ['\u00e9', '\u00e9'], ['\u00f8', '\u00f8'], ['\u0130', '\u0130'], ['\u0131', '\u0131'],
+    ['\u0141', '\u0142'], ['\u0142', '\u0142'], ['\u0301', '\u0301'], ['\u0308', '\u0308'],
+    ['\u0394', '\u03b4'], ['\u039b', '\u03bb'], ['\u03a3', '\u03c3'], ['\u03a9', '\u03c9'],
+    ['\u03b4', '\u03b4'], ['\u03bb', '\u03bb'], ['\u03c2', '\u03c2'], ['\u03c3', '\u03c3'],
+    ['\u0411', '\u0431'], ['\u0416', '\u0436'], ['\u0431', '\u0431'], ['\u0436', '\u0436'],
+    ['\u05e9', '\u05e9'], ['\u0639', '\u0639'], ['\u2126', '\u03c9'], ['\u212a', 'k'],
+    ['\u4e2d', '\u4e2d'], ['\u5b57', '\u5b57']
 ]);
 const provenAsciiScalar = /^[A-Za-z0-9 .@_:\-|{}$]$/;
 
