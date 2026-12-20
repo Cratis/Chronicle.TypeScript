@@ -1,8 +1,12 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { status } from '@grpc/grpc-js';
 import { EventTypeId } from '../events/EventTypeId.js';
+import { createLogger } from '../logging/createLogger.js';
+import type { IChronicleLogger } from '../logging/IChronicleLogger.js';
 import type { EventStoreSubscriptionDefinition } from './EventStoreSubscriptionDefinition.js';
+import type { IEventStoreSubscriptionBuilder } from './IEventStoreSubscriptionBuilder.js';
 import { ImplicitSubscriptionIdentifierInUse } from './ImplicitSubscriptionIdentifierInUse.js';
 import type { IEventStoreSubscriptions } from './IEventStoreSubscriptions.js';
 import type { ImplicitSubscription } from './resolveImplicitSubscriptions.js';
@@ -15,16 +19,26 @@ import type { ImplicitSubscription } from './resolveImplicitSubscriptions.js';
  * The kernel replaces a subscription by identifier, and other clients - another service, or an older replica during a
  * rolling deploy - may need event types this one does not know. Every send therefore carries the event types the kernel
  * already has for the subscription as well as what this client needs, so a subscription only ever widens. A subscription
- * with the identifier that reads another source store is not this one, and is never replaced.
+ * with the identifier that reads another source store is not this one, and is never replaced. When this client may not
+ * read the target store's subscriptions, it sends only what it needs, as clients did before, and warns once per source.
  *
- * It never removes a subscription: the kernel applies a removal after acknowledging it, so a later send could be erased
- * by it, and the subscription may be shared. The only narrowing is undoing what a rejected runtime registration added.
+ * It never removes or narrows a subscription: the kernel applies a removal after acknowledging it, so a later send could
+ * be erased by it, and another client may need what this one does not. A runtime registration the kernel rejects
+ * therefore leaves the event types it subscribed to in place; forwarding more event types than needed is harmless.
+ *
+ * Known limitation: the rewrite carries only event types, so it drops the named-tag filters and generation delivery of the
+ * existing definition, and event types this client does not know are sent with its first generation - as every send did
+ * before. Merging registrations in the kernel (Cratis/Chronicle#6547) is the real fix.
  */
 export class ImplicitSubscriptions {
     private readonly _contributions = new Map<string, readonly ImplicitSubscription[]>();
+    private readonly _warnedUnreadable = new Set<string>();
+    private readonly _logger: ReturnType<typeof createLogger>;
     private _sending: Promise<void> = Promise.resolve();
 
-    constructor(private readonly _subscriptions: IEventStoreSubscriptions) {}
+    constructor(private readonly _subscriptions: IEventStoreSubscriptions, logger?: IChronicleLogger) {
+        this._logger = createLogger('@cratis/chronicle/ImplicitSubscriptions', logger);
+    }
 
     /**
      * Replaces what a registration pass needs and sends the subscription to every source store anyone needs,
@@ -38,25 +52,20 @@ export class ImplicitSubscriptions {
     }
 
     /**
-     * Subscribes to the source stores a runtime registration needs, then registers it. When registration fails,
-     * its needs are withdrawn and each subscription it changed is sent again without the event types it added.
+     * Subscribes to the source stores a runtime registration needs, then registers it. When subscribing or registration
+     * fails, its needs are withdrawn so later sends do not carry them on its behalf; what the kernel acknowledged stays.
      * @param contributor - Identifies the runtime registration.
      * @param planned - The subscriptions the registration needs.
      * @param register - Registers the artifact once the subscriptions are acknowledged.
      */
     async registerWith(contributor: string, planned: readonly ImplicitSubscription[], register: () => Promise<void>): Promise<void> {
         if (planned.length === 0) return register();
-        // The event types each acknowledged subscription had on the kernel before this registration changed it.
-        const changed = new Map<string, Set<string>>();
         this._contributions.set(contributor, planned);
         try {
-            await this.send(planned.map(subscription => subscription.sourceEventStore), (source, before) => changed.set(source, before));
+            await this.send(planned.map(subscription => subscription.sourceEventStore));
             await register();
         } catch (error) {
             this._contributions.delete(contributor);
-            const withdrawn = addedEventTypes(planned, changed, this.union());
-            // Best effort: the registration error is what the caller needs; a later pass resends the union anyway.
-            if (withdrawn.size > 0) await this.send([...withdrawn.keys()], undefined, withdrawn).catch(() => undefined);
             throw error;
         }
     }
@@ -73,55 +82,53 @@ export class ImplicitSubscriptions {
         return union;
     }
 
-    private send(sources: readonly string[], acknowledged?: (source: string, before: Set<string>) => void, withdrawn?: Map<string, Set<string>>): Promise<void> {
+    private send(sources: readonly string[]): Promise<void> {
         // One at a time, each computing the union when it is sent, so an older union never lands after a newer one.
         const sending = this._sending.then(async () => {
             const union = this.union();
             const needed = [...new Set(sources)].filter(source => union.has(source)).sort();
             if (needed.length === 0) return;
-            const existing = new Map((await this._subscriptions.getAll()).map(definition => [definition.id.value, definition]));
+            const existing = await this.existing(needed);
             for (const source of needed) {
-                const before = existingEventTypes(source, existing.get(source));
-                const types = sendableEventTypes(union.get(source)!, before, withdrawn?.get(source));
-                await this._subscriptions.subscribe(source, source,
-                    builder => [...types].sort().forEach(type => builder.withEventType(new EventTypeId(type))));
-                acknowledged?.(source, before);
+                const existingTypes = existingEventTypes(source, existing.get(source));
+                await this._subscriptions.subscribe(source, source, builder => configure(builder, union.get(source)!, existingTypes));
             }
         });
         this._sending = sending.catch(() => undefined);
         return sending;
     }
+
+    private async existing(sources: readonly string[]): Promise<Map<string, EventStoreSubscriptionDefinition>> {
+        try {
+            return new Map((await this._subscriptions.getAll()).map(definition => [definition.id.value, definition]));
+        } catch (error) {
+            if (!isNotPermitted(error)) throw error;
+            for (const source of sources.filter(source => !this._warnedUnreadable.has(source))) {
+                this._warnedUnreadable.add(source);
+                this._logger.warn('Cannot read the subscriptions of the target store; subscribing with only the event types this client needs, which may replace those other clients need', { sourceEventStore: source });
+            }
+            return new Map();
+        }
+    }
 }
 
-/**
- * Gets the event types a registration added to each subscription it changed that nothing still needs. Only subscriptions
- * the kernel acknowledged were changed; one nothing else needs keeps its definition.
- * @param planned - The subscriptions the registration needed.
- * @param changed - The event types each changed subscription had before, by source store.
- * @param stillNeeded - What the remaining contributors need, by source store.
- * @returns The event types to withdraw, by source store.
- */
-function addedEventTypes(planned: readonly ImplicitSubscription[], changed: Map<string, Set<string>>, stillNeeded: Map<string, Set<string>>): Map<string, Set<string>> {
-    const withdrawn = new Map<string, Set<string>>();
-    for (const { sourceEventStore, eventTypes } of planned) {
-        const before = changed.get(sourceEventStore);
-        const needed = stillNeeded.get(sourceEventStore);
-        if (!before || !needed) continue;
-        withdrawn.set(sourceEventStore, new Set(eventTypes.map(type => type.value).filter(type => !before.has(type) && !needed.has(type))));
-    }
-    return withdrawn;
+function isNotPermitted(error: unknown): boolean {
+    const code = (error as { code?: unknown } | undefined)?.code;
+    return code === status.PERMISSION_DENIED || code === status.UNAUTHENTICATED;
 }
 
 function existingEventTypes(source: string, existing: EventStoreSubscriptionDefinition | undefined): Set<string> {
     if (existing && existing.sourceEventStore !== source) {
         throw new ImplicitSubscriptionIdentifierInUse(source, existing.sourceEventStore);
     }
+    // A definition without event types forwards none of them, so it adds nothing; it is not a wildcard.
     return new Set(existing?.eventTypes.map(type => type.id.value) ?? []);
 }
 
-function sendableEventTypes(needed: Set<string>, existing: Set<string>, withdrawn: Set<string> | undefined): Set<string> {
-    // A source needed without specific event types is subscribed with every event type this client knows.
-    if (needed.size === 0) return needed;
-    const kept = [...existing].filter(type => !withdrawn?.has(type));
-    return new Set([...needed, ...kept]);
+function configure(builder: IEventStoreSubscriptionBuilder, needed: Set<string>, existing: Set<string>): void {
+    // With no event types the builder subscribes to every event type this client knows. Adding the existing ones would make
+    // that list explicit and lose the fallback, so the fallback is expanded first: the builder's own result before any is added.
+    const own = needed.size === 0 && existing.size > 0 ? builder.build().eventTypes.map(type => type.id.value) : [...needed];
+    const types = new Set([...own, ...existing]);
+    [...types].sort().forEach(type => builder.withEventType(new EventTypeId(type)));
 }
