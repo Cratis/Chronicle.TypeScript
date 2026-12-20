@@ -9,7 +9,8 @@ import type {
     AppendManyOnceResponse as ContractsAppendManyOnceResponse,
     AppendManyResponse as ContractsAppendManyResponse,
     AppendOnceResponse as ContractsAppendOnceResponse,
-    AppendResponse as ContractsAppendResponse
+    AppendResponse as ContractsAppendResponse,
+    PageRequest
 } from '@cratis/chronicle.contracts';
 import { Constructor, JsonSerializer } from '@cratis/fundamentals';
 import { prepareSingleAppend } from './prepareSingleAppend.js';
@@ -739,17 +740,19 @@ export class EventSequence implements IEventSequence {
             setEventSourceId(span, filter?.eventSourceId, this._telemetry);
             if (request.from) setSequenceNumber(span, request.from.value);
             const eventTypeIds = this.joinEventTypeIds(filter?.eventTypes ?? []);
-            const response = await this._connection.eventSequences.page({
+            const pageRequest = {
                 EventStore: this._eventStoreName,
                 Namespace: this._namespace,
                 EventSequenceId: this.id.value,
                 ...window,
                 ...toPageFilters(eventTypeIds, filter)
-            }, options);
+            };
+            const response = await this._connection.eventSequences.page(pageRequest, options);
             const data = ensureQuerySuccess('get event sequence page', response)!;
             const events = data.Events.map(event => this.toClientAppendedEvent(event));
             if (empty) return { events: [], next: undefined, hasMore: false };
-            return toEventSequencePage(events, data.Next, window, onlyZero);
+            const page = toEventSequencePage(events, data.Next, window, onlyZero);
+            return this.verifyZeroContinuation(page, pageRequest, options);
         });
     }
 
@@ -1217,6 +1220,15 @@ export class EventSequence implements IEventSequence {
         setTelemetryAttribute(span, 'eventStore', this._eventStoreName);
         setTelemetryAttribute(span, 'namespace', this._namespace);
         setTelemetryAttribute(span, 'eventSequenceId', this.id.value);
+    }
+
+    private async verifyZeroContinuation(page: EventSequencePage, request: PageRequest, options?: { signal?: AbortSignal }): Promise<EventSequencePage> {
+        if (page.next?.value !== 0n) return page;
+
+        const { window } = toPageWindow({ count: 1, until: page.next });
+        const probe = await this._connection.eventSequences.page({ ...request, ...window }, options);
+        const firstMatch = ensureQuerySuccess('get event sequence page', probe)!.Events[0];
+        return firstMatch?.Context?.SequenceNumber === 0n ? page : { ...page, next: undefined, hasMore: false };
     }
 
     private observeSequenceRead<T>(

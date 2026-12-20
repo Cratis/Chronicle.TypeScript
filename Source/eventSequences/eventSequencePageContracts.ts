@@ -49,9 +49,9 @@ export function toEventSequencePage(events: AppendedEvent[], cursor: bigint, win
     if (onlyZero) {
         return { events: events.filter(event => event.context.sequenceNumber === 0n), next: undefined, hasMore: false };
     }
-    // A backward continuation from sequence one can be zero, which also encodes an absent cursor.
-    // A short page already reached the end, so only a full page can continue at zero.
-    const continuesAtZero = backward && events.length === window.Count && events.at(-1)?.context.sequenceNumber === 1n;
-    const next = cursor !== 0n || continuesAtZero ? new EventSequenceNumber(cursor) : undefined;
+    // Zero also encodes an absent cursor. Only a full backward page ending at one may continue
+    // at zero, and the caller must verify there is a match there before returning the page.
+    const mayContinueAtZero = backward && window.Until === 0n && events.length === window.Count && events.at(-1)?.context.sequenceNumber === 1n;
+    const next = cursor !== 0n || mayContinueAtZero ? new EventSequenceNumber(cursor) : undefined;
     return { events, next, hasMore: next !== undefined };
 }
