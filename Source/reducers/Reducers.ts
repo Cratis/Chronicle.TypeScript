@@ -167,10 +167,10 @@ export class Reducers implements IReducers {
         this._operations = new ObserverOperations(_eventStoreName, _namespace, _connection);
         this._logger = createLogger('@cratis/chronicle/reducers', _connection.logger);
         this._lifecycle = lifecycle;
-        this._unsubscribeDisconnected = lifecycle.onDisconnected(async () => {
-            this._logger.info('Disconnected — stopping all reducer observations');
-            this._registered = false;
-            this.disconnectAll();
+        this._unsubscribeDisconnected = lifecycle.onOwnerDisconnected(this, async owner => {
+            owner._logger.info('Disconnected — stopping all reducer observations');
+            owner._registered = false;
+            owner.disconnectAll();
         });
     }
 

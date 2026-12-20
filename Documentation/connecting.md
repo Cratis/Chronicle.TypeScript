@@ -87,6 +87,8 @@ chronicle+srv://[<client-id>:<client-secret>@]<service-host>[/?<option>=<value>&
 | `reactorResultHandler` | Not set | Handles values that reactors return; see [Reactors](./reactors.md). |
 | `telemetry` | Event source identifiers omitted | Per-client identifier privacy; see [Observability](./observability.md#privacy-options). |
 | `logger` | `diag` compatibility adapter | Per-client structured diagnostic sink; see [Observability](./observability.md#application-diagnostics). |
+| `defaultCallDeadline` | `60000` | Deadline in milliseconds for ordinary unary gRPC calls. Use `Infinity` to disable it. Streaming RPCs, caller-owned observer waits, bulk registration and other long-running kernel operations do not use this deadline. An expired write may already have been applied by the kernel; a deadline error does not make it safe to resend. |
+| `registrationMode` | `RegistrationMode.Inline` | Controls automatic store provisioning and [artifact registration](#short-lived-processes). |
 | `connectTimeout` | `10000` | Milliseconds the client waits for the kernel to answer the [compatibility check](#client-and-kernel-compatibility) on each new connection. Must be a whole number from 1 to 4294967295. A timeout fails that connection attempt, which is retried; it never skips the check. |
 | `multiplexObservation` | `true` | Reactors and reducers share one bidirectional stream to the kernel instead of opening one each, when the kernel advertises `multiplexed-observation` in its [compatibility check](#client-and-kernel-compatibility) answer. Set `false` to open one stream per reactor and reducer. Against a kernel that does not advertise it, or with `skipCompatibilityCheck=true`, the client always opens one stream each. |
 | `maxReceiveMessageSize` | `104857600` (100 MB) | Largest gRPC message, in bytes, the client accepts from the kernel. `null` leaves gRPC's own 4 MB default, which can refuse large read models. |
@@ -248,22 +250,39 @@ These waits match the .NET client and are not configurable.
 
 ## Short-lived processes
 
-For a CLI, script, or short-lived job, set `skipKeepAlive: true`:
+For a CLI, script, or short-lived job, use `ChronicleOptions.forShortLivedProcess`:
 
 ```typescript
-const client = new ChronicleClient(ChronicleOptions.development({ skipKeepAlive: true }));
-const store = await client.getEventStore('Library');
-// Append events or query the store. Dispose explicitly when you are finished.
-client.dispose();
+import { ChronicleClient, ChronicleOptions, RegistrationMode } from '@cratis/chronicle';
+
+const client = new ChronicleClient(ChronicleOptions.forShortLivedProcess('chronicle://localhost:35000', {
+    registrationMode: RegistrationMode.EventTypesOnly
+}));
+try {
+    const store = await client.getEventStore('Library');
+    // Append events or query the store.
+} finally {
+    client.dispose();
+}
 ```
 
-The connection-string alternative is `chronicle://localhost:35000?skipKeepAlive=true`. The default is `false`. Either the string or the options can enable it; an explicit `false` option does not override a `true` string value. Only the exact string value `true` enables it.
+The preset skips keep-alive and the health watchdog, and omits automatic registration of client-hosted reactors, reducers, and read-model reactors even if they're discovered. It does not skip the [compatibility check](#client-and-kernel-compatibility). Appends, reads, and explicitly opened watch streams remain available. A watch you open can keep the process alive until cancelled or disposed.
 
-This skips the kernel keep-alive stream and the periodic connection-health watchdog. Connection and artifact discovery still happen on the first operation, unary calls still connect and retry as usual, and explicit disposal still closes resources. Event types, projections (including model-bound projections), read models, appends, and queries remain available. Read-model `watch` and `createWatcher` streams remain available too; a watch you open intentionally keeps running until cancelled or disposed. Other caller-owned streams can also keep the process alive.
+Choose the registration mode with any options factory, or override it with the third argument to `getEventStore(name, namespace, mode)`:
 
-Client-hosted reactors and reducers require a long-running connection. With `skipKeepAlive`, any decorated reactor or reducer in the artifact provider is refused before channel creation, load-balancer probes, compatibility checks, or registration. This includes inactive reducers. `getEventStore()` rejects with `ClientObserversRequireKeepAlive`, whose `observerKind` and `observerId` identify the observer. Host these observers in a separate client without `skipKeepAlive`. Later direct registration is refused too. This option is not a way to run a reactor in a script or to force an exit while streams are open.
+| Mode | Automatic kernel registration |
+| --- | --- |
+| `Inline` (default) | Ensures the store exists and registers discovered artifacts. With the short-lived preset, only artifacts that don't require a client-hosted observer are registered. |
+| `EventTypesOnly` | Ensures the store exists and registers event types only. Provision any other artifacts separately. |
+| `AtDeployment` | Skips provisioning and artifact registration. The store and artifacts must already have been registered at deployment. |
 
-Without caller-owned streams, the skipped-mode client does not keep a process alive after its pending calls finish; `dispose()` remains the recommended way to close the channel deterministically.
+Existing callers using `skipKeepAlive: true` or `skipKeepAlive=true` directly still get `ClientObserversRequireKeepAlive` for discovered reactors or reducers. The preset opts into omitting those observers instead. Direct registration of client-hosted reactors or reducers still requires keep-alive; host them on a separate client.
+
+### Inspect store startup and evict handles
+
+`client.getStartupStatus(name, namespace, mode?)` reads a local snapshot for the exact store, namespace, and registration mode. Use the resolved namespace, not a namespace that still needs to pass through the namespace resolver. The state is `NotStarted` for an unknown handle, then `Connecting`, `Registering`, `Completed` or `Failed`. The snapshot includes pending artifact kinds, the time of the latest confirmed projection interaction, and the age in milliseconds of the oldest in-flight projection RPC, if any. `Completed` describes the client's registration pass; it does not mean observers are caught up.
+
+`client.evictEventStores()` forgets cached handles and their startup status. The next `getEventStore` creates a new handle. Eviction does not delete kernel data or close the shared connection, and previously returned handles are no longer registered automatically on reconnect.
 
 ## Connection diagnostics
 

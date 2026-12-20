@@ -48,7 +48,7 @@ export function resolveProjectionSubscriptions(projections: readonly ProjectionD
 }
 
 /** Plans external subscriptions for observers and projections, unifying interests by source store and event type id. */
-export function resolveImplicitSubscriptions(artifacts: IClientArtifactsProvider, currentStore: string, projections: readonly ProjectionDefinition[] = []):
+export function resolveImplicitSubscriptions(artifacts: Pick<IClientArtifactsProvider, 'eventTypes' | 'reactors' | 'reducers'>, currentStore: string, projections: readonly ProjectionDefinition[] = []):
     readonly ImplicitSubscription[] {
     const { eventTypes } = artifacts;
     const subscriptions: Interests = new Map();

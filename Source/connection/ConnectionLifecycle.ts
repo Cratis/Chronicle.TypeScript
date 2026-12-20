@@ -11,6 +11,9 @@ export type ReconnectRequestedHandler = (reason: string, error: unknown) => void
  * Represents the lifecycle state for a Chronicle connection.
  */
 export class ConnectionLifecycle {
+    private static readonly _disconnectCleanup = new FinalizationRegistry<{ handlers: WeakRef<Set<DisconnectedHandler>>; callback: DisconnectedHandler }>(
+        ({ handlers, callback }) => handlers.deref()?.delete(callback));
+
     private readonly _onConnected = new Set<ConnectedHandler>();
     private readonly _onDisconnected = new Set<DisconnectedHandler>();
     private readonly _onFailed = new Set<(error: Error) => Promise<void>>();
@@ -57,6 +60,21 @@ export class ConnectionLifecycle {
     onDisconnected(handler: DisconnectedHandler): () => void {
         this._onDisconnected.add(handler);
         return () => this._onDisconnected.delete(handler);
+    }
+
+    /** @internal Cleans up observations on disconnect without keeping a discarded owner alive. */
+    onOwnerDisconnected<T extends object>(owner: T, handle: (owner: T) => Promise<void>): () => void {
+        const reference = new WeakRef(owner);
+        const callback = async () => {
+            const current = reference.deref();
+            if (current) await handle(current);
+        };
+        const unsubscribe = this.onDisconnected(callback);
+        ConnectionLifecycle._disconnectCleanup.register(owner, { handlers: new WeakRef(this._onDisconnected), callback }, reference);
+        return () => {
+            ConnectionLifecycle._disconnectCleanup.unregister(reference);
+            unsubscribe();
+        };
     }
 
     /**
