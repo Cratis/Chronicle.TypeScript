@@ -31,6 +31,7 @@ import * as imports from './imports/index.js';
 import * as branches from './branches/index.js';
 
 export { ChronicleClient } from './ChronicleClient.js';
+export { CallDeadlineExceeded } from './connection/CallDeadlineExceeded.js';
 export { IncompatibleChronicleServer } from './connection/IncompatibleChronicleServer.js';
 export { RejectedChronicleCredentials } from './connection/RejectedChronicleCredentials.js';
 export { ClientObserversRequireKeepAlive } from './connection/ClientObserversRequireKeepAlive.js';
