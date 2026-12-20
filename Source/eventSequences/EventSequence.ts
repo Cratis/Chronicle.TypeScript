@@ -276,7 +276,7 @@ export class EventSequence implements IEventSequence {
             prepared.content = await this.enrichContent({ ...prepared, event: source.event });
         }
         const { eventType, correlationId, tags, causationChain } = prepared;
-        const namedTags = this._resolveEventTags(this.id, eventSourceId, event, prepared.namedTags);
+        const namedTags = this._resolveEventTags(this.id, eventSourceId, source.event, prepared.namedTags);
 
         const sequenceMetricAttributes = this.sequenceMetricAttributes;
         const metricAttributes = { ...sequenceMetricAttributes, [names.attributes.eventTypeId]: eventType.id.value };
