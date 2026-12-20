@@ -104,6 +104,7 @@ The scope, `diag` fallback, privacy options, and application/RPC behavior are un
 | `completeStream` | `chronicle.event_sequences.complete_stream` | `cratis.chronicle.client.event_sequence.complete_stream` |
 | `isStreamCompleted` | — | `cratis.chronicle.client.event_sequence.is_stream_completed` |
 | `getClosedStreams` | — | `cratis.chronicle.client.event_sequence.get_closed_streams` |
+| `verifyContent` | `chronicle.event_sequences.verify_content` | `cratis.chronicle.client.event_sequence.verify_content` |
 | `getEventStore` | `chronicle.client.get_event_store` | `cratis.chronicle.client.event_store.get` |
 | `getEventStores` | `chronicle.client.get_event_stores` | `cratis.chronicle.client.event_store.list` |
 | `getNamespaces` | `chronicle.event_store.get_namespaces` | `cratis.chronicle.client.event_store.get_namespaces` |

@@ -14,6 +14,7 @@ export const legacySpans = {
     redactForEventSource: 'chronicle.event_sequences.redact_for_event_source',
     copyForEventSource: 'chronicle.event_sequences.copy_for_event_source',
     completeStream: 'chronicle.event_sequences.complete_stream',
+    verifyContent: 'chronicle.event_sequences.verify_content',
     getEventStore: 'chronicle.client.get_event_store',
     getEventStores: 'chronicle.client.get_event_stores',
     getNamespaces: 'chronicle.event_store.get_namespaces'
@@ -36,6 +37,7 @@ export const conventionSpans = {
     completeStream: 'cratis.chronicle.client.event_sequence.complete_stream',
     isStreamCompleted: 'cratis.chronicle.client.event_sequence.is_stream_completed',
     getClosedStreams: 'cratis.chronicle.client.event_sequence.get_closed_streams',
+    verifyContent: 'cratis.chronicle.client.event_sequence.verify_content',
     getEventStore: 'cratis.chronicle.client.event_store.get',
     getEventStores: 'cratis.chronicle.client.event_store.list',
     getNamespaces: 'cratis.chronicle.client.event_store.get_namespaces'

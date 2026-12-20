@@ -27,6 +27,9 @@ export { ClosedStreamScopesNotSupported } from './ClosedStreamScopesNotSupported
 export { UnknownCompleteStreamError } from './UnknownCompleteStreamError.js';
 export { CompleteStreamError } from './CompleteStreamError.js';
 export { NamedTagsWithRegisteredEventSourceNotSupported } from './NamedTagsWithRegisteredEventSourceNotSupported.js';
+export { ContentVerificationResult } from './ContentVerificationResult.js';
+export { PreparedEvent } from './PreparedEvent.js';
+export { PreparedEventBelongsToAnotherSequence } from './PreparedEventBelongsToAnotherSequence.js';
 export type { CompleteStreamResult } from './CompleteStreamResult.js';
 export type { ConcurrencyScope } from './ConcurrencyScope.js';
 export { ConcurrencyScopeBuilder } from './ConcurrencyScopeBuilder.js';
