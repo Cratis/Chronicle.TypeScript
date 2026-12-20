@@ -54,6 +54,10 @@ import { mapConcurrencyViolation } from './mapConcurrencyViolation.js';
 import { DecisionReadTargetMismatch } from '../readModels/decisionReads/DecisionReadTargetMismatch.js';
 import { DecisionReadValidateOnlyNotSupported } from '../readModels/decisionReads/DecisionReadValidateOnlyNotSupported.js';
 import { CompensateOptions } from './CompensateOptions.js';
+import type { ClosedStream } from './ClosedStream.js';
+import { ClosedStreamScope } from './ClosedStreamScope.js';
+import { ClosedStreamScopesNotSupported } from './ClosedStreamScopesNotSupported.js';
+import { toClosedStream, toScopedCompleteStreamResult } from './closedStreamContracts.js';
 import { CompleteStreamError } from './CompleteStreamError.js';
 import { CompleteStreamResult } from './CompleteStreamResult.js';
 import { ConstraintViolation } from './ConstraintViolation.js';
@@ -733,7 +737,7 @@ export class EventSequence implements IEventSequence {
 
     /** @inheritdoc */
     async getPage(request: EventSequencePageRequest, options?: { signal?: AbortSignal }): Promise<EventSequencePage> {
-        return this.observeSequenceRead('getPage', PagedReadsNotSupported, async span => {
+        return this.observeSequenceOperation('getPage', PagedReadsNotSupported, async span => {
             const { window, onlyZero, empty } = toPageWindow(request);
             const { filter } = request;
             options?.signal?.throwIfAborted();
@@ -764,7 +768,7 @@ export class EventSequence implements IEventSequence {
     /** @inheritdoc */
     getMetadataAt(sequenceNumbers: Iterable<EventSequenceNumber>): Promise<Map<bigint, EventMetadata>>;
     async getMetadataAt(sequenceNumbers: EventSequenceNumber | Iterable<EventSequenceNumber>): Promise<EventMetadata | Map<bigint, EventMetadata> | undefined> {
-        return this.observeSequenceRead('getMetadataAt', EventMetadataReadsNotSupported, async span => {
+        return this.observeSequenceOperation('getMetadataAt', EventMetadataReadsNotSupported, async span => {
             if (sequenceNumbers instanceof EventSequenceNumber) {
                 setSequenceNumber(span, sequenceNumbers.value);
                 const metadata = await this.readMetadataAt([sequenceNumbers.value]);
@@ -792,7 +796,7 @@ export class EventSequence implements IEventSequence {
         eventSourceId?: string,
         filterEventTypes?: Constructor[]
     ): Promise<AppendedEvent[]> {
-        return this.observeSequenceRead('getFromSequenceNumberWithErasedProperties', ErasedPropertiesReadsNotSupported, async span => {
+        return this.observeSequenceOperation('getFromSequenceNumberWithErasedProperties', ErasedPropertiesReadsNotSupported, async span => {
             setSequenceNumber(span, sequenceNumber.value);
             setEventSourceId(span, eventSourceId, this._telemetry);
             const response = await this._connection.eventSequences.fromSequenceNumberWithErasedProperties({
@@ -1184,7 +1188,15 @@ export class EventSequence implements IEventSequence {
     }
 
     /** @inheritdoc */
-    async completeStream(eventStreamType: string, eventStreamId: string): Promise<CompleteStreamResult> {
+    completeStream(eventStreamType: string, eventStreamId: string): Promise<CompleteStreamResult>;
+    /** @inheritdoc */
+    completeStream(scope: ClosedStreamScope, expectedTailSequenceNumber?: EventSequenceNumber): Promise<CompleteStreamResult>;
+    async completeStream(scopeOrType: ClosedStreamScope | string, expectedTailOrId?: EventSequenceNumber | string): Promise<CompleteStreamResult> {
+        if (typeof scopeOrType !== 'string') {
+            return this.completeScopedStream(scopeOrType, expectedTailOrId as EventSequenceNumber | undefined);
+        }
+        const eventStreamType = scopeOrType;
+        const eventStreamId = expectedTailOrId as string;
         return observeOperation('completeStream', async span => {
             this.setSequenceAttributes(span);
             setTelemetryAttribute(span, 'eventStreamType', eventStreamType);
@@ -1214,13 +1226,59 @@ export class EventSequence implements IEventSequence {
         });
     }
 
+    private completeScopedStream(scope: ClosedStreamScope, expectedTail?: EventSequenceNumber): Promise<CompleteStreamResult> {
+        return this.observeSequenceOperation('completeStream', ClosedStreamScopesNotSupported, async () => {
+            // The proto3 serializer omits zero, which the kernel would treat as no tail guard.
+            if (expectedTail?.value === 0n) throw new RangeError('Expected tail sequence number zero cannot be represented for scoped stream completion.');
+            const response = await this._connection.eventSequences.completeStreamScope({
+                ...this.closedStreamRequest(scope),
+                ExpectedTailSequenceNumber: expectedTail?.value
+            });
+            return toScopedCompleteStreamResult(ensureCommandResponse('complete stream scope', response));
+        });
+    }
+
+    /** @inheritdoc */
+    isStreamCompleted(eventStreamType: string, eventStreamId: string): Promise<boolean>;
+    /** @inheritdoc */
+    isStreamCompleted(scope: ClosedStreamScope): Promise<boolean>;
+    isStreamCompleted(scopeOrType: ClosedStreamScope | string, eventStreamId?: string): Promise<boolean> {
+        const scope = typeof scopeOrType === 'string'
+            ? ClosedStreamScope.forStream(scopeOrType || 'All', eventStreamId || 'Default')
+            : scopeOrType;
+        return this.observeSequenceOperation('isStreamCompleted', ClosedStreamScopesNotSupported, async () => {
+            const response = await this._connection.eventSequences.isStreamScopeCompleted(this.closedStreamRequest(scope));
+            return ensureQuerySuccess('check stream completion', response)!.IsCompleted;
+        });
+    }
+
+    /** @inheritdoc */
+    getClosedStreams(within?: ClosedStreamScope): Promise<ClosedStream[]> {
+        return this.observeSequenceOperation('getClosedStreams', ClosedStreamScopesNotSupported, async () => {
+            const response = await this._connection.eventSequences.closedStreams(this.closedStreamRequest(within));
+            return ensureQuerySuccess('get closed streams', response).map(toClosedStream);
+        });
+    }
+
+    private closedStreamRequest(scope?: ClosedStreamScope) {
+        return {
+            EventStore: this._eventStoreName,
+            Namespace: this._namespace,
+            EventSequenceId: this.id.value,
+            EventSourceId: scope?.eventSourceId ?? '',
+            EventSourceType: scope?.eventSourceType ?? '',
+            EventStreamType: scope?.eventStreamType ?? '',
+            EventStreamId: scope?.eventStreamId ?? ''
+        };
+    }
+
     private setSequenceAttributes(span: Span): void {
         setTelemetryAttribute(span, 'eventStore', this._eventStoreName);
         setTelemetryAttribute(span, 'namespace', this._namespace);
         setTelemetryAttribute(span, 'eventSequenceId', this.id.value);
     }
 
-    private observeSequenceRead<T>(
+    private observeSequenceOperation<T>(
         operation: keyof typeof names.conventionSpans,
         unsupported: new () => Error,
         read: (span: Span) => Promise<T>

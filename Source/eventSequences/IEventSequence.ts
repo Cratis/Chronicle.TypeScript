@@ -10,6 +10,8 @@ import type { ImportResult } from '../imports/ImportResult.js';
 import { AppendedEventWithResult } from './AppendedEventWithResult.js';
 import { AppendOptions } from './AppendOptions.js';
 import { CompensateOptions } from './CompensateOptions.js';
+import type { ClosedStream } from './ClosedStream.js';
+import type { ClosedStreamScope } from './ClosedStreamScope.js';
 import { CompleteStreamResult } from './CompleteStreamResult.js';
 import { EventForEventSourceId } from './EventForEventSourceId.js';
 import { AppendResult } from './AppendResult.js';
@@ -404,4 +406,40 @@ export interface IEventSequence {
      * results in a constraint violation of type `StreamClosed`.
      */
     completeStream(eventStreamType: string, eventStreamId: string): Promise<CompleteStreamResult>;
+
+    /**
+     * Completes the streams matching a nonempty scope of event dimensions.
+     * @param scope - The event dimensions to close.
+     * @param expectedTailSequenceNumber - If supplied, completes only if the scope's current tail matches this sequence number.
+     * @returns The sequence number at completion on success, or the reason completion was refused.
+     * @throws RangeError When an expected tail of zero cannot be represented by the wire contract.
+     * @throws ClosedStreamScopesNotSupported When the kernel does not support scoped completion.
+     * @throws UnknownCompleteStreamError When the kernel reports an unrecognized refusal.
+     */
+    completeStream(scope: ClosedStreamScope, expectedTailSequenceNumber?: EventSequenceNumber): Promise<CompleteStreamResult>;
+
+    /**
+     * Checks whether a stream is completed, using `All` and `Default` for empty type and identifier respectively.
+     * @param eventStreamType - The stream's type.
+     * @param eventStreamId - The stream's identifier within the type.
+     * @returns Whether the stream is completed.
+     * @throws ClosedStreamScopesNotSupported When the kernel does not support the query.
+     */
+    isStreamCompleted(eventStreamType: string, eventStreamId: string): Promise<boolean>;
+
+    /**
+     * Checks whether the supplied scope is completed.
+     * @param scope - The event dimensions to check.
+     * @returns Whether the scope is completed.
+     * @throws ClosedStreamScopesNotSupported When the kernel does not support the query.
+     */
+    isStreamCompleted(scope: ClosedStreamScope): Promise<boolean>;
+
+    /**
+     * Lists recorded closures within an optional scope.
+     * @param within - The dimensions to filter on; omit to list all closures in the sequence.
+     * @returns Matching manual and event-owned closures.
+     * @throws ClosedStreamScopesNotSupported When the kernel does not support the query.
+     */
+    getClosedStreams(within?: ClosedStreamScope): Promise<ClosedStream[]>;
 }
