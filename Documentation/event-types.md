@@ -32,6 +32,8 @@ class OrderShipped {
 
 `@publishTo` selects where a [projection or reducer targeting this event type](./read-models.md#publish-events-instead-of-storing-read-models) writes its output. It doesn't change where a manual append goes. The outbox accepts only public event types, and the event log is not a valid publication target. To publish to another sequence, pass its ID, for example `@publishTo('shipping-audit')`.
 
+The kernel refuses to append a public event type to the event log. Before you add `@publicEvent`, or `@publishTo` together with an owned `@eventStore`, to an event type, make sure your application no longer appends it to the event log: once the type registers as public, those appends fail at runtime.
+
 Unlike .NET, which implicitly sends event-type targets to the outbox, the TypeScript client requires `@publishTo`. Omit it to keep the existing read-model sink. Changing that default is reserved for a major release.
 
 ## Original and delivered generations
