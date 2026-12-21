@@ -19,17 +19,32 @@ import { noArtifacts } from '../../../for_TriggerRegistry/given/an_event_store.j
 @eventType('order-shipped')
 export class OrderShipped {}
 
+class OrderDetails {
+    placedAt = new Date(0);
+
+    date(): string {
+        return this.placedAt.toISOString();
+    }
+}
+
 @trigger('order-placed')
-export class OrderPlaced {}
+export class OrderPlaced {
+    orderId = '';
+    details = new OrderDetails();
+
+    describe(): string {
+        return `${this.orderId} at ${this.details.date()}`;
+    }
+}
 
 /** What the discovered handler saw, and whether it should keep running until released. */
-export const handled: { trigger: unknown; id: string; context: OccurrenceContext }[] = [];
+export const handled: { description: string; id: string; context: OccurrenceContext }[] = [];
 export const gate = { block: false, releases: [] as (() => void)[] };
 
 @occurrenceHandler(OrderPlaced)
 export class OrderPlacedHandler {
-    handle(payload: unknown, context: OccurrenceContext): Promise<void> | void {
-        handled.push({ trigger: payload, id: context.id, context });
+    handle(payload: OrderPlaced, context: OccurrenceContext): Promise<void> | void {
+        handled.push({ description: payload.describe(), id: context.id, context });
         if (gate.block) return new Promise<void>(resolve => gate.releases.push(resolve));
     }
 }

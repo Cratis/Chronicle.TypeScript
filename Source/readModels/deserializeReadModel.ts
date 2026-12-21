@@ -72,11 +72,16 @@ function restore<T>(type: Constructor<T>, stored: Record<string, unknown> | null
     return instance;
 }
 
+/** @internal Restores both @field-decorated members and other declared members from a JSON payload. */
+export function deserializeTypedPayload<T>(type: Constructor<T>, json: string): T {
+    return restore(type, JSON.parse(json) as Record<string, unknown> | null);
+}
+
 /** Restores declared model members not covered by Fundamentals' @field-based deserializer. */
 export function deserializeReadModel<TReadModel>(readModelType: Constructor<TReadModel>, json: string): TReadModel {
     if (!json) {
         return Object.create(readModelType.prototype) as TReadModel;
     }
 
-    return restore(readModelType, JSON.parse(json) as Record<string, unknown> | null);
+    return deserializeTypedPayload(readModelType, json);
 }

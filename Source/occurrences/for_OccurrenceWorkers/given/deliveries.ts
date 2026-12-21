@@ -9,6 +9,10 @@ import type { OccurrenceDeliveryEnvironment } from '../../OccurrenceDeliveryEnvi
 import type { OccurrenceDeliveryScope } from '../../OccurrenceDeliveryScope.js';
 import type { a_delivery_kernel } from './a_delivery_kernel.js';
 
+export class OrderPlaced {
+    orderId = '';
+}
+
 export const scope: OccurrenceDeliveryScope = { applicationScope: false, namespace: 'tenant-a' };
 
 /** The delivery environment of a kernel; the clock follows the fake timers of the spec. */

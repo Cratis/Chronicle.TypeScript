@@ -13,6 +13,7 @@ import { OccurrenceWorker } from './OccurrenceWorker.js';
 /** @internal A trigger and the handler type that receives its occurrences. */
 export interface OccurrenceHandlerBinding {
     readonly trigger: string;
+    readonly triggerType: Constructor;
     readonly handler: Constructor;
 }
 
@@ -65,8 +66,8 @@ export class OccurrenceWorkers {
         const environment = this._environment();
         if (bindings.length === 0 || !environment) return;
         const controller = new AbortController();
-        const workers = bindings.map(({ trigger, handler }) => new OccurrenceWorker(environment, trigger, this._scope,
-            new OccurrenceAttempt(environment, this._scope, handler, this._activation)));
+        const workers = bindings.map(({ trigger, triggerType, handler }) => new OccurrenceWorker(environment, trigger, this._scope,
+            new OccurrenceAttempt(environment, this._scope, triggerType, handler, this._activation)));
         const logger = createLogger('@cratis/chronicle/occurrences', environment.logger);
         const finished = runInBackgroundContext(() => Promise.all(workers.map(worker => worker.run(controller.signal)))
             .then(() => undefined, error => logger.error('Occurrence worker stopped unexpectedly', { error })));

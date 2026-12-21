@@ -6,7 +6,7 @@ import { ConnectionLifecycle } from '../../connection/ConnectionLifecycle.js';
 import { OccurrenceAttempt } from '../OccurrenceAttempt.js';
 import { OccurrenceWorker } from '../OccurrenceWorker.js';
 import { a_delivery_kernel, aClaim } from '../for_OccurrenceWorkers/given/a_delivery_kernel.js';
-import { aHandler, anEnvironment, scope } from '../for_OccurrenceWorkers/given/deliveries.js';
+import { OrderPlaced, aHandler, anEnvironment, scope } from '../for_OccurrenceWorkers/given/deliveries.js';
 
 describe('when a worker is attached', () => {
     beforeEach(() => vi.useFakeTimers());
@@ -20,7 +20,7 @@ describe('when a worker is attached', () => {
         kernel.claims.push(aClaim());
         const stop = new AbortController();
 
-        const run = new OccurrenceWorker(environment, 'order-placed', scope, new OccurrenceAttempt(environment, scope, handler.type)).run(stop.signal);
+        const run = new OccurrenceWorker(environment, 'order-placed', scope, new OccurrenceAttempt(environment, scope, OrderPlaced, handler.type)).run(stop.signal);
         await vi.advanceTimersByTimeAsync(0);
 
         expect(kernel.operationsNamed('observeOccurrences')).toEqual([{
