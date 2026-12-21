@@ -202,7 +202,13 @@ export class EventStore implements IEventStore {
                 this.unitOfWorkManager, resolveConstraintMessage, _telemetry, this.eventSources, _eventEnrichmentProviders, _concurrencyScopeStrategy, this._resolveEventTags),
             readModelReactorActivator, readModelReactorResultHandler, readModelReactorOnError, _connection.logger);
         this.jobs = new Jobs(name.value, namespace.value, _connection);
-        this.occurrences = this._occurrences = new Occurrences(name.value, namespace.value, _connection, _artifacts);
+        this.occurrences = this._occurrences = new Occurrences(name.value, namespace.value, _connection, _artifacts, {
+            lifecycle,
+            logger: _connection.logger,
+            activator: artifactActivator,
+            enabled: () => !this._isShortLivedProcess,
+            store: () => ({ eventStore: this, readModels: this.readModels })
+        });
         this.patterns = new Patterns(name.value, namespace.value, _connection);
         this.webhooks = new Webhooks(name.value, _connection, this.eventTypes, artifacts);
         this.subscriptions = new EventStoreSubscriptions(this.eventTypes, name.value, _connection);
@@ -376,6 +382,7 @@ export class EventStore implements IEventStore {
     disposeObservations(): void {
         (this.reactors as Reactors).dispose();
         (this.reducers as Reducers).dispose();
+        this._occurrences.dispose();
         this.readModelReactors.stop();
         (this.readModels as ReadModels).dispose();
     }

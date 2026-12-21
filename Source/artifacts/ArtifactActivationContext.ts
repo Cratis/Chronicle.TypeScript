@@ -4,6 +4,7 @@
 import type { ReplayState } from '@cratis/chronicle.contracts';
 import type { EventContext } from '../events/EventContext.js';
 import type { IEventStore } from '../IEventStore.js';
+import type { OccurrenceContext } from '../occurrences/OccurrenceContext.js';
 import type { IReadModels } from '../readModels/IReadModels.js';
 import type { ArtifactKind } from './ArtifactKind.js';
 import { ArtifactDelivery } from './ArtifactDelivery.js';
@@ -34,4 +35,9 @@ export type ArtifactActivationContext = {
     readonly delivery: ArtifactDelivery.ReplayNotification;
     /** The replay transition being notified. */
     readonly replayState: ReplayState;
+} | {
+    /** Identifies the delivery of one claimed occurrence to an occurrence handler. */
+    readonly delivery: ArtifactDelivery.Occurrence;
+    /** The context the handler receives; its signal aborts when the lease is lost or the session ends. */
+    readonly occurrence: OccurrenceContext;
 });

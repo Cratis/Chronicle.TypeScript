@@ -5,10 +5,12 @@ import { IClientArtifactsProvider } from './IClientArtifactsProvider.js';
 import { getReadModelReactorMetadata } from '../readModels/readModelReactor.js';
 import { getReactorMetadata } from '../reactors/reactor.js';
 import { getReducerMetadata } from '../reducers/reducer.js';
+import { getOccurrenceHandlerTrigger } from '../occurrences/occurrenceHandler.js';
+import { getTriggerMetadata } from '../occurrences/trigger.js';
 import { ClientObserversRequireKeepAlive } from '../connection/ClientObserversRequireKeepAlive.js';
 
 /** Refuse client-hosted observers before any network or registration side effects. */
-export function refuseClientHostedObservers(artifacts: Pick<IClientArtifactsProvider, 'reactors' | 'reducers' | 'readModelReactors'>): void {
+export function refuseClientHostedObservers(artifacts: Pick<IClientArtifactsProvider, 'reactors' | 'reducers' | 'readModelReactors' | 'occurrenceHandlers'>): void {
     const readModelReactor = artifacts.readModelReactors?.map(getReadModelReactorMetadata).find(metadata => metadata !== undefined);
     if (readModelReactor) throw new ClientObserversRequireKeepAlive('Reactor', readModelReactor.id);
 
@@ -17,4 +19,10 @@ export function refuseClientHostedObservers(artifacts: Pick<IClientArtifactsProv
 
     const reducer = artifacts.reducers.map(getReducerMetadata).find(metadata => metadata !== undefined);
     if (reducer) throw new ClientObserversRequireKeepAlive('Reducer', reducer.id.value);
+
+    for (const handler of artifacts.occurrenceHandlers ?? []) {
+        const trigger = getOccurrenceHandlerTrigger(handler);
+        const metadata = trigger && getTriggerMetadata(trigger);
+        if (metadata) throw new ClientObserversRequireKeepAlive('OccurrenceHandler', metadata.id);
+    }
 }

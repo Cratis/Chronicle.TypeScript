@@ -4,5 +4,6 @@
 /** The reason an artifact is activated. */
 export enum ArtifactDelivery {
     Events = 'events',
-    ReplayNotification = 'replayNotification'
+    ReplayNotification = 'replayNotification',
+    Occurrence = 'occurrence'
 }
