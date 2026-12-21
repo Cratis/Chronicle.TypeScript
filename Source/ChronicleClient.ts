@@ -428,7 +428,8 @@ export class ChronicleClient implements IChronicleClient {
     }
 
     /**
-     * Records and observes per-process shutdown before transport disposal. Does nothing for application activations.
+     * Records per-process shutdown before transport disposal. When hosting a shutdown handler, waits for the occurrence
+     * to complete, be quarantined, or be skipped. Does nothing for application activations.
      * @param signal - Cancels graceful shutdown if the host cannot keep waiting.
      */
     async stopActivation(signal?: AbortSignal): Promise<void> {

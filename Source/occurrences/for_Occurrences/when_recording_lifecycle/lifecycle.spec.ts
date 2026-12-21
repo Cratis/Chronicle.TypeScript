@@ -7,6 +7,8 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ConnectionLifecycle } from '../../../connection/ConnectionLifecycle.js';
 import { ChronicleClient } from '../../../ChronicleClient.js';
 import { ChronicleOptions } from '../../../ChronicleOptions.js';
+import { ChronicleLogLevel } from '../../../logging/ChronicleLogLevel.js';
+import type { IChronicleLogger } from '../../../logging/IChronicleLogger.js';
 import { RegistrationMode } from '../../../RegistrationMode.js';
 import * as occurrences from '../../index.js';
 import { noArtifacts } from '../../for_TriggerRegistry/given/an_event_store.js';
@@ -36,8 +38,10 @@ vi.mock('../../../connection/KernelKeepAlive', () => ({ KernelKeepAlive: class {
 const ok = { IsAuthorized: true, ValidationResults: [], ExceptionMessages: [] };
 const shutdownObservation = (request: ObserveOccurrencesRequest) => request.Trigger === 'shutdown' && !request.WakeOnly;
 
-function given({ id, perProcess, allNamespaces, missing, status = OccurrenceIngressStatus.OCCURRENCE_INGRESS_STATUS_Recorded }: {
+function given({ id, perProcess, allNamespaces, missing, status = OccurrenceIngressStatus.OCCURRENCE_INGRESS_STATUS_Recorded,
+    shutdownState = OccurrenceState.Completed, logger }: {
     id?: string; perProcess?: boolean; allNamespaces?: boolean; missing?: 'capability' | 'RPC'; status?: OccurrenceIngressStatus;
+    shutdownState?: OccurrenceState; logger?: IChronicleLogger;
 } = {}) {
     vi.resetAllMocks();
     transport.capability.mockResolvedValue(missing !== 'capability');
@@ -50,8 +54,7 @@ function given({ id, perProcess, allNamespaces, missing, status = OccurrenceIngr
             const activation = transport.record.mock.calls.at(-1)![0].ActivationId as string;
             const parts = request.ApplicationScope ? ['shutdown', activation] : ['shutdown', activation, request.Namespace];
             const id = createHash('sha256').update(parts.map(part => `${part.length}:${part}|`).join('')).digest('hex').toUpperCase();
-            yield { ...ok, Data: [anOccurrence({ Id: id, Trigger: 'shutdown', Kind: OccurrenceKind.Shutdown, State: OccurrenceState.Completed })] };
-            return;
+            yield { ...ok, Data: [anOccurrence({ Id: id, Trigger: 'shutdown', Kind: OccurrenceKind.Shutdown, State: shutdownState })] };
         }
         if (signal.aborted) return;
         await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
@@ -63,7 +66,7 @@ function given({ id, perProcess, allNamespaces, missing, status = OccurrenceIngr
     @occurrenceHandler(Startup) class StartupHandler { handle() {} }
     @occurrenceHandler(Shutdown) class ShutdownHandler { handle() {} }
     const client = new ChronicleClient(ChronicleOptions.fromConnectionString('chronicle://localhost:35000', {
-        discoveryPatterns: [], registrationMode: RegistrationMode.Inline, activationId: id,
+        discoveryPatterns: [], registrationMode: RegistrationMode.Inline, activationId: id, logger,
         activationScope: perProcess ? 'perProcess' : 'application', lifecycleScope: allNamespaces ? 'allNamespaces' : 'application',
         clientArtifactsProvider: { ...noArtifacts, triggers: [CustomJob], occurrenceHandlers: [StartupHandler, ShutdownHandler, CustomJobHandler] }
     }));
@@ -147,6 +150,22 @@ describe('recording lifecycle occurrences', () => {
         expect(ids[0]).not.toBe('');
         expect(new Set(ids).size).toBe(1);
         expect(transport.observe.mock.calls.filter(([request]: [ObserveOccurrencesRequest]) => shutdownObservation(request))).toHaveLength(2);
+    });
+
+    it.each([
+        [OccurrenceState.Quarantined, 'Quarantined'],
+        [OccurrenceState.Skipped, 'Skipped']
+    ] as const)('finishes shutdown in state %s without an abort signal', async (shutdownState, state) => {
+        const log = vi.fn();
+        const client = given({ perProcess: true, shutdownState, logger: { log } });
+        await client.getEventStore('store');
+
+        await expect(client.stopActivation()).resolves.toBeUndefined();
+
+        expect(log).toHaveBeenCalledWith(expect.objectContaining({
+            level: ChronicleLogLevel.Warn,
+            attributes: expect.objectContaining({ eventStore: 'store', state })
+        }));
     });
 
     it.each(['host abort', 'dispose', 'terminal failure'] as const)('ends a blocked shutdown observation on %s', async ending => {
