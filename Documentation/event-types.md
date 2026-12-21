@@ -16,7 +16,7 @@ Once the type is registered, [append an instance to the event log](./event-log.m
 
 ## Public events and the outbox
 
-Use `@publicEvent` to include an event type in the store's public contract. The client registers it with public visibility. Other event types keep the kernel's unspecified visibility unless they opt into publication and declare the publishing store with `@eventStore`.
+Use `@publicEvent` to include an event type in the store's public contract. The client registers it with public visibility. Other event types register as private unless they opt into publication and declare the publishing store with `@eventStore`. The kernel refuses manual outbox appends of private event types.
 
 ```typescript
 import { EventSequenceId, eventType, publicEvent, publishTo } from '@cratis/chronicle';

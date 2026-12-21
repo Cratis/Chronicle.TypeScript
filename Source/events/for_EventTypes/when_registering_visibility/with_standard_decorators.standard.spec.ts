@@ -37,8 +37,8 @@ describe('when registering event types with and without public visibility', () =
         expect(registerEventTypes.mock.calls[0][0].Types.map(type => [type.Type?.Id, type.Visibility])).toEqual([
             ['OrderShipped', EventTypeVisibility.Public],
             ['OrderDelivered', EventTypeVisibility.Public],
-            ['OrderPlaced', EventTypeVisibility.Unspecified],
-            ['OrderReshipped', EventTypeVisibility.Unspecified]
+            ['OrderPlaced', EventTypeVisibility.Private],
+            ['OrderReshipped', EventTypeVisibility.Private]
         ]);
     });
 });
