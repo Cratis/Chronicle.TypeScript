@@ -18,6 +18,10 @@ import { clientVersion } from './connection/clientVersion.js';
 import { KernelKeepAlive } from './connection/KernelKeepAlive.js';
 import { EventStore } from './EventStore.js';
 import { ImplicitSubscriptions } from './eventStoreSubscriptions/ImplicitSubscriptions.js';
+import { FederationEnrollments } from './federation/FederationEnrollments.js';
+import { FederationPolicies } from './federation/FederationPolicies.js';
+import type { IFederationEnrollments } from './federation/IFederationEnrollments.js';
+import type { IFederationPolicies } from './federation/IFederationPolicies.js';
 import type { BranchName } from './branches/BranchName.js';
 import { EventStoreName } from './EventStoreName.js';
 import { EventStoreNamespaceName } from './EventStoreNamespaceName.js';
@@ -88,6 +92,12 @@ export class ChronicleClient implements IChronicleClient {
     /** How long a session must stay up before losing it starts the wait between session reconnects over. */
     private static readonly _healthySessionMs = 30_000;
 
+    /** Hosted federation enrollment operations on the connected kernel. */
+    readonly federation: IFederationEnrollments & Pick<FederationEnrollments, 'configureDial'>;
+
+    /** Hosted federation policies and link status on the connected kernel. */
+    readonly federationPolicies: IFederationPolicies;
+
     private readonly _connection: ChronicleConnection;
     private readonly _stores = new Map<string, EventStore>();
     private readonly _opening = new Map<string, Promise<EventStore>>();
@@ -139,6 +149,13 @@ export class ChronicleClient implements IChronicleClient {
             multiplexObservation: options.multiplexObservation,
             authentication: options.authentication
         });
+
+        const federation = async () => {
+            await this.ensureConnected();
+            return this._connection.federation;
+        };
+        this.federation = new FederationEnrollments(federation);
+        this.federationPolicies = new FederationPolicies(federation);
 
         this._logger.info('Created Chronicle client', {
             serverAddress: `${options.connectionString.serverAddress.host}:${options.connectionString.serverAddress.port}`,

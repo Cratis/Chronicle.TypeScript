@@ -5,6 +5,7 @@ import type { NamedTag } from '../events/NamedTag.js';
 import { EventStoreName } from '../EventStoreName.js';
 import { EventStoreSubscriptionDefinition } from './EventStoreSubscriptionDefinition.js';
 import { EventStoreSubscriptionId } from './EventStoreSubscriptionId.js';
+import type { EventStoreSubscriptionReadiness } from './EventStoreSubscriptionReadiness.js';
 import { IEventStoreSubscriptionBuilder } from './IEventStoreSubscriptionBuilder.js';
 
 /** Internal hook that verifies filter support before returning a writer for an implicit send. */
@@ -33,6 +34,18 @@ export interface IEventStoreSubscriptions {
      * @param subscriptionId - The subscription identifier to remove.
      */
     unsubscribe(subscriptionId: EventStoreSubscriptionId | string): Promise<void>;
+
+    /**
+     * Waits until a subscription listens to its event types. Subscribing does not fail when a subscription is not
+     * listening yet, so call this before publishing events the subscription must receive. Optional so that existing
+     * implementations keep compiling; the client's own implementation always provides it.
+     * @param subscriptionId - The subscription to wait for.
+     * @param timeoutMs - The longest time to wait, in milliseconds. The kernel caps it at its configured subscription
+     * readiness timeout; zero answers {@link EventStoreSubscriptionReadiness.NotReady} without checking.
+     * @returns The {@link EventStoreSubscriptionReadiness}; {@link EventStoreSubscriptionReadiness.Unknown} when the
+     * kernel predates the check, which does not mean the subscription is ready.
+     */
+    waitUntilReady?(subscriptionId: EventStoreSubscriptionId | string, timeoutMs: number): Promise<EventStoreSubscriptionReadiness>;
 
     /**
      * Gets all subscriptions registered for this event store.

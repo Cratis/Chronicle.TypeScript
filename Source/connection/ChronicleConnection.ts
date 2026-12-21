@@ -18,6 +18,7 @@ import {
     EventTypesDefinition,
     ExternalServicesDefinition,
     FailedPartitionsDefinition,
+    FederationDefinition,
     IdentitiesDefinition,
     ImportsDefinition,
     JobsDefinition,
@@ -302,6 +303,10 @@ export class ChronicleConnection implements ChronicleServices {
         return this._services.imports;
     }
 
+    get federation() {
+        return this._services.federation;
+    }
+
     get connections(): ConnectionServiceClient {
         return this._connections;
     }
@@ -438,6 +443,8 @@ export class ChronicleConnection implements ChronicleServices {
         const deadlineAwareClients = this._callDeadline ? clients.use(this._callDeadline.middleware) : clients;
         const tracedClients = deadlineAwareClients.use(traceContextMiddleware);
         const factory = tracedClients.use(this.createAuthMiddleware(tokenProvider));
+        // A failed federation write can have an unknown outcome. Authenticate, but never resend it.
+        const federationFactory = tracedClients.use(this.createAuthMiddleware(tokenProvider, neverResend));
         this._connections = factory.create(ConnectionServiceDefinition, this._channel);
         this._compatibility = new CompatibilityPreflight(this._connections, this._options.connectTimeout ?? 10_000, this._connectionString.skipCompatibilityCheck);
         const eventSequenceFactory = factory.use(this._compatibility.middleware());
@@ -473,7 +480,8 @@ export class ChronicleConnection implements ChronicleServices {
             server: factory.create(ServerDefinition, this._channel),
             compliance: factory.create(ComplianceDefinition as any, this._channel) as any,
             externalServices: factory.create(ExternalServicesDefinition, this._channel),
-            imports: factory.create(ImportsDefinition, this._channel)
+            imports: factory.create(ImportsDefinition, this._channel),
+            federation: federationFactory.create(FederationDefinition, this._channel)
         };
         // Published in the same synchronous step as the channel and clients it identifies.
         this._transportGeneration++;
@@ -719,6 +727,9 @@ async function* rejectWithoutRetry(error: unknown, { options, tokenProvider, tok
     }
     throwUnauthenticated(error, tokenFailure);
 }
+
+/** Never resends a rejected call. */
+const neverResend: RejectedCallHandler = (_call, error, attempt) => rejectWithoutRetry(error, attempt);
 
 /** Handles a failed call: an unauthenticated unary call is retried once with a refreshed token, other failures are rethrown. */
 async function* retryUnauthenticated<Request, Response>(

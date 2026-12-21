@@ -265,6 +265,17 @@ When projections, reactors or reducers read events from another event store, the
 - A subscription with that name reads another store: `ImplicitSubscriptionIdentifierInUse`.
 - The subscription is constrained by named tags, source namespaces or pinned generation delivery, which the client cannot express: `ImplicitSubscriptionIsConstrained`.
 
+A subscription is added even when it does not listen to its event types yet; the kernel logs a warning instead of failing the registration. When you must know a subscription listens before you publish events it has to forward, wait for it:
+
+```typescript
+const readiness = await eventStore.subscriptions.waitUntilReady!('orders-from-fulfillment', 5_000);
+if (readiness !== EventStoreSubscriptionReadiness.Ready) {
+    // Wait again or retry later.
+}
+```
+
+The timeout is in milliseconds, and the kernel caps it at its configured subscription readiness timeout. A timeout of zero answers `NotReady` without checking. The answer is `Ready`, `NotReady`, or `Unknown` when the kernel is older than 19.255.0 and cannot check; `Unknown` does not mean the subscription is ready. `waitUntilReady` is optional on `IEventStoreSubscriptions` so that existing implementations keep compiling; the client's own implementation always has it.
+
 When a runtime projection registration fails, the client stops asking for its event types. Event types it already added stay on the subscription, and later registrations keep them, until the kernel tracks which client needs which event types ([Cratis/Chronicle#6547](https://github.com/Cratis/Chronicle/issues/6547)).
 
 ## Short-lived processes

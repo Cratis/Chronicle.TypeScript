@@ -89,6 +89,19 @@ await otherBranch.discard();
 
 Merging appends the events to the origin with a reference to the event each came from, and never changes what the origin already has. Pass the sequence numbers of the events in the branch's or rehearsal's event log to merge, or nothing to merge every event of every event sequence. The kernel rejects the merge as a whole when the origin changed an event source after the branch last saw it. Merging ends a branch and deletes a rehearsal; only a rehearsal registered with `allowMerge` can be merged, and its next use starts it again, fresh and empty.
 
+## Preview discarding a rehearsal
+
+Discarding a rehearsal is a preview only. From the production event store, pass `true` as the dry run to see what a discard would remove:
+
+```typescript
+const preview = await eventStore.branches!.discardRehearsal!('Staging', true);
+console.log(preview.scopedNamespace, preview.eventStoreDatabase, preview.readModelContainers);
+```
+
+The preview returns the namespace the rehearsal is addressed as, the database that holds its events (`undefined` when the kernel reports none) and the read model containers it owns. It changes nothing: the rehearsal and its data stay registered and unchanged. The kernel refuses the preview when the rehearsal has open branches or running observers, among other cases; see [Rehearsals and branches](/chronicle/rehearsals/) for the full list.
+
+A destructive discard is not available yet. Leaving out the dry run, or passing `false`, rejects with `RehearsalDiscardNotSupported` before anything is sent. A kernel older than 19.250.0 cannot preview a discard, and the call rejects with `RehearsalDiscardNotSupported` as well. `discardRehearsal` is optional on `IBranches` so that existing implementations keep compiling; the client's own implementation always has it.
+
 ## Tell where an event was appended
 
 The event context carries the rehearsal and the branch an event was appended in. Both are `undefined` for production:
@@ -113,5 +126,6 @@ A branch of a rehearsal carries both.
 - `getOpen(name)`
 - `forRehearsal(rehearsal)`
 - `mergeRehearsal(rehearsal, events?)`
+- `discardRehearsal(rehearsal, dryRun?)`, dry run only
 
 An `IBranch` handle exposes `renew()`, `merge(events?)`, `discard()` and `getEventStore()`.

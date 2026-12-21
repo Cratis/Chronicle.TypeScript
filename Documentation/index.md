@@ -46,6 +46,7 @@ The TypeScript examples on those pages are compiled with legacy decorators (`exp
 - [Identity](./identity.md), [Causation](./auditing.md), and [Correlation](./correlation.md) — the metadata the client attaches to every append
 - [Failed Partitions](./failed-partitions.md) — find observers that stopped processing an event source
 - [Rehearsals and branches](./rehearsals.md) — work in a rehearsal or branch, and merge it back
+- [Federation](./federation.md) — enroll kernels, manage subject policies, and inspect link status
 
 ## Known limitations
 
