@@ -17,7 +17,7 @@ describe('when retrying a quarantined occurrence', () => {
         kernel.retried = retried;
         await store.registerArtifacts();
 
-        expect(await store.occurrences.retryQuarantined(trigger, 'occurrence-1')).toBe(retried);
+        expect(await store.occurrences.retryQuarantined!(trigger, 'occurrence-1')).toBe(retried);
         expect(kernel.calls.filter(call => call.operation === 'retryQuarantinedOccurrence')).toEqual([{
             operation: 'retryQuarantinedOccurrence',
             request: { EventStore: 'store', Namespace: 'tenant-a', Trigger: 'order-placed', OccurrenceId: 'occurrence-1', ApplicationScope: false }

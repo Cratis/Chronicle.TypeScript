@@ -2,8 +2,8 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { field } from '@cratis/fundamentals';
-import { describe, expect, it } from 'vitest';
-import { OccurrenceRecordStatus, trigger, TriggerNotValid } from '../index.js';
+import { assert, describe, expect, it } from 'vitest';
+import { OccurrenceRecordStatus, Occurrences, trigger, TriggerNotValid } from '../index.js';
 import { an_event_store, noArtifacts } from '../for_TriggerRegistry/given/an_event_store.js';
 
 @trigger('order-placed')
@@ -21,7 +21,9 @@ describe('when recording a typed trigger', () => {
     it('should record the identity and the JSON payload of the discovered trigger', async () => {
         const { store, kernel } = an_event_store();
         await store.registerArtifacts();
-        const result = await store.occurrences.record(new OrderPlaced('o-1'), 'ingress-1');
+        const { occurrences } = store;
+        assert(occurrences instanceof Occurrences);
+        const result = await occurrences.record(new OrderPlaced('o-1'), 'ingress-1');
         expect(result).toEqual({ id: kernel.ingressId, status: OccurrenceRecordStatus.recorded });
         const records = kernel.calls.filter(call => call.operation === 'recordOccurrence');
         expect(records).toHaveLength(1);
@@ -32,7 +34,9 @@ describe('when recording a typed trigger', () => {
     it.each([new OrderPlaced('o-1'), new OrderCancelled()])('should refuse an undiscovered trigger without sending it', async payload => {
         const { store, kernel } = an_event_store(noArtifacts);
         await store.registerArtifacts();
-        await expect(store.occurrences.record(payload, 'ingress-1')).rejects.toBeInstanceOf(TriggerNotValid);
+        const { occurrences } = store;
+        assert(occurrences instanceof Occurrences);
+        await expect(occurrences.record(payload, 'ingress-1')).rejects.toBeInstanceOf(TriggerNotValid);
         expect(kernel.calls).toEqual([]);
     });
 });

@@ -52,9 +52,8 @@ const dotNetWhiteSpace = /^[\t\n\v\f\r\u0085\p{Zs}\p{Zl}\p{Zp}]*$/u;
 /** The part of a Chronicle connection the occurrences service uses. */
 export interface OccurrencesConnection {
     readonly occurrences: Pick<OccurrencesClient,
-        'getEffectReceipt' | 'recordEffectReceipt' | 'recordOccurrence' | 'getOccurrence' | 'observeOccurrences' |
-        'registerTriggers' | 'retryQuarantinedOccurrence' | 'claimOccurrences' | 'renewOccurrenceLease' |
-        'completeOccurrence' | 'failOccurrence' | 'recordLifecycleOccurrence'>;
+        'getEffectReceipt' | 'recordEffectReceipt' | 'recordOccurrence' | 'getOccurrence' | 'observeOccurrences'> &
+        Partial<Pick<OccurrencesClient, 'registerTriggers' | 'retryQuarantinedOccurrence'>>;
     hasKernelCapability(capability: string): Promise<boolean>;
 }
 
@@ -87,7 +86,10 @@ export class Occurrences implements IOccurrences {
     async register(): Promise<void> {
         await this._triggers.register(async request => {
             await this.requireCapability(occurrencesCapability, OccurrencesNotSupported);
-            return this.call(OccurrencesNotSupported, () => this._connection.occurrences.registerTriggers(request));
+            const occurrences = this._connection.occurrences;
+            const { registerTriggers } = occurrences;
+            if (!registerTriggers) throw new OccurrencesNotSupported();
+            return this.call(OccurrencesNotSupported, () => registerTriggers.call(occurrences, request));
         });
     }
 
@@ -130,8 +132,11 @@ export class Occurrences implements IOccurrences {
         const id = typeof trigger === 'string' ? trigger : this._triggers.get(trigger).Id;
         requireTrigger(id);
         await this.requireCapability(occurrencesCapability, OccurrencesNotSupported);
+        const occurrences = this._connection.occurrences;
+        const { retryQuarantinedOccurrence } = occurrences;
+        if (!retryQuarantinedOccurrence) throw new OccurrencesNotSupported();
         return ensureCommandResponse('Occurrences.RetryQuarantinedOccurrence', await this.call(OccurrencesNotSupported,
-            () => this._connection.occurrences.retryQuarantinedOccurrence({
+            () => retryQuarantinedOccurrence.call(occurrences, {
                 EventStore: this._eventStore,
                 Namespace: this._namespace,
                 Trigger: id,

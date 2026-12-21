@@ -11,5 +11,8 @@ export function prepareTriggerRegistration(type: Function): TriggerRegistration 
     const metadata = getTriggerMetadata(type);
     if (!metadata) throw new TriggerNotValid(`Trigger '${type.name}' has no trigger declaration.`);
     requireTrigger(metadata.id);
+    if (metadata.id === 'startup' || metadata.id === 'shutdown') {
+        throw new TriggerNotValid(`Trigger '${metadata.id}' is reserved for lifecycle occurrences.`);
+    }
     return { Id: metadata.id, Name: type.name, Schema: JSON.stringify(metadata.schema) };
 }
