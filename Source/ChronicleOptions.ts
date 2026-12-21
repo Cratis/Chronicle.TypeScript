@@ -29,7 +29,19 @@ type ReadModelReactorOptions = {
     readModelReactorOnError?: ReadModelReactorErrorHandler;
 };
 
-type ChronicleOptionsConstructorParams = ReadModelReactorOptions & {
+import type { ActivationScope } from './occurrences/ActivationScope.js';
+import type { LifecycleScope } from './occurrences/LifecycleScope.js';
+
+type OccurrenceLifecycleOptions = {
+    /** A stable activation identifier, required for application-scoped activations that host lifecycle handlers. */
+    activationId?: string;
+    /** Defaults to `application`; `perProcess` generates one identity for the running process. */
+    activationScope?: ActivationScope;
+    /** Defaults to `application`; `allNamespaces` delivers lifecycle occurrences in kernel-returned namespaces. */
+    lifecycleScope?: LifecycleScope;
+};
+
+type ChronicleOptionsConstructorParams = ReadModelReactorOptions & OccurrenceLifecycleOptions & {
     concurrencyScopeStrategy?: ConcurrencyScopeStrategy;
     namespaceResolver?: EventStoreNamespaceResolver;
     eventEnrichmentProviders?: readonly EventEnrichmentProvider[];
@@ -58,7 +70,7 @@ type ChronicleOptionsConstructorParams = ReadModelReactorOptions & {
     multiplexObservation?: boolean;
 };
 
-type ChronicleOptionsFactoryParams = ReadModelReactorOptions & {
+type ChronicleOptionsFactoryParams = ReadModelReactorOptions & OccurrenceLifecycleOptions & {
     authentication?: ChronicleAuthenticationOptions;
     concurrencyScopeStrategy?: ConcurrencyScopeStrategy;
     namespaceResolver?: EventStoreNamespaceResolver;
@@ -100,6 +112,15 @@ export class ChronicleOptions {
 
     /** Automatic registration mode used unless a store is opened with its own mode. */
     readonly registrationMode: RegistrationMode;
+
+    /** The stable identifier supplied for an application activation. */
+    readonly activationId?: string;
+
+    /** Whether the activation identifies a logical deployment or this running process. */
+    readonly activationScope: ActivationScope;
+
+    /** Where the kernel records lifecycle occurrences. */
+    readonly lifecycleScope: LifecycleScope;
 
     /** Default deadline for ordinary unary RPCs in milliseconds, or Infinity to disable it. */
     readonly defaultCallDeadline: number;
@@ -227,6 +248,9 @@ export class ChronicleOptions {
         this.authentication = options.authentication && { ...options.authentication };
         this.skipKeepAlive = options.skipKeepAlive === true;
         this.registrationMode = options.registrationMode ?? RegistrationMode.Inline;
+        this.activationId = options.activationId;
+        this.activationScope = options.activationScope ?? 'application';
+        this.lifecycleScope = options.lifecycleScope ?? 'application';
         this.defaultCallDeadline = validatedCallDeadline(options.defaultCallDeadline);
         this.programIdentifier = options.programIdentifier ?? 'Unknown';
         this.softwareVersion = options.softwareVersion ?? '0.0.0';
@@ -346,6 +370,9 @@ export class ChronicleOptions {
             authentication: factoryOptions.authentication,
             skipKeepAlive: ChronicleOptions.shouldSkipKeepAlive(parsed, options),
             registrationMode: factoryOptions.registrationMode,
+            activationId: factoryOptions.activationId,
+            activationScope: factoryOptions.activationScope,
+            lifecycleScope: factoryOptions.lifecycleScope,
             defaultCallDeadline: factoryOptions.defaultCallDeadline,
             clientArtifactsProvider: factoryOptions.clientArtifactsProvider,
             discoveryPatterns: factoryOptions.discoveryPatterns,

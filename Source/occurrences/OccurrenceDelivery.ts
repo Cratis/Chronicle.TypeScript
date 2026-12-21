@@ -14,7 +14,8 @@ import type { OccurrenceDeliveryEnvironment } from './OccurrenceDeliveryEnvironm
 import { OccurrencesNotSupported } from './OccurrencesNotSupported.js';
 import { OccurrenceWorkers } from './OccurrenceWorkers.js';
 import { occurrencesCapability, type OccurrencesConnection } from './Occurrences.js';
-import type { TriggerRegistry } from './TriggerRegistry.js';
+import { isLifecycleTrigger, type TriggerRegistry } from './TriggerRegistry.js';
+import type { OccurrenceDeliveryScope } from './OccurrenceDeliveryScope.js';
 
 /** @internal What the event store supplies so discovered handlers receive their occurrences. */
 export interface OccurrenceDeliveryHost {
@@ -44,6 +45,10 @@ export class OccurrenceDelivery {
         return this._host !== undefined && this._host.enabled() && this._triggers.handlers.size > 0;
     }
 
+    get hostsLifecycle(): boolean {
+        return this.active && this._triggers.hasLifecycleHandlers;
+    }
+
     /**
      * Refuses delivery before anything is written when handlers are hosted and the connection cannot run them:
      * the kernel must advertise occurrences and the connection must offer every delivery operation.
@@ -59,10 +64,23 @@ export class OccurrenceDelivery {
     async start(): Promise<void> {
         const host = this._host;
         if (this._disposed || !host || !this.active) return;
+        if (this.bindings(false).length === 0) return;
         this._workers ??= new OccurrenceWorkers(host.lifecycle, () => this.environment(host), this._namespace,
-            () => [...this._triggers.handlers].map(([trigger, handler]) => ({ trigger: this._triggers.get(trigger).Id, handler })),
-            host.activator && this.activation(host, host.activator));
+            () => this.bindings(false), host.activator && this.activation(host.store, host.activator));
         await this._workers.start();
+    }
+
+    /** Creates the lifecycle-only workers of one scope; the activation owns their lifetime. */
+    lifecycleWorkers(scope: OccurrenceDeliveryScope, store: OccurrenceDeliveryHost['store']): OccurrenceWorkers | undefined {
+        const host = this._host;
+        if (!host || !this.active || !this._triggers.hasLifecycleHandlers) return undefined;
+        return new OccurrenceWorkers(host.lifecycle, () => this.environment(host), scope,
+            () => this.bindings(true), host.activator && this.activation(store, host.activator));
+    }
+
+    private bindings(lifecycle: boolean) {
+        return [...this._triggers.handlers].filter(([trigger]) => isLifecycleTrigger(trigger) === lifecycle)
+            .map(([trigger, handler]) => ({ trigger: this._triggers.get(trigger).Id, handler }));
     }
 
     /** Stops the workers permanently, including workers that registration has not started yet. */
@@ -85,13 +103,13 @@ export class OccurrenceDelivery {
         };
     }
 
-    private activation(host: OccurrenceDeliveryHost, activator: ClientArtifactsActivator): OccurrenceActivation {
+    private activation(store: OccurrenceDeliveryHost['store'], activator: ClientArtifactsActivator): OccurrenceActivation {
         return {
             activator,
             contextFor: occurrence => ({
                 kind: ArtifactKind.OccurrenceHandler,
                 artifactId: occurrence.trigger,
-                ...host.store(),
+                ...store(),
                 eventSequenceId: '',
                 partition: '',
                 signal: occurrence.signal,

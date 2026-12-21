@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { inspect } from 'node:util';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createServer, ServerError, type ServiceImplementation } from 'nice-grpc';
-import { ConnectionServiceDefinition, EventStoresDefinition, OccurrencesDefinition, ServerDefinition } from '@cratis/chronicle.contracts';
+import { ConnectionServiceDefinition, EventSequencesDefinition, EventStoresDefinition, OccurrencesDefinition, ServerDefinition } from '@cratis/chronicle.contracts';
 import { status } from '@grpc/grpc-js';
 import { ChronicleConnection } from './ChronicleConnection.js';
 import { ChronicleClient } from '../ChronicleClient.js';
@@ -336,8 +336,13 @@ describe('ChronicleConnection authentication', () => {
                 ...Object.fromEntries(Object.keys(OccurrencesDefinition.methods).map(name => [name, unsupported])),
                 recordOccurrence: answer('recordOccurrence', { IsSuccess: true, IsAuthorized: true, IsValid: true, Response: { Id: 'occurrence-1', Status: 0 } }),
                 recordEffectReceipt: answer('recordEffectReceipt', { IsSuccess: true, IsAuthorized: true, IsValid: true }),
+                recordLifecycleOccurrence: answer('recordLifecycleOccurrence', { IsSuccess: true, IsAuthorized: true, IsValid: true }),
                 getOccurrence: answer('getOccurrence', { IsSuccess: true, IsAuthorized: true, IsValid: true })
             } as unknown as ServiceImplementation<typeof OccurrencesDefinition>);
+            server.add(EventSequencesDefinition, {
+                ...Object.fromEntries(Object.keys(EventSequencesDefinition.methods).map(name => [name, unsupported])),
+                appendManyForEventSources: answer('appendManyForEventSources', { IsSuccess: true, IsAuthorized: true, IsValid: true })
+            } as unknown as ServiceImplementation<typeof EventSequencesDefinition>);
             servers.push(server);
             const port = await server.listen('127.0.0.1:0');
             fetchToken.mockResolvedValueOnce({ access_token: 'stale', expires_in: 3600 })
@@ -358,6 +363,20 @@ describe('ChronicleConnection authentication', () => {
             expect(fetchToken).toHaveBeenCalledTimes(2);
             await expect(send(connection)).resolves.toMatchObject({ IsAuthorized: true });
             expect(attempts.get(name)).toBe(2);
+        });
+
+        it.each([
+            ['recordLifecycleOccurrence', (connection: ChronicleConnection) => connection.occurrences.recordLifecycleOccurrence({ ActivationId: 'deployment' })],
+            ['appendManyForEventSources', (connection: ChronicleConnection) => connection.receiptedEventSequences!.appendManyForEventSources({
+                EffectReceipt: { OccurrenceId: 'occurrence-1', EffectKey: 'effect', Epoch: 1n }
+            })]
+        ] as const)('refreshes credentials without resending %s', async (operation, send) => {
+            const { connection, attempts } = await connectToOccurrences();
+            await expect(send(connection)).rejects.toMatchObject({ code: status.UNAUTHENTICATED });
+            expect(attempts.get(operation)).toBe(1);
+            expect(fetchToken).toHaveBeenCalledTimes(2);
+            await expect(send(connection)).resolves.toMatchObject({ IsAuthorized: true });
+            expect(attempts.get(operation)).toBe(2);
         });
 
         it('still retries a read once with a refreshed token', async () => {

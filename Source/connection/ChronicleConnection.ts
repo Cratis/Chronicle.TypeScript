@@ -219,6 +219,11 @@ export class ChronicleConnection implements ChronicleServices {
         return this._services.eventSequences;
     }
 
+    /** @internal Event-sequence calls whose durable first-writer outcome must not be hidden by a resend. */
+    get receiptedEventSequences() {
+        return this._services.receiptedEventSequences;
+    }
+
     get eventSources() {
         return this._services.eventSources;
     }
@@ -457,6 +462,8 @@ export class ChronicleConnection implements ChronicleServices {
             recommendations: factory.create(RecommendationsDefinition, this._channel),
             identities: factory.create(IdentitiesDefinition, this._channel),
             eventSequences: eventSequenceFactory.create(EventSequencesDefinition, this._channel),
+            receiptedEventSequences: tracedClients.use(this.createAuthMiddleware(tokenProvider, neverResend))
+                .use(this._compatibility.middleware()).create(EventSequencesDefinition, this._channel),
             eventTypes: factory.create(EventTypesDefinition, this._channel),
             eventSources: factory.create(EventSourcesDefinition, this._channel),
             constraints: factory.create(ConstraintsDefinition, this._channel),
@@ -706,7 +713,8 @@ type RejectedCallHandler = <Request, Response>(
 ) => AsyncGenerator<Response, Response | void, undefined>;
 
 // Writes whose first attempt may have been committed; an automatic resend would report a duplicate as the outcome.
-const nonResendableOccurrenceCalls = new Set([OccurrencesDefinition.methods.recordOccurrence, OccurrencesDefinition.methods.recordEffectReceipt]
+const nonResendableOccurrenceCalls = new Set([OccurrencesDefinition.methods.recordOccurrence,
+    OccurrencesDefinition.methods.recordEffectReceipt, OccurrencesDefinition.methods.recordLifecycleOccurrence]
     .map(method => `/${OccurrencesDefinition.fullName}/${method.name}`));
 
 /** Retries unauthenticated calls as usual, except the named methods, which are rejected without being resent. */

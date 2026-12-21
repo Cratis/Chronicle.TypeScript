@@ -341,11 +341,17 @@ export class EventStore implements IEventStore {
 
         await stage(Artifact.SeedData, () => this.seeding.register());
         if (!this._isShortLivedProcess) await stage(Artifact.ReadModelReactor, () => this.readModelReactors.start());
+        await this._occurrences.startActivation();
 
         this._logger.info('Artifact registration completed', {
             eventStore: this.name.value,
             namespace: this.namespace.value
         });
+    }
+
+    /** @internal Shares lifecycle activation with the other namespace handles of this store. */
+    configureOccurrenceLifecycle(...configuration: Parameters<Occurrences['configureLifecycle']>): void {
+        this._occurrences.configureLifecycle(...configuration);
     }
 
     private async discoverInlineArtifacts(): Promise<void> {

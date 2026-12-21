@@ -6,8 +6,20 @@ import type { Constructor } from '@cratis/fundamentals';
 import type { IClientArtifactsProvider } from '../artifacts/IClientArtifactsProvider.js';
 import { ensureCommandResponse } from '../connection/callResults.js';
 import { getOccurrenceHandlerTrigger } from './occurrenceHandler.js';
+import { getTriggerMetadata } from './trigger.js';
 import { prepareTriggerRegistration } from './TriggerRegistration.js';
 import { TriggerNotValid } from './TriggerNotValid.js';
+import { Startup } from './Startup.js';
+import { Shutdown } from './Shutdown.js';
+
+/** @internal Whether this is a kernel-recorded lifecycle trigger rather than a namespace trigger. */
+export const isLifecycleTrigger = (type: Function | undefined): boolean => type === Startup || type === Shutdown;
+
+function lifecycleRegistration(type: Constructor): TriggerRegistration {
+    // Only SDK-owned lifecycle types may use the reserved trigger identities.
+    const metadata = getTriggerMetadata(type)!;
+    return { Id: metadata.id, Name: type.name, Schema: JSON.stringify(metadata.schema) };
+}
 
 /** @internal Discovers trigger contracts and handlers and registers the contracts for a store. */
 export class TriggerRegistry {
@@ -21,8 +33,7 @@ export class TriggerRegistry {
     }
 
     get hasLifecycleHandlers(): boolean {
-        // Lifecycle types are not discovered by this client yet.
-        return false;
+        return [...this._handlers.keys()].some(isLifecycleTrigger);
     }
 
     discover(): void {
@@ -35,8 +46,12 @@ export class TriggerRegistry {
     private discoverTriggers(): Map<Function, TriggerRegistration> {
         const registrations = new Map<Function, TriggerRegistration>();
         const identities = new Set<string>();
-        for (const type of new Set(this._artifacts.triggers)) {
-            const registration = prepareTriggerRegistration(type);
+        const types = (this._artifacts.triggers ?? []).filter(type => !isLifecycleTrigger(type));
+        if (this._artifacts.occurrenceHandlers?.some(handler => isLifecycleTrigger(getOccurrenceHandlerTrigger(handler)))) {
+            types.push(Startup, Shutdown);
+        }
+        for (const type of new Set(types)) {
+            const registration = isLifecycleTrigger(type) ? lifecycleRegistration(type) : prepareTriggerRegistration(type);
             if (identities.has(registration.Id)) throw new TriggerNotValid(`Multiple trigger types declare '${registration.Id}'.`);
             identities.add(registration.Id);
             registrations.set(type, registration);
