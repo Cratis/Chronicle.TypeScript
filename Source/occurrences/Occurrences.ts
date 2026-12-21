@@ -162,7 +162,8 @@ export class Occurrences implements IOccurrences {
     private async occurrencesSupportedUnlessAborted(signal: AbortSignal | undefined): Promise<boolean> {
         if (signal?.aborted) return false;
         const supported = await unlessAborted(this._connection.hasKernelCapability(occurrencesCapability), signal);
-        if (supported === abandoned) return false;
+        // The signal can abort after the check settles but before this continuation runs.
+        if (supported === abandoned || signal?.aborted) return false;
         if (!supported) throw new OccurrencesNotSupported();
         return true;
     }

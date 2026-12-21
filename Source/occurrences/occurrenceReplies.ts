@@ -87,6 +87,21 @@ function parsePayload(payload: string): unknown {
 // The generated decoder yields undefined for an absent instant message; an empty value means the same.
 function toDate(instant: SerializableDateTimeOffset | undefined): Date | undefined {
     if (instant === undefined || instant.Value === '') return undefined;
-    const date = new Date(instant.Value);
-    return Number.isNaN(date.getTime()) ? refuse('The kernel returned an occurrence time that is not a valid timestamp.') : date;
+    return parseInstant(instant.Value) ?? refuse('The kernel returned an occurrence time that is not a valid timestamp.');
+}
+
+// The kernel serializes an ISO 8601 date and time with up to seven fractional digits and an explicit offset.
+const instantFormat = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,7})?(?:Z|[+-](\d{2}):(\d{2}))$/;
+
+// Date parsing accepts loose formats and rolls impossible dates over, so check the calendar fields first.
+function parseInstant(value: string): Date | undefined {
+    const parts = instantFormat.exec(value);
+    if (!parts) return undefined;
+    const [year, month, day, hour, minute, second] = parts.slice(1, 7).map(Number);
+    const [offsetHours, offsetMinutes] = [parts[7], parts[8]].map(part => part === undefined ? 0 : Number(part));
+    const calendar = new Date(Date.UTC(year, month - 1, day));
+    const isCalendarDay = calendar.getUTCFullYear() === year && calendar.getUTCMonth() === month - 1 && calendar.getUTCDate() === day;
+    if (!isCalendarDay || hour > 23 || minute > 59 || second > 59 || offsetHours > 23 || offsetMinutes > 59) return undefined;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? undefined : date;
 }

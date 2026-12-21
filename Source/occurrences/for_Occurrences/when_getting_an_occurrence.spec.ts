@@ -67,11 +67,22 @@ describe('when the kernel answers with an occurrence the client cannot read', ()
         ['no recorded time', anOccurrence({ RecordedAt: undefined })],
         ['an empty recorded time', anOccurrence({ RecordedAt: { Value: '' } })],
         ['a recorded time that is not a timestamp', anOccurrence({ RecordedAt: { Value: 'yesterday' } })],
-        ['an optional time that is not a timestamp', anOccurrence({ NextAttempt: { Value: 'soon' } })]
+        ['an optional time that is not a timestamp', anOccurrence({ NextAttempt: { Value: 'soon' } })],
+        ['a recorded time that is only a number', anOccurrence({ RecordedAt: { Value: '0' } })],
+        ['a recorded time on a day the month does not have', anOccurrence({ RecordedAt: { Value: '2026-02-30T03:04:05+00:00' } })],
+        ['a recorded time without an offset', anOccurrence({ RecordedAt: { Value: '2026-01-02T03:04:05' } })]
     ])('should refuse %s', async (_, answer) => {
         const kernel = new a_kernel_occurrences_service();
         kernel.occurrence = answer;
         (await kernel.occurrences.getOccurrence('occurrence-1').catch(caught => caught)).should.be.instanceOf(TriggerNotValid);
+    });
+});
+
+describe('when the kernel answers with the time format it serializes', () => {
+    it('should read seven fractional digits and a numeric offset', async () => {
+        const kernel = new a_kernel_occurrences_service();
+        kernel.occurrence = anOccurrence({ RecordedAt: { Value: '2026-01-02T04:04:05.1234567+01:00' } });
+        (await kernel.occurrences.getOccurrence('occurrence-1'))!.recordedAt.getTime().should.equal(Date.UTC(2026, 0, 2, 3, 4, 5, 123));
     });
 });
 

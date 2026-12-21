@@ -13,10 +13,16 @@ export const abandoned = Symbol('abandoned');
  */
 export function unlessAborted<T>(pending: Promise<T>, signal: AbortSignal | undefined): Promise<T | typeof abandoned> {
     if (!signal) return pending;
+    if (signal.aborted) {
+        pending.catch(() => undefined);
+        return Promise.resolve(abandoned);
+    }
     return new Promise<T | typeof abandoned>((resolve, reject) => {
         const stopWaiting = () => resolve(abandoned);
-        if (signal.aborted) stopWaiting();
         signal.addEventListener('abort', stopWaiting, { once: true });
-        pending.then(value => resolve(signal.aborted ? abandoned : value), reject).finally(() => signal.removeEventListener('abort', stopWaiting));
+        pending.then(
+            value => resolve(signal.aborted ? abandoned : value),
+            error => signal.aborted ? resolve(abandoned) : reject(error)
+        ).finally(() => signal.removeEventListener('abort', stopWaiting));
     });
 }

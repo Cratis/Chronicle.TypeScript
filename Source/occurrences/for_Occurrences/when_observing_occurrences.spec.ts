@@ -73,6 +73,21 @@ describe('when aborting an observation while the capability check is pending', (
         }
     });
 
+    it.each([0, 1].flatMap(ticks => [true, false].map(supported => [ticks, supported] as const)))(
+        'should end iteration quietly when the signal aborts %i microtasks after the check answers %s, before the preflight continues', async (ticks, supported) => {
+            const kernel = new a_kernel_occurrences_service();
+            let resolveCheck!: (value: boolean) => void;
+            kernel.capabilityCheck = new Promise<boolean>(resolve => resolveCheck = resolve);
+            const controller = new AbortController();
+            const next = kernel.occurrences.observeOccurrences('order-placed', { signal: controller.signal })[Symbol.asyncIterator]().next();
+            await new Promise(resolve => setImmediate(resolve));
+            resolveCheck(supported);
+            for (let tick = 0; tick < ticks; tick++) await Promise.resolve();
+            controller.abort();
+            (await next).should.deep.equal({ done: true, value: undefined });
+            kernel.stream.opened.should.be.false;
+        });
+
     it('should not check the capability when the signal is already aborted', async () => {
         const kernel = new a_kernel_occurrences_service();
         let checked = false;
