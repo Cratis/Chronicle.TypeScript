@@ -29,6 +29,10 @@ describe('when resolving a namespace from an HTTP request', () => {
         results.map(namespace => namespace.value).should.deep.equal(['North', 'South', 'Default', 'Default']);
     });
 
+    it.each(['', 'X Tenant', 'X-Tenant:', 'X-Ténant'])('should reject an invalid HTTP field name %j at construction', name => {
+        (() => chronicle.createHeaderNamespaceResolver(name)).should.throw(TypeError);
+    });
+
     it('should reject a header carrying more than one distinct namespace', () => {
         const resolve = chronicle.createHeaderNamespaceResolver();
 
