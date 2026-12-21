@@ -9,6 +9,7 @@ import { ensureCommandSuccess } from '../connection/callResults.js';
 import { getPublishingSequenceFor } from '../sinks/publishToDecorator.js';
 import { EventTypeId } from './EventTypeId.js';
 import { IEventTypes } from './IEventTypes.js';
+import { getEventStoreFor } from './eventStoreDecorator.js';
 import { getEventTypeMetadata, getEventTypeJsonSchemaFor } from './eventTypeDecorator.js';
 import { isPublicEventType } from './publicEventDecorator.js';
 import { EventMigrationBuilder } from './migrations/EventMigrationBuilder.js';
@@ -191,6 +192,11 @@ export class EventTypes implements IEventTypes {
 }
 
 function registrationVisibility(type: Constructor, eventStore: string): EventTypeVisibility {
+    const declaredStore = getEventStoreFor(type);
+    if (declaredStore !== undefined && declaredStore !== eventStore) {
+        return EventTypeVisibility.Public;
+    }
+
     const publishingStore = getPublishingSequenceFor(type) === undefined ? undefined : eventStore;
     return isPublicEventType(type, publishingStore) ? EventTypeVisibility.Public : EventTypeVisibility.Private;
 }

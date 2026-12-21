@@ -9,7 +9,7 @@ import { publishTo } from '../../../sinks/index.js';
 import * as events from '../../index.js';
 
 describe('when registering event types with and without public visibility', () => {
-    it('should send public visibility only for public declarations and opted-in events owned by the publishing store', async () => {
+    it('should send public visibility for public declarations, foreign events and opted-in events owned by the publishing store', async () => {
         @events.eventType()
         @events.publicEvent
         class OrderShipped {}
@@ -26,10 +26,14 @@ describe('when registering event types with and without public visibility', () =
         @events.eventType()
         class OrderReshipped extends OrderShipped {}
 
+        @events.eventType()
+        @events.eventStore('Other')
+        class OrderImported {}
+
         const registerEventTypes = vi.fn<(request: RegisterEventTypesRequest) => Promise<object>>().mockResolvedValue({});
         const connection = { eventTypes: { registerEventTypes } } as unknown as ChronicleConnection;
         const artifacts: IClientArtifactsProvider = {
-            eventTypes: [OrderShipped, OrderDelivered, OrderPlaced, OrderReshipped], projections: [], readModels: [], constraints: [], reactors: [], reducers: [],
+            eventTypes: [OrderShipped, OrderDelivered, OrderPlaced, OrderReshipped, OrderImported], projections: [], readModels: [], constraints: [], reactors: [], reducers: [],
             eventTypeMigrations: [], globalForHandlers: [], seeders: [], webhooks: []
         };
         await new events.EventTypes('sales', connection, artifacts).register();
@@ -38,7 +42,8 @@ describe('when registering event types with and without public visibility', () =
             ['OrderShipped', EventTypeVisibility.Public],
             ['OrderDelivered', EventTypeVisibility.Public],
             ['OrderPlaced', EventTypeVisibility.Private],
-            ['OrderReshipped', EventTypeVisibility.Private]
+            ['OrderReshipped', EventTypeVisibility.Private],
+            ['OrderImported', EventTypeVisibility.Public]
         ]);
     });
 });
