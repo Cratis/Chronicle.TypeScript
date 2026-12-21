@@ -164,11 +164,22 @@ export class Occurrences implements IOccurrences {
     /** @inheritdoc */
     observeOccurrences(trigger: string, options?: ObserveOccurrencesOptions): AsyncIterable<OccurrenceSnapshot[]> {
         requireTrigger(trigger);
-        return this.observe(trigger, toLimit(options?.limit), options?.signal);
+        const limit = toLimit(options?.limit);
+        const cancellation = new AbortController();
+        const callerSignal = options?.signal;
+        const signal = callerSignal ? AbortSignal.any([callerSignal, cancellation.signal]) : cancellation.signal;
+        const observation = this.observe(trigger, limit, signal);
+        const close = observation.return.bind(observation);
+        observation.return = value => {
+            // Abort before the generator queues its return behind any pending read.
+            cancellation.abort();
+            return close(value);
+        };
+        return observation;
     }
 
-    private async *observe(trigger: string, limit: number, signal: AbortSignal | undefined): AsyncIterable<OccurrenceSnapshot[]> {
-        if (!await this.occurrencesSupportedUnlessAborted(signal)) return;
+    private async *observe(trigger: string, limit: number, signal: AbortSignal): AsyncGenerator<OccurrenceSnapshot[], void, unknown> {
+        if (!await this.occurrencesSupportedUnlessAborted(signal) || signal.aborted) return;
         const stream = this._connection.occurrences.observeOccurrences({
             EventStore: this._eventStore,
             Namespace: this._namespace,
@@ -178,12 +189,11 @@ export class Occurrences implements IOccurrences {
             Limit: limit
         }, { signal });
         try {
-            // Ending iteration, by return or by a throw, closes the server stream.
             for await (const result of stream) {
                 yield ensureQuerySuccess('Occurrences.ObserveOccurrences', result).map(toSnapshot);
             }
         } catch (error) {
-            if (!signal?.aborted) throw toObservationFailure(error);
+            if (!signal.aborted) throw toObservationFailure(error);
         }
     }
 
@@ -220,11 +230,11 @@ export class Occurrences implements IOccurrences {
     }
 
     // False when the signal aborts first; the shared capability check keeps running for its other callers.
-    private async occurrencesSupportedUnlessAborted(signal: AbortSignal | undefined): Promise<boolean> {
-        if (signal?.aborted) return false;
+    private async occurrencesSupportedUnlessAborted(signal: AbortSignal): Promise<boolean> {
+        if (signal.aborted) return false;
         const supported = await unlessAborted(this._connection.hasKernelCapability(occurrencesCapability), signal);
         // The signal can abort after the check settles but before this continuation runs.
-        if (supported === abandoned || signal?.aborted) return false;
+        if (supported === abandoned || signal.aborted) return false;
         if (!supported) throw new OccurrencesNotSupported();
         return true;
     }

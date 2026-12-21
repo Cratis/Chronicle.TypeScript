@@ -11,6 +11,11 @@ import { a_kernel_occurrences_service, anOccurrence, observed } from './given/a_
 
 chai.should();
 
+// The fake stream and capability check need only microtasks to react to cancellation.
+function beforeNextTurn<T>(pending: Promise<T>): Promise<T | string> {
+    return Promise.race([pending, new Promise<string>(resolve => setImmediate(resolve, 'still pending'))]);
+}
+
 describe('when observing the occurrences of a trigger', () => {
     it('should yield each snapshot and close the stream when iteration ends', async () => {
         const kernel = new a_kernel_occurrences_service();
@@ -27,6 +32,48 @@ describe('when observing the occurrences of a trigger', () => {
             operation: 'observeOccurrences',
             request: { EventStore: 'store', Namespace: 'tenant-a', Trigger: 'order-placed', ApplicationScope: false, WakeOnly: false, Limit: 10 }
         }]);
+    });
+});
+
+describe('when stopping an observation with a pending read', () => {
+    it.each(['return', 'caller abort'])('should cancel the stream and finish reading on %s', async stop => {
+        const kernel = new a_kernel_occurrences_service();
+        const controller = new AbortController();
+        const iterator = kernel.occurrences.observeOccurrences('order-placed', { signal: controller.signal })[Symbol.asyncIterator]();
+        const next = iterator.next();
+        const signal = await kernel.stream.reading;
+
+        const returned = stop === 'return' ? iterator.return!() : undefined;
+        if (stop === 'caller abort') controller.abort();
+
+        (await beforeNextTurn(returned ?? next)).should.deep.equal({ done: true, value: undefined });
+        (signal?.aborted ?? false).should.be.true;
+        (await beforeNextTurn(next)).should.deep.equal({ done: true, value: undefined });
+        (await beforeNextTurn(iterator.next())).should.deep.equal({ done: true, value: undefined });
+    });
+});
+
+describe('when returning while the capability check is pending', () => {
+    it('should finish without waiting for the check or opening a stream', async () => {
+        const kernel = new a_kernel_occurrences_service();
+        let started!: () => void;
+        const checking = new Promise<void>(resolve => { started = resolve; });
+        let resolveCheck!: (supported: boolean) => void;
+        const capabilityCheck = new Promise<boolean>(resolve => { resolveCheck = resolve; });
+        kernel.connection.hasKernelCapability = () => {
+            started();
+            return capabilityCheck;
+        };
+        const iterator = kernel.occurrences.observeOccurrences('order-placed')[Symbol.asyncIterator]();
+        const next = iterator.next();
+        await checking;
+
+        (await beforeNextTurn(iterator.return!())).should.deep.equal({ done: true, value: undefined });
+        (await beforeNextTurn(next)).should.deep.equal({ done: true, value: undefined });
+        resolveCheck(true);
+        await new Promise(resolve => setImmediate(resolve));
+        kernel.calls.should.be.empty;
+        (await beforeNextTurn(iterator.next())).should.deep.equal({ done: true, value: undefined });
     });
 });
 
