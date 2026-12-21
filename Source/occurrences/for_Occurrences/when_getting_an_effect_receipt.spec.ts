@@ -67,14 +67,22 @@ describe('when getting an effect receipt that was never recorded', () => {
     });
 });
 
+describe('when getting an effect receipt with an empty response', () => {
+    it('should return no response', async () => {
+        const kernel = new a_kernel_occurrences_service();
+        kernel.receipt = aReceipt({ Response: '' });
+        const receipt = await kernel.occurrences.getEffectReceipt(key);
+        should.equal(receipt!.response, undefined);
+    });
+});
+
 describe('when the kernel answers with a receipt it cannot have recorded for the effect', () => {
     it.each([
         ['another effect', aReceipt({ Id: 'effect:00' })],
         ['another occurrence', aReceipt({ OccurrenceId: 'occurrence-2' })],
         ['a negative epoch', aReceipt({ Epoch: -1n })],
-        ['an appended outcome without its events', aReceipt({ Outcome: ContractEffectOutcome.Appended })],
-        ['an appended outcome without its first position', aReceipt({ Outcome: ContractEffectOutcome.Appended, EventSequenceId: 'event-log', LastSequenceNumber: 2n })],
-        ['an appended outcome without its last position', aReceipt({ Outcome: ContractEffectOutcome.Appended, EventSequenceId: 'event-log', FirstSequenceNumber: 2n })],
+        ['an appended outcome with an empty sequence ID', aReceipt({ Outcome: ContractEffectOutcome.Appended, EventSequenceId: '', FirstSequenceNumber: 1n, LastSequenceNumber: 2n })],
+        ['an appended outcome with a blank sequence ID', aReceipt({ Outcome: ContractEffectOutcome.Appended, EventSequenceId: '\u0085', FirstSequenceNumber: 1n, LastSequenceNumber: 2n })],
         ['a response that is not JSON', aReceipt({ Response: '{not json' })],
         ['an unknown outcome', aReceipt({ Outcome: 99 as ContractEffectOutcome })]
     ])('should refuse %s', async (_, answer) => {

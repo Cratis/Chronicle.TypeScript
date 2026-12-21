@@ -16,6 +16,7 @@ import type {
     JobsClient,
     MaterializedReadModelsClient,
     NamespacesClient,
+    OccurrencesClient,
     ObserversClient,
     PatternsClient,
     ProjectionsClient,
@@ -29,7 +30,6 @@ import type {
 } from '@cratis/chronicle.contracts';
 import type { ComplianceClient } from '../compliance/ComplianceContracts.js';
 import type { EventStoreSubscriptionsClient } from '../eventStoreSubscriptions/contracts.js';
-import type { OccurrencesWithReceiptPresenceClient } from '../occurrences/contracts.js';
 
 /**
  * Represents all Chronicle gRPC services.
@@ -56,7 +56,7 @@ export interface ChronicleServices {
     jobs: JobsClient;
     patterns: PatternsClient;
     webhooks: WebhooksClient;
-    occurrences: OccurrencesWithReceiptPresenceClient;
+    occurrences: OccurrencesClient;
     eventSeeding: EventSeedingClient;
     server: ServerClient;
     compliance: ComplianceClient;

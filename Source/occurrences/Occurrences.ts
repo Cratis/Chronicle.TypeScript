@@ -4,12 +4,13 @@
 import {
     EffectOutcome as ContractEffectOutcome,
     EffectReceiptStatus as ContractEffectReceiptStatus,
-    type EffectReceipt as ContractEffectReceipt
+    type EffectReceipt as ContractEffectReceipt,
+    type EffectReceiptRecordResponse,
+    type OccurrencesClient
 } from '@cratis/chronicle.contracts';
 import { ClientError, Status } from 'nice-grpc-common';
 import { ensureCommandResponse, ensureQuerySuccess } from '../connection/callResults.js';
 import { Appended } from './Appended.js';
-import type { EffectReceiptWire, OccurrencesWithReceiptPresenceClient } from './contracts.js';
 import { EffectKey } from './EffectKey.js';
 import type { EffectOutcome } from './EffectOutcome.js';
 import type { EffectReceipt } from './EffectReceipt.js';
@@ -33,7 +34,7 @@ const dotNetWhiteSpace = /^[\t\n\v\f\r\u0085\p{Zs}\p{Zl}\p{Zp}]*$/u;
 
 /** The part of a Chronicle connection the occurrences service uses. */
 export interface OccurrencesConnection {
-    readonly occurrences: Pick<OccurrencesWithReceiptPresenceClient, 'getEffectReceipt' | 'recordEffectReceipt'>;
+    readonly occurrences: Pick<OccurrencesClient, 'getEffectReceipt' | 'recordEffectReceipt'>;
     hasKernelCapability(capability: string): Promise<boolean>;
 }
 
@@ -144,8 +145,8 @@ function stringify(response: unknown): string | undefined {
     }
 }
 
-function parseResponse(response: string | undefined): unknown {
-    if (response === undefined || response === '') return undefined;
+function parseResponse(response: string): unknown {
+    if (response === '') return undefined;
     try {
         return JSON.parse(response);
     } catch {
@@ -161,7 +162,7 @@ function toStatus(status: ContractEffectReceiptStatus): EffectReceiptStatus {
     }
 }
 
-function toClient(key: EffectKey, receipt: EffectReceiptWire | undefined): EffectReceipt {
+function toClient(key: EffectKey, receipt: EffectReceiptRecordResponse | undefined): EffectReceipt {
     if (!identifies(key, receipt)) {
         throw new EffectReceiptNotValid('The returned receipt does not identify the requested effect.');
     }
@@ -176,11 +177,11 @@ function toClient(key: EffectKey, receipt: EffectReceiptWire | undefined): Effec
     };
 }
 
-function identifies(key: EffectKey, receipt: EffectReceiptWire | undefined): receipt is EffectReceiptWire {
+function identifies(key: EffectKey, receipt: EffectReceiptRecordResponse | undefined): receipt is EffectReceiptRecordResponse {
     return receipt !== undefined && receipt.Id === key.value && receipt.OccurrenceId === key.occurrence && receipt.Epoch >= 0n;
 }
 
-function toOutcome(receipt: EffectReceiptWire): EffectOutcome {
+function toOutcome(receipt: EffectReceiptRecordResponse): EffectOutcome {
     switch (receipt.Outcome) {
         case ContractEffectOutcome.Appended: return toAppended(receipt);
         case ContractEffectOutcome.NoEvents: return new NoEvents();
@@ -189,9 +190,9 @@ function toOutcome(receipt: EffectReceiptWire): EffectOutcome {
     }
 }
 
-// A zero position is valid; only a sequence or position the kernel did not send makes the outcome incomplete.
-function toAppended({ EventSequenceId: sequence, FirstSequenceNumber: first, LastSequenceNumber: last }: EffectReceiptWire): Appended {
-    if (sequence === undefined || first === undefined || last === undefined) throw unknownOutcome();
+// The generated decoder reads omitted positions as zero, which is also a valid position.
+function toAppended({ EventSequenceId: sequence, FirstSequenceNumber: first, LastSequenceNumber: last }: EffectReceiptRecordResponse): Appended {
+    if (dotNetWhiteSpace.test(sequence)) throw unknownOutcome();
     return new Appended(sequence, first, last);
 }
 
