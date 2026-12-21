@@ -26,7 +26,9 @@ export async function callFederation<TResult extends CallResultLike>(
 ): Promise<TResult> {
     const signal = options?.signal;
     if (signal?.aborted) throw aborted();
-    const result = await provider().then(service => call(service, { signal })).catch((error: unknown) => {
+    // Connection errors (credentials, compatibility, disposal) are raised by the client itself and pass through unchanged.
+    const service = await provider();
+    const result = await call(service, { signal }).catch((error: unknown) => {
         throw safeTransportError(operation, error, signal);
     });
     if (!isCallSuccess(result)) ensureCommandSuccess(operation, safeFailure(result));
