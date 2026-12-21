@@ -12,6 +12,7 @@ import type { ClientArtifactsActivator } from '../artifacts/ClientArtifactsActiv
 import { ArtifactCompletionFailed } from '../artifacts/ArtifactCompletionFailed.js';
 import { ensureCommandResponse } from '../connection/callResults.js';
 import { createLogger } from '../logging/createLogger.js';
+import { deserializeTypedPayload } from '../readModels/deserializeReadModel.js';
 import { runInBackgroundContext } from '../telemetry/runInBackgroundContext.js';
 import { createOccurrenceContext, type OccurrenceContext } from './OccurrenceContext.js';
 import { OccurrenceAttemptLifetime, leaseSeconds } from './OccurrenceAttemptLifetime.js';
@@ -38,6 +39,7 @@ export class OccurrenceAttempt {
     constructor(
         private readonly _environment: OccurrenceDeliveryEnvironment,
         private readonly _scope: OccurrenceDeliveryScope,
+        private readonly _triggerType: Constructor,
         private readonly _handler: Constructor,
         private readonly _activation?: OccurrenceActivation
     ) {}
@@ -119,7 +121,7 @@ export class OccurrenceAttempt {
         }
         let started = false;
         try {
-            const trigger: unknown = JSON.parse(payload);
+            const trigger = deserializeTypedPayload(this._triggerType, payload);
             // An activator may defer the callback, so the lease is checked again where the handler actually starts.
             const handle = async () => {
                 if (lifetime.signal.aborted || !lifetime.admit()) return;

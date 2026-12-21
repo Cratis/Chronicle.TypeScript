@@ -101,7 +101,7 @@ export class ChronicleClient implements IChronicleClient {
 
     private readonly _connection: ChronicleConnection;
     private readonly _stores = new Map<string, EventStore>();
-    private readonly _opening = new Map<string, Promise<EventStore>>();
+    private readonly _opening = new Map<string, { promise: Promise<EventStore>; eviction: AbortController }>();
     private readonly _startup = new Map<string, EventStoreStartupTracker>();
     private readonly _evicted = new Set<WeakRef<EventStore>>();
     private readonly _occurrenceLifecycles = new Map<string, OccurrenceLifecycle>();
@@ -285,7 +285,11 @@ export class ChronicleClient implements IChronicleClient {
         // The connected callback only registers handles that are still cached. Previously returned handles
         // retain the shared transport; keep only weak references for observation cleanup during client disposal.
         for (const store of this._evicted) if (!store.deref()) this._evicted.delete(store);
-        for (const store of this._stores.values()) this._evicted.add(new WeakRef(store));
+        for (const store of this._stores.values()) {
+            store.stopOccurrenceDelivery();
+            this._evicted.add(new WeakRef(store));
+        }
+        for (const opening of this._opening.values()) opening.eviction.abort();
         this._stores.clear();
         this._startup.clear();
         this._opening.clear();
@@ -298,7 +302,7 @@ export class ChronicleClient implements IChronicleClient {
     private getOrCreateEventStore(storeName: EventStoreName, namespaceName: EventStoreNamespaceName, mode: RegistrationMode): Promise<EventStore> {
         const key = this.storeKey(storeName, namespaceName, mode);
         const pending = this._opening.get(key);
-        if (pending) return pending;
+        if (pending) return pending.promise;
         const existing = this._stores.get(key);
         if (existing) return this.ensureConnected().then(() => {
             this._logger.verbose('Returning cached event store', { eventStore: storeName.value, namespace: namespaceName.value });
@@ -307,7 +311,8 @@ export class ChronicleClient implements IChronicleClient {
 
         const startup = new EventStoreStartupTracker();
         this._startup.set(key, startup);
-        const opening = this.createEventStore(storeName, namespaceName, mode, startup).then(store => {
+        const eviction = new AbortController();
+        const opening = this.createEventStore(storeName, namespaceName, mode, { startup, eviction: eviction.signal }).then(store => {
             if (this._startup.get(key) === startup) this._stores.set(key, store);
             else this._evicted.add(new WeakRef(store));
             return store;
@@ -315,14 +320,14 @@ export class ChronicleClient implements IChronicleClient {
             startup.reset(EventStoreStartupState.Failed);
             throw error;
         }).finally(() => {
-            if (this._opening.get(key) === opening) this._opening.delete(key);
+            if (this._opening.get(key)?.promise === opening) this._opening.delete(key);
         });
-        this._opening.set(key, opening);
+        this._opening.set(key, { promise: opening, eviction });
         return opening;
     }
 
     private async createEventStore(storeName: EventStoreName, namespaceName: EventStoreNamespaceName, mode: RegistrationMode,
-        startup: EventStoreStartupTracker): Promise<EventStore> {
+        { startup, eviction }: { startup: EventStoreStartupTracker; eviction: AbortSignal }): Promise<EventStore> {
         await this.ensureConnected();
         if (mode !== RegistrationMode.AtDeployment) {
             this._logger.debug('Ensuring event store exists in kernel', { eventStore: storeName.value });
@@ -330,6 +335,9 @@ export class ChronicleClient implements IChronicleClient {
         }
 
         const created = this.instantiateEventStore(storeName, namespaceName);
+        // An evicted opening may still return its handle, but it must not deliver occurrences.
+        if (eviction.aborted) created.stopOccurrenceDelivery();
+        else eviction.addEventListener('abort', () => created.stopOccurrenceDelivery(), { once: true });
         this.configureOccurrenceLifecycle(created, mode);
         created.configureStartup(mode, startup, ChronicleOptions.isShortLivedProcess(this.options));
         created.useScopeOpener((scopedNamespace, branch) => this.openScope(storeName, scopedNamespace, mode, branch));

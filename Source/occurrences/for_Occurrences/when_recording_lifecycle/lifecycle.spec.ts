@@ -88,6 +88,46 @@ describe('recording lifecycle occurrences', () => {
         expect(claims()).toHaveLength(allNamespaces ? 6 : 4);
     });
 
+    it.each(['cached', 'opening'] as const)('keeps one wake stream per trigger after evicting a handle (%s)', async state => {
+        const client = given({ perProcess: true });
+        const registrationStarted = Promise.withResolvers<void>();
+        const registration = Promise.withResolvers<object>();
+        if (state === 'opening') {
+            transport.register.mockImplementationOnce(() => {
+                registrationStarted.resolve();
+                return registration.promise;
+            });
+        }
+        const wakeStreams = () => transport.observe.mock.calls
+            .filter(([request, options]) => request.WakeOnly && !options.signal.aborted)
+            .map(([request]) => request.Trigger as string).sort();
+        const triggers = ['custom-job', 'shutdown', 'startup'];
+        const opening = client.getEventStore('store', 'tenant-a');
+        try {
+            if (state === 'opening') await registrationStarted.promise;
+            else {
+                await opening;
+                await vi.waitFor(() => expect(wakeStreams()).toEqual(triggers));
+            }
+
+            client.evictEventStores();
+            if (state === 'cached') expect(wakeStreams()).toEqual(['shutdown', 'startup']);
+            const replacement = await client.getEventStore('store', 'tenant-a');
+            registration.resolve({ ...ok, Response: { Registered: true, Errors: [] } });
+            expect(replacement).not.toBe(await opening);
+            await vi.waitFor(() => expect(wakeStreams()).toEqual(triggers));
+            if (state === 'opening') {
+                expect(transport.observe.mock.calls.filter(([request]) => request.Trigger === 'custom-job')).toHaveLength(1);
+            }
+
+            await client.stopActivation();
+            expect(transport.record.mock.calls.map(([request]) => request.Kind)).toEqual([OccurrenceKind.Startup, OccurrenceKind.Shutdown]);
+        } finally {
+            registration.resolve({ ...ok, Response: { Registered: true, Errors: [] } });
+            await Promise.allSettled([opening]);
+        }
+    });
+
     it('records an explicit shutdown and does not record another on dispose', async () => {
         const client = given({ id: 'deployment' });
         const store = await client.getEventStore('store');

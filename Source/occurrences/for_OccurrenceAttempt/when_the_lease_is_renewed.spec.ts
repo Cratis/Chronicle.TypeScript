@@ -6,7 +6,7 @@ import { ClientError, Status } from 'nice-grpc-common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OccurrenceAttempt } from '../OccurrenceAttempt.js';
 import { a_delivery_kernel, aClaim } from '../for_OccurrenceWorkers/given/a_delivery_kernel.js';
-import { aBlockedHandler, anEnvironment, scope } from '../for_OccurrenceWorkers/given/deliveries.js';
+import { OrderPlaced, aBlockedHandler, anEnvironment, scope } from '../for_OccurrenceWorkers/given/deliveries.js';
 
 const unavailable = () => new ClientError('/Occurrences/RenewOccurrenceLease', Status.UNAVAILABLE, 'down');
 
@@ -17,7 +17,7 @@ describe('when the lease is renewed', () => {
     function start(kernel: a_delivery_kernel) {
         const handler = aBlockedHandler();
         const session = new AbortController();
-        const run = new OccurrenceAttempt(anEnvironment(kernel), scope, handler.type).run(aClaim(), performance.now(), session.signal);
+        const run = new OccurrenceAttempt(anEnvironment(kernel), scope, OrderPlaced, handler.type).run(aClaim(), performance.now(), session.signal);
         return { handler, run, session, signal: () => handler.received[0].context.signal };
     }
 

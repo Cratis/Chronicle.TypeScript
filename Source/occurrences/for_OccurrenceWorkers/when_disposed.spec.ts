@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectionLifecycle } from '../../connection/ConnectionLifecycle.js';
 import { OccurrenceWorkers } from '../OccurrenceWorkers.js';
 import { a_delivery_kernel } from './given/a_delivery_kernel.js';
-import { aHandler, anEnvironment } from './given/deliveries.js';
+import { OrderPlaced, aHandler, anEnvironment } from './given/deliveries.js';
 
 describe('when the workers are disposed', () => {
     beforeEach(() => vi.useFakeTimers());
@@ -14,7 +14,7 @@ describe('when the workers are disposed', () => {
     it('should stop observing and never start again, even after a reconnect', async () => {
         const kernel = new a_delivery_kernel();
         const lifecycle = new ConnectionLifecycle();
-        const workers = new OccurrenceWorkers(lifecycle, () => anEnvironment(kernel, lifecycle), 'tenant-a', () => [{ trigger: 'order-placed', handler: aHandler().type }]);
+        const workers = new OccurrenceWorkers(lifecycle, () => anEnvironment(kernel, lifecycle), 'tenant-a', () => [{ trigger: 'order-placed', triggerType: OrderPlaced, handler: aHandler().type }]);
         await workers.start();
         await vi.advanceTimersByTimeAsync(0);
         expect(kernel.wakes.live).toBe(1);
