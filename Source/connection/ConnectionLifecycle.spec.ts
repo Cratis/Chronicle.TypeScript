@@ -106,4 +106,29 @@ describe('ConnectionLifecycle', () => {
             expect(handler).not.toHaveBeenCalled();
         });
     });
+
+    describe('when an owner watches for a terminal failure', () => {
+        it('should hand the owner and the error to the handler once', async () => {
+            const lifecycle = new ConnectionLifecycle();
+            const owner = {};
+            const handler = vi.fn().mockResolvedValue(undefined);
+            lifecycle.onOwnerFailed(owner, handler);
+            const error = new Error('recovery stopped');
+
+            await lifecycle.failed(error, ignoreErrors);
+            await lifecycle.failed(error, ignoreErrors);
+
+            expect(handler).toHaveBeenCalledExactlyOnceWith(owner, error);
+        });
+
+        it('should not invoke the handler after the subscription is removed', async () => {
+            const lifecycle = new ConnectionLifecycle();
+            const handler = vi.fn().mockResolvedValue(undefined);
+            lifecycle.onOwnerFailed({}, handler)();
+
+            await lifecycle.failed(new Error('recovery stopped'), ignoreErrors);
+
+            expect(handler).not.toHaveBeenCalled();
+        });
+    });
 });

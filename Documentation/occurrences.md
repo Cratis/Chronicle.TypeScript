@@ -5,13 +5,15 @@ description: Declare triggers, record and retry occurrences, inspect delivery st
 
 See [Occurrences](/chronicle/occurrences/) for what an occurrence is, and [Effect receipts](/chronicle/occurrences/effect-receipts/) for how receipts make effects idempotent. Use `eventStore.occurrences` to record occurrences, read their delivery state and look up and record effect receipts in the namespace the event store is bound to.
 
-The TypeScript client registers trigger schemas, records application occurrences and reads them back, but does not deliver them. It discovers handler declarations without running them. Claiming and renewing leases, lifecycle triggers, and receipts written atomically with appended events are not available yet.
+The TypeScript client registers trigger schemas, records occurrences, and delivers claimed occurrences to discovered handlers. It also records lifecycle occurrences and can commit an effect receipt atomically with an append.
 
 ## Declaring triggers and handlers
 
 Decorate a payload class with `@trigger(id)` and make its module available to artifact discovery. Inline registration sends the schemas to the kernel, including in short-lived processes. A registration refusal throws `TriggerNotValid` with the kernel's errors. For payload fields, use `@field` from `@cratis/fundamentals` with standard decorators, or the SDK's existing legacy schema metadata. Trigger payloads are plaintext; they must not contain secrets or personal data.
 
-A handler declares its target with `@occurrenceHandler(Trigger)` and implements `IOccurrenceHandler<Trigger>`. The target must be a discovered trigger, and there can be at most one handler per trigger. Duplicate and blank trigger identities, and the reserved lifecycle identities `startup` and `shutdown`, are refused before registration. Declaring a handler does not start a worker.
+A handler declares its target with `@occurrenceHandler(Trigger)` and implements `IOccurrenceHandler<Trigger>`. The target must be a discovered trigger, and there can be at most one handler per trigger. Duplicate and blank trigger identities, and the reserved lifecycle identities `startup` and `shutdown`, are refused before registration. A discovered handler receives its occurrences once the event store registers its artifacts: one worker per trigger observes the kernel for wake signals, claims one occurrence at a time with a 60-second lease, runs the handler, then completes the occurrence, or fails it when the handler throws. Handlers deliver in the namespace the event store is bound to, except in a short-lived process, which registers triggers and delivers nothing.
+
+While a handler runs the client renews the lease every 20 seconds and retries a renewal the kernel could not be reached for twice, one second apart. The `signal` of the handler's context aborts when the kernel refuses a renewal, when 55 seconds pass without a confirmed one (measured on a monotonic clock, five seconds before the 60-second lease expires), or when the connection is lost or fails for good; the client then neither completes nor fails the occurrence, and the kernel redelivers it after the lease expires, so handlers can run more than once for one occurrence. The headroom narrows the window but does not remove it: a stalled event loop, a paused process or a lease the kernel revokes remotely can still let a handler outlive its lease, so there is no absolute timing guarantee and handlers must be idempotent. After a reconnect the old workers stop before the new session claims, under a new worker identity and through the client of the new connection. A client that does not host observers (no keep-alive connection) is refused with `ClientObserversRequireKeepAlive`, and a kernel that does not advertise occurrences or a connection that lacks any delivery operation is refused with `OccurrencesNotSupported`, both before the first registration is sent, and only when the application has handlers. An application that declares triggers without handlers registers them as before and needs only the occurrences capability, as in the .NET client.
 
 ```typescript
 import { field } from '@cratis/fundamentals';
@@ -29,7 +31,7 @@ class OrderPlaced {
 
 @occurrenceHandler(OrderPlaced)
 class OrderPlacedHandler implements IOccurrenceHandler<OrderPlaced> {
-    handle(_order: OrderPlaced) { /* Delivery is not yet hosted by this client. */ }
+    handle(_order: OrderPlaced) { /* Runs once per delivery attempt; make it idempotent. */ }
 }
 
 async function recordOrderPlaced(store: IEventStore, orderId: string) {
@@ -49,7 +51,7 @@ The SDK's `Occurrences` implementation supports `record(payload, idempotencyId)`
 
 An `OccurrenceSnapshot` has the `id`, `trigger`, `kind` (`OccurrenceKind`), parsed `payload`, `schemaRevision`, `recordedAt`, `due`, `state` (`OccurrenceState`: `pending`, `leased`, `completed`, `quarantined` or `skipped`), `attempts`, lease `epoch` and `leaseExpiry`, `lastError` and `nextAttempt`. It leaves out the worker that holds the lease, the operator who last retried the occurrence, and the occurrence's effect receipts. Use `getEffectReceipt` to read a receipt.
 
-Occurrences are always recorded, read and retried in the event store's namespace, never in application scope.
+These operations are scoped to the event store's namespace. Lifecycle recording is a separate operation.
 
 ```typescript
 import { IEventStore, OccurrenceRecordStatus, OccurrencesNotSupported, OccurrenceState } from '@cratis/chronicle';
@@ -67,6 +69,16 @@ async function placeOrder(store: IEventStore, orderId: string, signal: AbortSign
 }
 ```
 
+## Lifecycle triggers
+
+Use `@occurrenceHandler(Startup)` or `@occurrenceHandler(Shutdown)` to handle the built-in triggers. With inline registration, the SDK discovers these triggers from their handlers. It checks lifecycle support before registering artifacts and records startup after registration succeeds. Custom triggers cannot use the reserved identities `startup` and `shutdown`.
+
+- With the default `activationScope: 'application'`, supply a nonblank `activationId` in `ChronicleOptions`. Use the same ID across replicas and reconnects for the same logical activation. Call `eventStore.occurrences.endActivation(activationId)` to record shutdown for that activation; it does not wait for handler completion. The method is optional on custom `IOccurrences` implementations.
+- With `activationScope: 'perProcess'`, the SDK generates and reuses a process ID. Call and await `client.stopActivation(signal)` before disposing the client or its connection. It records shutdown and, if you host a shutdown handler, waits for the recorded occurrence to reach `completed`. Pass an abort signal to stop waiting if your host's shutdown deadline expires. `stopActivation` does nothing for application activations. `dispose()` does not record shutdown.
+- The default `lifecycleScope: 'application'` records one lifecycle occurrence per kind, activation and event store. With `lifecycleScope: 'allNamespaces'`, each namespace returned by the kernel has its own occurrence. Holding multiple handles for the same event store does not duplicate lifecycle workers; ordinary trigger handlers still run in their own namespace.
+
+Recording accepts the kernel's `recorded` and `alreadyRecorded` statuses, and reports other ingress statuses as `TriggerNotValid`. The SDK does not automatically resend lifecycle recording after a credential rejection.
+
 ## Effect receipts
 
 `eventStore.occurrences` exposes:
@@ -76,7 +88,7 @@ async function placeOrder(store: IEventStore, orderId: string, signal: AbortSign
 
 An `EffectKey` names an effect within an occurrence, such as `reserve-stock`, together with the lease (`occurrenceId` and `epoch`) that writes the receipt. `key.value` is the stable identity the kernel stores, the same one the .NET client derives. It does not change across delivery attempts or lease epochs, so you can pass it to an external endpoint that honors idempotency keys.
 
-A receipt has the recorded `outcome` (`Appended`, `NoEvents` or `Refused`, told apart by `outcome.kind`), the `response`, the lease that wrote it (`writtenBy`) and `recordedAt`.
+A receipt has the recorded `outcome` (`Appended`, `NoEvents` or `Refused`, told apart by `outcome.kind`), the `response`, the lease that wrote it (`writtenBy`) and `recordedAt`. To record an `Appended` outcome, use [an effect receipt in a unit of work](./transactions.md#committing-with-an-effect-receipt).
 
 `occurrences` is optional on `IEventStore`, so event store implementations written before it existed keep compiling. The built-in event store always provides it. `EventStoreForTesting` throws `UnsupportedEventStoreOperation`, because receipts are stored by the kernel.
 
@@ -119,7 +131,8 @@ async function refuseReservation(store: IEventStore, occurrence: string, epoch: 
 
 ## Known gaps
 
-- The TypeScript client does not deliver occurrences yet. The three-argument `record` form relies on the kernel to refuse unregistered trigger identities with `occurrencePayloadInvalid`; the typed form refuses types that were not discovered for the store.
+- Synchronous `dispose()` does not record shutdown. The SDK does not provide an in-process test double for occurrence delivery.
+- The three-argument `record` form relies on the kernel to refuse unregistered trigger identities with `occurrencePayloadInvalid`; the typed form refuses types that were not discovered for the store.
 - The .NET client reads and observes occurrences only inside its delivery worker and its testing package. `getOccurrence` and `observeOccurrences` are TypeScript additions over the same kernel calls.
 - The generated TypeScript decoder reads a missing first or last position as 0, which is a valid position. The TypeScript client accepts the decoded bounds; the .NET client rejects null bounds.
 - The decoder cannot distinguish an absent response string from an empty one. TypeScript treats both as no response (`undefined`).

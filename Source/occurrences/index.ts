@@ -1,6 +1,11 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+export * from './ActivationIdRequired.js';
+export * from './ActivationScope.js';
+export * from './LifecycleScope.js';
+export * from './Startup.js';
+export * from './Shutdown.js';
 export * from './Appended.js';
 export * from './EffectKey.js';
 export * from './EffectOutcome.js';

@@ -2,6 +2,13 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { Guid } from '@cratis/fundamentals';
+import type { EffectReceipt as ContractEffectReceipt } from '@cratis/chronicle.contracts';
+import { EffectKey } from '../occurrences/EffectKey.js';
+import { EffectReceiptNotValid } from '../occurrences/EffectReceiptNotValid.js';
+import type { EffectReceiptResult } from '../occurrences/EffectReceiptResult.js';
+import { EffectReceiptsNotSupported } from '../occurrences/EffectReceiptsNotSupported.js';
+import { NoEvents } from '../occurrences/NoEvents.js';
+import { toEffectReceiptContract } from '../occurrences/Occurrences.js';
 import { AppendError } from '../eventSequences/AppendError.js';
 import { AppendResult } from '../eventSequences/AppendResult.js';
 import { ConcurrencyViolation } from '../eventSequences/ConcurrencyViolation.js';
@@ -36,6 +43,13 @@ import { DecisionReadTargetMismatch } from '../readModels/decisionReads/Decision
 import { getDecisionReadScope, getDecisionReadsTransportGeneration, mergeDecisionReadScopes, type DecisionScope } from '../readModels/decisionReads/decisionReadScopes.js';
 import { getDecisionConflicts } from '../readModels/decisionReads/getDecisionConflicts.js';
 
+import { UnitOfWorkEffectReceiptAlreadySet } from './UnitOfWorkEffectReceiptAlreadySet.js';
+
+interface PlannedEffectReceipt {
+    readonly key: EffectKey;
+    readonly contract: ContractEffectReceipt;
+}
+
 interface EventForEventSourceIdWithSequenceNumber {
     readonly sequenceNumber: number;
     readonly eventSequenceId: EventSequenceId;
@@ -52,6 +66,8 @@ export class UnitOfWork implements IUnitOfWork {
     private _schedules = new Map<string, Map<string, ScheduledEvent>>();
     private _appendResults: AppendResult[] = [];
     private _decisionReads: IDecisionRead[] = [];
+    private _plannedReceipt?: PlannedEffectReceipt;
+    private _effectReceipt?: EffectReceiptResult;
     private readonly _decisionScopes = new Map<string, DecisionScope>();
     private _guardedResult?: { isSuccess: boolean; concurrencyViolations: ConcurrencyViolation[] };
     private _commitsInProgress = 0;
@@ -77,6 +93,21 @@ export class UnitOfWork implements IUnitOfWork {
     /** @inheritdoc */
     get isSuccess(): boolean {
         return this._guardedResult?.isSuccess ?? this._appendResults.every(_ => _.isSuccess);
+    }
+
+    /** @inheritdoc */
+    get effectReceipt(): EffectReceiptResult | undefined {
+        return this._effectReceipt;
+    }
+
+    /** @inheritdoc */
+    useEffectReceipt(key: EffectKey, response?: unknown): void {
+        this.throwIfCompleted();
+        if (this._commitsInProgress > 0) throw new EffectReceiptNotValid('The unit of work is already committing.');
+        if (this._plannedReceipt && !this._plannedReceipt.key.equals(key)) throw new UnitOfWorkEffectReceiptAlreadySet();
+        const contract = toEffectReceiptContract(key, response);
+        const snapshot = new EffectKey(contract.OccurrenceId, contract.EffectKey, { occurrenceId: contract.OccurrenceId, epoch: contract.Epoch });
+        this._plannedReceipt = { key: snapshot, contract };
     }
 
     /** @inheritdoc */
@@ -157,11 +188,56 @@ export class UnitOfWork implements IUnitOfWork {
         this.throwIfCompleted();
         this._commitsInProgress++;
         try {
-            if (this.hasEnrolledDecisionReads) await this.commitDecisionReads();
+            if (this._plannedReceipt) await this.commitEffectReceipt(this._plannedReceipt);
+            else if (this.hasEnrolledDecisionReads) await this.commitDecisionReads();
             else await this.commitEvents();
         } finally {
             this._commitsInProgress--;
         }
+    }
+
+    private async commitEffectReceipt(receipt: PlannedEffectReceipt): Promise<void> {
+        this._guardedResult = { isSuccess: false, concurrencyViolations: [] };
+        try {
+            const [id] = this.receiptedSequences();
+            if (id === undefined) await this.recordNoEventsReceipt(receipt);
+            else await this.appendWithReceipt(id, receipt);
+        } finally {
+            this._isCommitted = true;
+            this._onCompleted(this);
+        }
+    }
+
+    private receiptedSequences(): Set<string> {
+        if (this._schedules.size > 0) {
+            throw new EffectReceiptNotValid('The unit of work cannot commit scheduled appends with its events: it also carries an effect receipt, which commits in a different transaction.');
+        }
+        const sequences = new Set(this._events.map(event => event.eventSequenceId.value));
+        for (const id of this._concurrencyScopes.keys()) sequences.add(id);
+        if (this.hasEnrolledDecisionReads) sequences.add(EventSequenceId.eventLog.value);
+        if (sequences.size > 1) throw new EffectReceiptNotValid('An effect receipt can only be committed with events in a single event sequence.');
+        return sequences;
+    }
+
+    private async recordNoEventsReceipt({ key, contract }: PlannedEffectReceipt): Promise<void> {
+        const occurrences = this._eventStore.occurrences;
+        if (!occurrences?.recordEffectReceipt) throw new EffectReceiptsNotSupported();
+        const response = contract.Response === '' ? undefined : JSON.parse(contract.Response) as unknown;
+        this._effectReceipt = await occurrences.recordEffectReceipt(key, new NoEvents(), response);
+        this._guardedResult = { isSuccess: true, concurrencyViolations: [] };
+    }
+
+    private async appendWithReceipt(id: string, receipt: PlannedEffectReceipt): Promise<void> {
+        const sequence = this.hasEnrolledDecisionReads ? this.getGuardedEventLog() : this._eventStore.getEventSequence(new EventSequenceId(id));
+        if (!(sequence instanceof EventSequence)) throw new EffectReceiptsNotSupported();
+        const transportGeneration = this.hasEnrolledDecisionReads ? getDecisionReadsTransportGeneration(this._decisionReads, sequence) : undefined;
+        const staged = this.prepareEventsForCommit();
+        await this.validateBatches(staged.length > 0 ? new Map([[id, staged]]) : new Map());
+        const { results, concurrencyViolations, isSuccess, effectReceipt } = await sequence.appendManyWithEffectReceipt(
+            staged.map(event => event.eventForEventSourceId), this.getScopes(id), receipt, { correlationId: this.correlationId, transportGeneration });
+        this._appendResults = results;
+        this._effectReceipt = effectReceipt;
+        this._guardedResult = { isSuccess, concurrencyViolations };
     }
 
     private async commitDecisionReads(): Promise<void> {
@@ -241,6 +317,7 @@ export class UnitOfWork implements IUnitOfWork {
         this._concurrencyScopes = new Map();
         this._decisionScopes.clear();
         this._decisionReads = [];
+        this._plannedReceipt = undefined;
         this._appendResults = [];
         this._onCompleted(this);
     }
@@ -370,7 +447,9 @@ export class UnitOfWork implements IUnitOfWork {
         if (this._isRolledBack) {
             throw new Error(`Unit of work ${this.correlationId} is already rolled back.`);
         }
-        if (this.hasEnrolledDecisionReads && this._commitsInProgress > 0) {
+        if (this._commitsInProgress === 0) return;
+        if (this._plannedReceipt) throw new EffectReceiptNotValid('The unit of work is already committing.');
+        if (this.hasEnrolledDecisionReads) {
             throw new Error(`Unit of work ${this.correlationId} is committing its decision reads.`);
         }
     }
