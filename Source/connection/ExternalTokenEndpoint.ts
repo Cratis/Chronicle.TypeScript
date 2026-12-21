@@ -3,7 +3,7 @@
 
 import * as https from 'node:https';
 import type { ChronicleAuthenticationOptions } from '../ChronicleAuthenticationOptions.js';
-import { clientCredentialsBody, OAuthTokenHttpError, type OAuthTokenResponse } from './fetchOAuthAccessToken.js';
+import { clientCredentialsBody, isUsableAccessToken, OAuthTokenHttpError, toTransportError, type OAuthTokenResponse } from './fetchOAuthAccessToken.js';
 
 const DISCOVERY_TIMEOUT_MS = 15_000;
 const TOKEN_TIMEOUT_MS = 100_000;
@@ -113,8 +113,7 @@ function parseTokenResponse(data: string): OAuthTokenResponse {
     try {
         const response = JSON.parse(data) as OAuthTokenResponse | null;
         // gRPC authorization metadata requires printable ASCII.
-        const token = response?.access_token;
-        if (typeof token === 'string' && /^[\x20-\x7e]+$/.test(token)) return response!;
+        if (isUsableAccessToken(response?.access_token)) return response!;
     } catch {
         // JSON parser errors can quote the response, including tokens.
     }
@@ -132,11 +131,11 @@ function requestExternalOAuth(url: URL, timeoutMs: number, body?: string, author
         const request = https.request(url, secureRequestOptions(timeoutMs, body, authorization), response => {
             let data = '';
             response.setEncoding('utf8');
-            response.on('error', reject);
+            response.on('error', error => reject(toTransportError(error)));
             response.on('data', chunk => data += chunk);
             response.on('end', () => resolve({ statusCode: response.statusCode ?? 0, data }));
         });
-        request.on('error', reject);
+        request.on('error', error => reject(toTransportError(error)));
         request.end(body);
     }).catch(() => {
         // Transport errors may contain the URL or other request data.

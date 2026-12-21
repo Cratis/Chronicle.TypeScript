@@ -90,13 +90,14 @@ export function fetchOAuthAccessToken(
                 }
 
                 try {
-                    const tokenResponse = JSON.parse(data) as OAuthTokenResponse;
-                    if (!tokenResponse.access_token) {
-                        reject(new Error('Token response did not contain an access_token'));
+                    const tokenResponse = JSON.parse(data) as OAuthTokenResponse | null;
+                    if (!isUsableAccessToken(tokenResponse?.access_token)) {
+                        // Never quote the value: it may be a token that only fails metadata validation.
+                        reject(new Error('Token response did not contain a valid access_token'));
                         return;
                     }
 
-                    resolve(tokenResponse);
+                    resolve(tokenResponse!);
                 } catch {
                     // JSON parser errors quote the response, which can include a token.
                     reject(new Error('Token response was not valid JSON'));
@@ -105,7 +106,7 @@ export function fetchOAuthAccessToken(
         });
 
         request.on('error', error => {
-            reject(new Error(`Token request failed: ${describeRequestError(error)}`, { cause: error }));
+            reject(toTransportError(error));
         });
 
         request.write(body);
@@ -115,6 +116,28 @@ export function fetchOAuthAccessToken(
 
 export function clientCredentialsBody(clientId: string, clientSecret: string): URLSearchParams {
     return new URLSearchParams({ grant_type: 'client_credentials', client_id: clientId, client_secret: clientSecret });
+}
+
+/**
+ * Whether a token can be sent as gRPC authorization metadata, which requires printable ASCII.
+ * @param token - The access token from a token response.
+ * @returns True for a nonempty string of printable ASCII characters.
+ */
+export function isUsableAccessToken(token: unknown): token is string {
+    return typeof token === 'string' && /^[\x20-\x7e]+$/.test(token);
+}
+
+/**
+ * Describes a failed token request without the original error, which can carry received bytes
+ * (for example an HTTP parser error's raw packet) into causes, logs and thrown errors.
+ * @param error - The request error.
+ * @returns An error with the description and the system error code only.
+ */
+export function toTransportError(error: Error): Error {
+    const failure: NodeJS.ErrnoException = new Error(`Token request failed: ${describeRequestError(error)}`);
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== undefined) failure.code = code;
+    return failure;
 }
 
 /**
