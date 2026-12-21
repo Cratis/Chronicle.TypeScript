@@ -37,7 +37,11 @@ export function validateIdempotentAppendEvent(event: object): void {
 
 /** Match the .NET length-prefixed UTF-8 hash for keys derived from a batch key. */
 export function keyForBatchIndex(key: string, index: number): string {
-    const parts = [key, 'batch', String(index)];
+    return hashIdempotencyKeyParts(key, 'batch', String(index));
+}
+
+/** The .NET IdempotencyKeyHashing.Hash: SHA-256 of length-prefixed parts, as upper-case hex. */
+export function hashIdempotencyKeyParts(...parts: string[]): string {
     const input = parts.map(part => `${part.length}:${part}|`).join('');
     return createHash('sha256').update(input, 'utf8').digest('hex').toUpperCase();
 }

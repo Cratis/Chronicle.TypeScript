@@ -59,9 +59,13 @@ export function decisionReadsContext() {
         Response: Pick<AppendManyResponse, 'SequenceNumbers' | 'IsSuccess'> & { ConcurrencyViolations?: Partial<AppendManyResponse['ConcurrencyViolations'][number]>[] };
     }> => ({ Response: { SequenceNumbers: [], IsSuccess: true } }));
     const appendAfterReconnect = vi.fn(async (_request: object) => ({ Response: { SequenceNumbers: [], IsSuccess: true } }));
+    const appendOnce = vi.fn(async (_request: {
+        Events: { IdempotencyKey: string }[]; ConcurrencyScopes: object[];
+    }): Promise<{ Response: object }> => ({ Response: { SequenceNumbers: [], Outcomes: [], IsSuccess: true } }));
+    const hasKernelCapability = vi.fn(async (_capability: string) => true);
     const connection = {
         transportGeneration: 1,
-        hasKernelCapability: vi.fn(async () => true),
+        hasKernelCapability,
         projections: {
             register: async ({ Projections }: { Projections: ProjectionDefinition[] }) => {
                 for (const projection of Projections) definitions.set(projection.Identifier, projection);
@@ -76,7 +80,7 @@ export function decisionReadsContext() {
             },
             getDefinitions: readModelDefinitions, getInstanceByKey: fold, dehydrateSession: dehydrate
         },
-        eventSequences: { tailSequenceNumber: tail, appendManyForEventSources: append }
+        eventSequences: { tailSequenceNumber: tail, appendManyForEventSources: append, appendManyOnce: appendOnce }
     } as unknown as ChronicleConnection;
     const projections = new Projections('store', 'ns', connection, artifacts, 'sink');
     const reader = (store = 'store', namespace = 'ns', manager?: IUnitOfWorkManager) =>
@@ -87,6 +91,7 @@ export function decisionReadsContext() {
         builder.from(AccountClosed, from => from.set(model => model.balance).to(event => event.balance)));
     return {
         artifacts, projections, models, definitions, reader, sequence, registerFor, readModelDefinitions, projectionDefinitions, tail, fold, dehydrate, append, appendAfterReconnect,
+        appendOnce, hasKernelCapability,
         setFoldPosition(log: bigint, matching: bigint) { boundary = log; last = matching; },
         reconnect() {
             const reconnected = connection as unknown as { transportGeneration: number; eventSequences: object };
