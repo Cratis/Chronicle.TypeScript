@@ -5,7 +5,7 @@ import { ConnectionServiceDefinition, FederationDefinition, ServerDefinition, ty
 import { createServer } from 'nice-grpc';
 import { inspect } from 'node:util';
 import { chai, describe, it, onTestFinished } from 'vitest';
-import { ChronicleClient, ChronicleOptions } from '../../index.js';
+import { ChronicleClient, ChronicleOptions, type FederationDialOptions } from '../../index.js';
 
 chai.should();
 
@@ -40,17 +40,22 @@ async function dialKernel(refusesChange = false) {
 
 describe('when configuring federation dial', () => {
     it.each([
-        { namespace: undefined, serve: undefined, serveEventTypes: undefined, expectedNamespace: 'Default', expectedServe: true, expectedTypes: [] },
-        { namespace: 'warehouse', serve: false, serveEventTypes: ['OrderPlaced'], expectedNamespace: 'warehouse', expectedServe: false, expectedTypes: ['OrderPlaced'] }
-    ])('should send the requested dial settings (namespace: $namespace)', async settings => {
+        {
+            scenario: 'with defaults',
+            options: undefined,
+            expected: { Namespace: 'Default', Serve: true, ServeEventTypes: [] }
+        },
+        {
+            scenario: 'with overrides',
+            options: { namespace: 'warehouse', serve: false, serveEventTypes: ['OrderPlaced'] } satisfies FederationDialOptions,
+            expected: { Namespace: 'warehouse', Serve: false, ServeEventTypes: ['OrderPlaced'] }
+        }
+    ])('should send the requested dial settings $scenario', async ({ options, expected }) => {
         const { client, requests } = await dialKernel();
 
-        await client.federation.configureDial('orders', 'authority', settings.namespace, settings.serve, settings.serveEventTypes);
+        await client.federation.configureDial('orders', 'authority', options);
 
-        requests.should.deep.equal([{
-            EventStore: 'orders', LogicalSource: 'authority', Namespace: settings.expectedNamespace,
-            Serve: settings.expectedServe, ServeEventTypes: settings.expectedTypes
-        }]);
+        requests.should.deep.equal([{ EventStore: 'orders', LogicalSource: 'authority', ...expected }]);
     });
 
     it('should report a kernel refusal without leaking details or resending the request', async () => {

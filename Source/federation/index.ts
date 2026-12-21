@@ -5,6 +5,7 @@ export type { IFederationEnrollments } from './IFederationEnrollments.js';
 export type { IFederationPolicies } from './IFederationPolicies.js';
 export type { FederationCallOptions } from './FederationCallOptions.js';
 export type { FederationCertificateInformation } from './FederationCertificateInformation.js';
+export type { FederationDialOptions } from './FederationDialOptions.js';
 export { FederationDirection } from './FederationDirection.js';
 export { FederationEnrollmentCode } from './FederationEnrollmentCode.js';
 export type { FederationEnrollmentInformation } from './FederationEnrollmentInformation.js';

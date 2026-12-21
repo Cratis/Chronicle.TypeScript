@@ -61,8 +61,11 @@ On the enrolled kernel, call `configureDial` to set where events from the author
 import type { ChronicleClient } from '@cratis/chronicle';
 
 async function configureDial(peer: ChronicleClient) {
-    await peer.federation.configureDial('orders', 'authority');
+    await peer.federation.configureDial('orders', 'authority', {
+        namespace: 'warehouse',
+        serveEventTypes: ['OrderPlaced']
+    });
 }
 ```
 
-The second argument is the logical source name that local subscriptions use to refer to the authority. The optional arguments are `namespace` (defaults to `Default`), `serve` (defaults to `true`), `serveEventTypes`, and RPC options. When serving is enabled, an omitted or empty event-type list serves all public event types.
+The second argument is the logical source name that local subscriptions use to refer to the authority. The optional `FederationDialOptions` object accepts `namespace` (defaults to `Default`), `serve` (defaults to `true`), `serveEventTypes`, and the RPC cancellation `signal`. When serving is enabled, an omitted or empty event-type list serves all public event types.

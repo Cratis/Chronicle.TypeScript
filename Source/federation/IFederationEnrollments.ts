@@ -3,6 +3,7 @@
 
 import type { FederationCallOptions } from './FederationCallOptions.js';
 import type { FederationCertificateInformation } from './FederationCertificateInformation.js';
+import type { FederationDialOptions } from './FederationDialOptions.js';
 import type { FederationEnrollmentCode } from './FederationEnrollmentCode.js';
 import type { FederationEnrollmentInformation } from './FederationEnrollmentInformation.js';
 import type { FederationEnrollmentStatus } from './FederationEnrollmentStatus.js';
@@ -44,19 +45,9 @@ export interface IFederationEnrollments {
      * Requires the `chronicle.federation.enroll` capability. The kernel validates the requested settings.
      * @param eventStore - The local event store that receives the authority's events and whose public outbox can be served.
      * @param logicalSource - The name that local subscriptions use to refer to the authority.
-     * @param namespace - The local namespace. Defaults to `Default`.
-     * @param serve - Whether to serve the public outbox over the same connection. Defaults to `true`.
-     * @param serveEventTypes - The public event types to serve. An empty or omitted list serves all public event types when serving is enabled.
-     * @param options - Optional RPC settings.
+     * @param options - Optional dial settings and RPC cancellation signal.
      */
-    configureDial?(
-        eventStore: string,
-        logicalSource: string,
-        namespace?: string,
-        serve?: boolean,
-        serveEventTypes?: readonly string[],
-        options?: FederationCallOptions
-    ): Promise<void>;
+    configureDial?(eventStore: string, logicalSource: string, options?: FederationDialOptions): Promise<void>;
 
     /**
      * Lists enrollments known to the authority, without their codes.
