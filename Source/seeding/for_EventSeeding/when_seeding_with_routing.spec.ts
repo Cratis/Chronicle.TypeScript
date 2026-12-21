@@ -55,6 +55,19 @@ describe('when seeding without routing', () => {
     it('should not ask the kernel for routing support', () => context.getSeedingSupport.mock.calls.length.should.equal(0));
 });
 
+describe('when seeding with the legacy addScoped method', () => {
+    it('should seed the event in the requested namespace', async () => {
+        const { seeding, seedEvents } = await create();
+        seeding.addScoped('account-1', [new AccountOpened()], 'tenant-a');
+        await seeding.register();
+        const namespaces = seedEvents.mock.calls[0][0].NamespacedEntries;
+        namespaces.map(({ Namespace, ByEventSource }: { Namespace: string; ByEventSource: { EventSourceId: string }[] }) => ({
+            namespace: Namespace,
+            eventSourceIds: ByEventSource.map(group => group.EventSourceId)
+        })).should.deep.equal([{ namespace: 'tenant-a', eventSourceIds: ['account-1'] }]);
+    });
+});
+
 describe('when seeding a stream for an event source id', () => {
     let context: Awaited<ReturnType<typeof create>>;
     beforeEach(async () => {

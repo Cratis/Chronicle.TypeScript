@@ -596,6 +596,7 @@ export class ReadModels implements IReadModels {
             sinkTypeId: readModel.isActive ? this._defaultSinkTypeId : WellKnownSinks.None,
             observerType: readModel.observerType,
             observerIdentifier: readModel.observerIdentifier,
+            eventStore: this._eventStore,
             namingPolicy: this._readModelNamingPolicy
         });
     }

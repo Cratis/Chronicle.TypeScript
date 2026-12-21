@@ -87,6 +87,8 @@ chronicle+srv://[<client-id>:<client-secret>@]<service-host>[/?<option>=<value>&
 | `reactorResultHandler` | Not set | Handles values that reactors return; see [Reactors](./reactors.md). |
 | `telemetry` | Event source identifiers omitted | Per-client identifier privacy; see [Observability](./observability.md#privacy-options). |
 | `logger` | `diag` compatibility adapter | Per-client structured diagnostic sink; see [Observability](./observability.md#application-diagnostics). |
+| `defaultCallDeadline` | `60000` | Deadline in milliseconds for ordinary unary gRPC calls. Use `Infinity` to disable it. Streaming RPCs, caller-owned observer waits, bulk registration and other long-running kernel operations do not use this deadline. When a covered call expires, it throws `CallDeadlineExceeded` (exported from `@cratis/chronicle`) with its gRPC `method`, `deadline` in milliseconds and original error as `cause`. The outcome is unknown: an expired write may already have been applied, so do not resend it solely because it timed out. The SDK has no per-call deadline, and the gRPC runtime uses the shorter of this value and any deadline set lower down, so `defaultCallDeadline` is the upper bound for every covered call. Raise it, or use `Infinity`, when an operation legitimately needs longer. |
+| `registrationMode` | `RegistrationMode.Inline` | Controls automatic store provisioning and [artifact registration](#short-lived-processes). |
 | `connectTimeout` | `10000` | Milliseconds the client waits for the kernel to answer the [compatibility check](#client-and-kernel-compatibility) on each new connection. Must be a whole number from 1 to 4294967295. A timeout fails that connection attempt, which is retried; it never skips the check. |
 | `multiplexObservation` | `true` | Reactors and reducers share one bidirectional stream to the kernel instead of opening one each, when the kernel advertises `multiplexed-observation` in its [compatibility check](#client-and-kernel-compatibility) answer. Set `false` to open one stream per reactor and reducer. Against a kernel that does not advertise it, or with `skipCompatibilityCheck=true`, the client always opens one stream each. |
 | `maxReceiveMessageSize` | `104857600` (100 MB) | Largest gRPC message, in bytes, the client accepts from the kernel. `null` leaves gRPC's own 4 MB default, which can refuse large read models. |
@@ -134,6 +136,15 @@ try {
 Call `getEventStore` inside the application's tenant context. The client calls the resolver once for every retrieval that omits the namespace, including cache hits, and awaits it before looking up the store. The resolved namespace is part of the cache key: a resolved `tenant-a` and an explicit `getEventStore('orders', 'tenant-a')` share a store. An explicit namespace always wins and bypasses the callback.
 
 Do not keep a mutable current tenant on the shared client or in a global variable. Concurrent callbacks run in their callers' contexts; the client does not retain a resolved namespace as its default. Obtain the store for the current request rather than sharing one tenant's store with other tenants. Throw when context is missing or invalid: a thrown error, rejected promise, empty or whitespace-only name, or invalid runtime result rejects `getEventStore` without falling back to `Default`.
+
+### Resolve namespaces from Node HTTP requests
+
+With a handler wrapped in [`withRequestCausation`](./auditing.md#node-http-request-causation), set `namespaceResolver` to one of these exports from `@cratis/chronicle`:
+
+- `createHeaderNamespaceResolver()` reads the current `request.headers` value for `x-cratis-tenant-id` by default. Pass a custom header name as the argument; an invalid HTTP field name throws `TypeError` when you create the resolver. The resolver splits comma-separated or repeated values, trims them, and ignores blanks. Values are case-sensitive. One distinct namespace is accepted; multiple distinct values reject `getEventStore` with `TypeError`. No request or no nonblank value selects `Default`.
+- `subdomainNamespaceResolver` reads the request's `Host` header, not forwarding headers. It strips the port and follows the .NET client's label-count rule: `North.region.example.com` selects `North`, and `example.com` selects `Default`. A missing request or malformed host also selects `Default`. This is not a public-suffix lookup: an IPv4 host such as `10.0.0.1` selects `10`, as in .NET.
+
+Both resolvers select a namespace; they do not authorize a tenant. The tenant header is caller-controlled. Authenticate the caller and authorize the supplied namespace, or rewrite the header before resolution using a namespace authorized for that caller. Do not trust a client-supplied host as proof of access. Verify access even when resolution would select `Default`; if a tenant is required, reject requests without a usable tenant rather than relying on the fallback.
 
 ## Remove a namespace
 
@@ -246,24 +257,64 @@ When a stream ends because the kernel no longer knows the client's connection, f
 
 These waits match the .NET client and are not configurable.
 
-## Short-lived processes
+### Subscriptions to other event stores
 
-For a CLI, script, or short-lived job, set `skipKeepAlive: true`:
+When projections, reactors or reducers read events from another event store, the client subscribes the store to that source store and registers the subscription with the store's artifacts. The subscription is named after the source store, as in the .NET client, so every client of the store shares it. Because the kernel replaces a subscription with the same name, each registration first reads the store's subscriptions and keeps the event types they already forward. The client never removes or narrows the subscription, and it sends nothing in these cases:
+
+- It may not read the store's subscriptions: `ImplicitSubscriptionCannotBeVerified`. Grant the client Read on the store.
+- A subscription with that name reads another store: `ImplicitSubscriptionIdentifierInUse`.
+- The subscription is constrained by named tags, source namespaces or pinned generation delivery, which the client cannot express: `ImplicitSubscriptionIsConstrained`.
+
+A subscription is added even when it does not listen to its event types yet; the kernel logs a warning instead of failing the registration. When you must know a subscription listens before you publish events it has to forward, wait for it:
 
 ```typescript
-const client = new ChronicleClient(ChronicleOptions.development({ skipKeepAlive: true }));
-const store = await client.getEventStore('Library');
-// Append events or query the store. Dispose explicitly when you are finished.
-client.dispose();
+const readiness = await eventStore.subscriptions.waitUntilReady!('orders-from-fulfillment', 5_000);
+if (readiness !== EventStoreSubscriptionReadiness.Ready) {
+    // Wait again or retry later.
+}
 ```
 
-The connection-string alternative is `chronicle://localhost:35000?skipKeepAlive=true`. The default is `false`. Either the string or the options can enable it; an explicit `false` option does not override a `true` string value. Only the exact string value `true` enables it.
+The timeout is in milliseconds, and the kernel caps it at its configured subscription readiness timeout. A timeout of zero answers `NotReady` without checking. The answer is `Ready`, `NotReady`, or `Unknown` when the kernel is older than 19.255.0 and cannot check; `Unknown` does not mean the subscription is ready. `waitUntilReady` is optional on `IEventStoreSubscriptions` so that existing implementations keep compiling; the client's own implementation always has it.
 
-This skips the kernel keep-alive stream and the periodic connection-health watchdog. Connection and artifact discovery still happen on the first operation, unary calls still connect and retry as usual, and explicit disposal still closes resources. Event types, projections (including model-bound projections), read models, appends, and queries remain available. Read-model `watch` and `createWatcher` streams remain available too; a watch you open intentionally keeps running until cancelled or disposed. Other caller-owned streams can also keep the process alive.
+When a runtime projection registration fails, the client stops asking for its event types. Event types it already added stay on the subscription, and later registrations keep them, until the kernel tracks which client needs which event types ([Cratis/Chronicle#6547](https://github.com/Cratis/Chronicle/issues/6547)).
 
-Client-hosted reactors and reducers require a long-running connection. With `skipKeepAlive`, any decorated reactor or reducer in the artifact provider is refused before channel creation, load-balancer probes, compatibility checks, or registration. This includes inactive reducers. `getEventStore()` rejects with `ClientObserversRequireKeepAlive`, whose `observerKind` and `observerId` identify the observer. Host these observers in a separate client without `skipKeepAlive`. Later direct registration is refused too. This option is not a way to run a reactor in a script or to force an exit while streams are open.
+## Short-lived processes
 
-Without caller-owned streams, the skipped-mode client does not keep a process alive after its pending calls finish; `dispose()` remains the recommended way to close the channel deterministically.
+For a CLI, script, or short-lived job, use `ChronicleOptions.forShortLivedProcess`:
+
+```typescript
+import { ChronicleClient, ChronicleOptions, RegistrationMode } from '@cratis/chronicle';
+
+const client = new ChronicleClient(ChronicleOptions.forShortLivedProcess('chronicle://localhost:35000', {
+    registrationMode: RegistrationMode.EventTypesOnly
+}));
+try {
+    const store = await client.getEventStore('Library');
+    // Append events or query the store.
+} finally {
+    client.dispose();
+}
+```
+
+The preset skips keep-alive and the health watchdog, and omits automatic registration of client-hosted reactors, reducers, and read-model reactors even if they're discovered. It does not skip the [compatibility check](#client-and-kernel-compatibility). Appends, reads, and explicitly opened watch streams remain available. A watch you open can keep the process alive until cancelled or disposed.
+
+Choose the registration mode with any options factory, or override it with the third argument to `getEventStore(name, namespace, mode)`:
+
+| Mode | Automatic kernel registration |
+| --- | --- |
+| `Inline` (default) | Ensures the store exists and registers discovered artifacts. With the short-lived preset, only artifacts that don't require a client-hosted observer are registered. |
+| `EventTypesOnly` | Ensures the store exists and registers event types only. Provision any other artifacts separately. |
+| `AtDeployment` | Skips provisioning and artifact registration. The store and artifacts must already have been registered at deployment. |
+
+All modes discover event types and event sources locally, so appends can use declared event sources even when the kernel registration happens separately.
+
+Existing callers using `skipKeepAlive: true` or `skipKeepAlive=true` directly still get `ClientObserversRequireKeepAlive` for discovered reactors or reducers. The preset opts into omitting those observers instead. Direct registration of client-hosted reactors or reducers still requires keep-alive; host them on a separate client.
+
+### Inspect store startup and evict handles
+
+`client.getStartupStatus(name, namespace, mode?)` reads a local snapshot for the exact store, namespace, and registration mode. Use the resolved namespace, not a namespace that still needs to pass through the namespace resolver. The state is `NotStarted` for an unknown handle, then `Connecting`, `Registering`, `Completed` or `Failed`. The snapshot includes pending artifact kinds, the time of the latest confirmed projection interaction, and the age in milliseconds of the oldest in-flight projection RPC, if any. `Completed` describes the client's registration pass; it does not mean observers are caught up.
+
+`client.evictEventStores()` forgets cached handles and their startup status. The next `getEventStore` creates a new handle. Eviction does not delete kernel data or close the shared connection, and previously returned handles are no longer registered automatically on reconnect.
 
 ## Connection diagnostics
 

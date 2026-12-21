@@ -4,6 +4,8 @@
 export { ComplianceMetadataType } from './ComplianceMetadataType.js';
 export type { ComplianceMetadata } from './ComplianceMetadata.js';
 export { pii, getPIIMetadata, hasPIIMetadata, getTypePIIMetadata, isPII } from './pii.js';
+export type { PIIOptions } from './pii.js';
+export { SpecialCategory } from './SpecialCategory.js';
 export { subject, hasSubjectMetadata, getSubjectPropertyName } from './subject.js';
 export { PIINotSupportedOnEventSourceId } from './PIINotSupportedOnEventSourceId.js';
 export { ComplianceMetadataResolver } from './ComplianceMetadataResolver.js';

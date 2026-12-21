@@ -10,6 +10,10 @@ import type { ImportResult } from '../imports/ImportResult.js';
 import { AppendedEventWithResult } from './AppendedEventWithResult.js';
 import { AppendOptions } from './AppendOptions.js';
 import { CompensateOptions } from './CompensateOptions.js';
+import type { ClosedStream } from './ClosedStream.js';
+import type { ClosedStreamScope } from './ClosedStreamScope.js';
+import type { ContentVerificationResult } from './ContentVerificationResult.js';
+import type { PreparedEvent } from './PreparedEvent.js';
 import { CompleteStreamResult } from './CompleteStreamResult.js';
 import { EventForEventSourceId } from './EventForEventSourceId.js';
 import { AppendResult } from './AppendResult.js';
@@ -404,4 +408,80 @@ export interface IEventSequence {
      * results in a constraint violation of type `StreamClosed`.
      */
     completeStream(eventStreamType: string, eventStreamId: string): Promise<CompleteStreamResult>;
+
+    /**
+     * Completes the streams matching a nonempty scope of event dimensions.
+     * @param scope - The event dimensions to close.
+     * @param expectedTailSequenceNumber - If supplied, completes only if the scope's current tail matches this sequence number.
+     * @returns The sequence number at completion on success, or the reason completion was refused.
+     * @throws RangeError When an expected tail of zero cannot be represented by the wire contract.
+     * @throws ClosedStreamScopesNotSupported When the kernel does not support scoped completion.
+     * @throws UnknownCompleteStreamError When the kernel reports an unrecognized refusal.
+     */
+    completeStream(scope: ClosedStreamScope, expectedTailSequenceNumber?: EventSequenceNumber): Promise<CompleteStreamResult>;
+
+    /**
+     * Checks whether a stream is completed, using `All` and `Default` for empty type and identifier respectively.
+     * @param eventStreamType - The stream's type.
+     * @param eventStreamId - The stream's identifier within the type.
+     * @returns Whether the stream is completed.
+     * @throws ClosedStreamScopesNotSupported When the kernel does not support the query.
+     */
+    isStreamCompleted(eventStreamType: string, eventStreamId: string): Promise<boolean>;
+
+    /**
+     * Checks whether the supplied scope is completed.
+     * @param scope - The event dimensions to check.
+     * @returns Whether the scope is completed.
+     * @throws ClosedStreamScopesNotSupported When the kernel does not support the query.
+     */
+    isStreamCompleted(scope: ClosedStreamScope): Promise<boolean>;
+
+    /**
+     * Lists recorded closures within an optional scope.
+     * @param within - The dimensions to filter on; omit to list all closures in the sequence.
+     * @returns Matching manual and event-owned closures.
+     * @throws ClosedStreamScopesNotSupported When the kernel does not support the query.
+     */
+    getClosedStreams(within?: ClosedStreamScope): Promise<ClosedStream[]>;
+
+    /**
+     * Serializes and enriches an event once, so the same content can be appended and verified later.
+     * @param event - The event instance, whose class must be decorated with `@eventType`.
+     * @returns A prepared event bound to this event sequence.
+     * @remarks
+     * Enrichment providers run here and not again at append time. They see an empty `eventSourceId`
+     * and a detached event captured before enrichment starts. Properties declared with `@field` are
+     * rehydrated normally. Other own data properties are copied when they can be cloned and restored;
+     * otherwise they keep their constructor defaults or remain absent. Use `@field` when rehydration
+     * needs a custom value type's prototype. The snapshot holds plaintext content; keep it only as long
+     * as needed to resolve the append outcome.
+     */
+    prepare(event: object): Promise<PreparedEvent>;
+
+    /**
+     * Appends a prepared event, sending exactly the content captured by {@link prepare}.
+     * @param eventSourceId - The event source identifier to append to.
+     * @param prepared - The event prepared by this event sequence.
+     * @param options - Optional append options. Tags are merged with the prepared event's static tags and
+     * `subject` overrides the prepared subject. Correlation, causation and identity are resolved now.
+     * @returns The append result.
+     * @remarks
+     * Concurrency scope strategies, routing and notifications receive a fresh event instance rehydrated from
+     * the content captured by {@link prepare} (before enrichment), not the caller's original object.
+     * @throws {PreparedEventBelongsToAnotherSequence} When another event sequence prepared the event.
+     */
+    appendPrepared(eventSourceId: string, prepared: PreparedEvent, options?: AppendOptions): Promise<AppendResult>;
+
+    /**
+     * Compares a prepared event with the event stored at a sequence number, for example to resolve an
+     * append whose outcome is unknown.
+     * @param sequenceNumber - The sequence number of the stored event.
+     * @param prepared - The event prepared by this event sequence.
+     * @param eventSourceId - Optional event source identifier of the stored event.
+     * @returns `equal` or `different`; `unavailable` when the kernel cannot compare, which is never proof
+     * of a duplicate. A kernel that does not implement verification also yields `unavailable`.
+     * @throws {PreparedEventBelongsToAnotherSequence} When another event sequence prepared the event.
+     */
+    verifyContent(sequenceNumber: EventSequenceNumber, prepared: PreparedEvent, eventSourceId?: string): Promise<ContentVerificationResult>;
 }

@@ -5,6 +5,7 @@ export type { IUnitOfWork } from './IUnitOfWork.js';
 export type { IUnitOfWorkManager } from './IUnitOfWorkManager.js';
 export { NoUnitOfWorkHasBeenStarted } from './NoUnitOfWorkHasBeenStarted.js';
 export { UnitOfWork } from './UnitOfWork.js';
+export { UnitOfWorkEffectReceiptAlreadySet } from './UnitOfWorkEffectReceiptAlreadySet.js';
 export { UnitOfWorkManager } from './UnitOfWorkManager.js';
 export type { UnitOfWorkSettings } from './UnitOfWorkSettings.js';
 export type { TransactionalEventRouting } from './TransactionalEventRouting.js';

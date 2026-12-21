@@ -11,16 +11,26 @@ import { causationManager, CausationType } from '../auditing/index.js';
 import { correlationIdManager } from '../correlation/index.js';
 import { resolveEventSubject } from '../compliance/resolveEventSubject.js';
 import type { AppendOptions } from './AppendOptions.js';
+import type { PreparedEvent } from './PreparedEvent.js';
 
-/** The production client and in-process scenario share the single-append serialization boundary. */
-export function prepareSingleAppend(event: object, options?: AppendOptions) {
-    const eventType = getEventTypeFor(event.constructor as Function);
+/** The correlation id of the current execution context. */
+export function currentCorrelationId() {
+    return Guid.as(correlationIdManager.current.value);
+}
+
+/**
+ * The production client and in-process scenario share the single-append serialization boundary.
+ * A prepared event supplies its captured type, content, subject and static tags instead of serializing again.
+ */
+export function prepareSingleAppend(source: { readonly event: object; readonly prepared?: PreparedEvent }, options?: AppendOptions) {
+    const { prepared } = source;
+    const eventType = prepared?.eventType ?? getEventTypeFor(source.event.constructor as Function);
     const correlationId = options?.correlationId === undefined
-        ? Guid.as(correlationIdManager.current.value)
+        ? currentCorrelationId()
         : Guid.as(options.correlationId);
-    const subject = options?.subject ?? resolveEventSubject(event);
-    const content = JsonSerializer.serialize(event);
-    const tags = mergeTags(getTagsFor(event.constructor as Function), options?.tags);
+    const subject = options?.subject ?? (prepared ? prepared.subject : resolveEventSubject(source.event));
+    const content = prepared ? prepared.content : JsonSerializer.serialize(source.event);
+    const tags = mergeTags(prepared ? prepared.tags : getTagsFor(source.event.constructor as Function), options?.tags);
     const namedTags = mergeNamedTags(options?.namedTags);
     const causationChain = causationManager.run(CausationType.appendEvent, { eventType: eventType.id.value },
         () => causationManager.getCurrentChain());

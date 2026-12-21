@@ -55,3 +55,11 @@ await unitOfWork.commit();
 - `correlationId`, `concurrencyScopes` and `eventSourceId` throw `AppendOptionNotSupportedInUnitOfWork`. The unit of work uses its own correlation identifier (pass one to `unitOfWorkManager.begin(correlationId)`) and per-event `concurrencyScope`s. In both cases the unit of work keeps the events it already had.
 - A unit of work commits one append per event sequence. Events in the same event sequence are appended as one batch; events in different event sequences are separate appends, so a failure in a later sequence does not undo an earlier one.
 - A rejected append, such as a stale concurrency scope, shows up in `getConcurrencyViolations()` and `isSuccess` after the commit.
+
+### Committing with an effect receipt
+
+Call `unitOfWork.useEffectReceipt(key, response?)` before committing to record a [durable effect receipt](./occurrences.md#effect-receipts) with your staged events. `useEffectReceipt` is optional on custom `IUnitOfWork` implementations. A unit can record one effect; a second call with the same key replaces the response, and a different key throws `UnitOfWorkEffectReceiptAlreadySet`.
+
+The events, any concurrency guards, and the receipt go in one kernel request. If there are no events or guards, commit uses the receipt-only operation to record a `NoEvents` outcome. Commit rejects scheduled appends and work spanning more than one event sequence before writing anything. A kernel that does not support receipts is refused; the SDK never falls back to a regular append or automatically resends the receipted write after a credential rejection.
+
+After commit, `unitOfWork.effectReceipt` exposes the durable result. If another attempt already recorded the effect, this attempt appends nothing and returns the original outcome and response. A rejected append, such as a stale guard, does not record the receipt. If the kernel reports success but omits the receipt, commit throws `EffectReceiptMissing`; the write may already have been applied.

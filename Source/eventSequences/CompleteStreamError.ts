@@ -16,5 +16,11 @@ export enum CompleteStreamError {
      * The default stream (the default event stream type paired with the default event stream identifier)
      * cannot be completed, since doing so would block all future appends to the event sequence.
      */
-    DefaultStreamCannotBeCompleted = 'DefaultStreamCannotBeCompleted'
+    DefaultStreamCannotBeCompleted = 'DefaultStreamCannotBeCompleted',
+
+    /** No dimensions were supplied to scope the closure. */
+    EmptyScope = 'EmptyScope',
+
+    /** The tail at completion did not match the expected sequence number. */
+    ExpectedTailMismatch = 'ExpectedTailMismatch'
 }

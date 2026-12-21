@@ -3,6 +3,7 @@
 
 import { Constructor } from '@cratis/fundamentals';
 import { EventSequenceId } from '../eventSequences/EventSequenceId.js';
+import { WebhookSigningMode } from './WebhookSigningMode.js';
 
 /**
  * Defines a builder for webhook definitions.
@@ -39,6 +40,14 @@ export interface IWebhookDefinitionBuilder {
      * @returns The builder for chaining.
      */
     withOAuth(authority: string, clientId: string, clientSecret: string, scope?: string): IWebhookDefinitionBuilder;
+
+    /**
+     * Sets the delivery signing mode. If omitted, new webhooks are unsigned and existing settings are preserved.
+     * Optional for compatibility with custom builders; the SDK builder always provides it.
+     * @param signing - The signing mode.
+     * @returns The builder for chaining.
+     */
+    withSigning?(signing: WebhookSigningMode): IWebhookDefinitionBuilder;
 
     /**
      * Adds a target header.

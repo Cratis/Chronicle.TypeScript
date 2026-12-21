@@ -6,7 +6,7 @@ import { AddBuilder } from '../declarative/AddBuilder.js';
 import type { IAddBuilder } from '../declarative/IAddBuilder.js';
 import type { ISetBuilder } from '../declarative/ISetBuilder.js';
 import type { ISubtractBuilder } from '../declarative/ISubtractBuilder.js';
-import { SetBuilder } from '../declarative/SetBuilder.js';
+import { EventValueSetBuilder } from '../declarative/SetBuilder.js';
 import { SubtractBuilder } from '../declarative/SubtractBuilder.js';
 import type { IGraphMappingBuilder } from './IGraphMappingBuilder.js';
 import { propertyPathOf } from './propertyPathOf.js';
@@ -25,8 +25,8 @@ export abstract class GraphMappingBuilder<TElement, TEvent, TSelf> implements IG
     protected abstract get self(): TSelf;
 
     /** @inheritdoc */
-    set(propertyAccessor: PropertyAccessor<TElement>): ISetBuilder<TEvent, TSelf> {
-        return new SetBuilder<TEvent, TSelf>(propertyPathOf(propertyAccessor), this.record, this.self);
+    set(propertyAccessor: PropertyAccessor<TElement>): Omit<ISetBuilder<TEvent, TSelf>, 'toTemplate'> {
+        return new EventValueSetBuilder<TEvent, TSelf>(propertyPathOf(propertyAccessor), this.record, this.self);
     }
 
     /** @inheritdoc */

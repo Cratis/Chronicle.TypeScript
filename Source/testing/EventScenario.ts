@@ -16,6 +16,7 @@ import { getEventTypeFor, getEventTypeMetadata } from '../events/eventTypeDecora
 import { compileConstraints } from '../events/constraints/Constraints.js';
 import type { UniqueConstraintCapture } from '../events/constraints/UniqueConstraintBuilder.js';
 import type { ConstraintCapture } from '../events/constraints/ConstraintBuilder.js';
+import { getClosesStreamMetadata } from '../events/constraints/closesStream.js';
 import { getUniqueEventMetadata, getUniquePropertyMetadata } from '../events/constraints/unique.js';
 import { getRemovedConstraintNames } from '../events/constraints/removeConstraint.js';
 import { getConstraintMetadata } from '../events/constraints/constraint.js';
@@ -74,6 +75,7 @@ type KeySchemaOptions = { scoped: boolean; isolated: boolean; definitions: numbe
 
 function validateKeySchemas(name: string, schemas: ReadonlyArray<{ type?: string; format?: string } | undefined>,
     options: KeySchemaOptions): void {
+    validateStructuredKeySchemas(name, schemas);
     const fail = (reason: string) => { throw new UnsupportedEventSequenceOperation('artifacts.constraints', name, reason); };
     if (options.scoped && !hasSupportedScopeSchemas(schemas)) {
         fail('Scoped property keys must be schema-backed strings, booleans, Guids or unformatted numbers.');
@@ -81,6 +83,22 @@ function validateKeySchemas(name: string, schemas: ReadonlyArray<{ type?: string
     validateIndividualKeySchemas(name, schemas, options);
     const reason = combinedKeySchemaFailure(schemas, options);
     if (reason) fail(reason);
+}
+
+// The structured-key guards in constraints-field-types.json record false duplicates across sources.
+const structuredKeyTypeNames = new Map<string | undefined, string>([
+    ['object', 'System.Dynamic.ExpandoObject'],
+    ['array', 'System.Object[]']
+]);
+
+function validateStructuredKeySchemas(name: string, schemas: ReadonlyArray<{ type?: string } | undefined>): void {
+    for (const schema of schemas) {
+        const type = schema?.type;
+        const typeName = structuredKeyTypeNames.get(type);
+        if (!typeName) continue;
+        throw new UnsupportedEventSequenceOperation('artifacts.constraints', name,
+            `Unique ${type} keys are unsupported: the pinned Chronicle kernel uses the type name ${typeName} instead of the value, so distinct values collide.`);
+    }
 }
 
 function combinedKeySchemaFailure(schemas: ReadonlyArray<{ type?: string; format?: string } | undefined>,
@@ -143,6 +161,7 @@ function isFieldless(id: string | undefined, constructors: ReadonlyMap<string, F
 }
 
 function constraintReferences(capture: ConstraintCapture): { ids: (string | undefined)[]; removedWith: (string | undefined)[] } {
+    if (capture.closesStream) return { ids: capture.closesStream.eventTypeIds, removedWith: capture.closesStream.reopenedByEventTypeIds };
     return {
         ids: capture.uniqueConstraint?.eventDefinitions.map(entry => entry.eventTypeId) ??
             capture.uniqueEventType?.eventTypeIds ?? [capture.uniqueEventType?.eventTypeId],
@@ -182,11 +201,10 @@ function isIsolatedPropertyDefinition(unique: UniqueConstraintCapture, scoped: b
 }
 
 function scenarioConstraints(definitions: ReadonlyMap<string, ConstraintCapture>, selectedIds: ReadonlySet<string>,
-    constructors: ReadonlyMap<string, Function>): InProcessConstraints {
-    // Other-sequence definitions neither validate nor index this scenario's event log.
-    const eventLog = EventSequenceId.eventLog.value;
+    constructors: ReadonlyMap<string, Function>, sequenceId: string): InProcessConstraints {
+    // Other-sequence definitions neither validate nor index this sequence.
     const applicable = new Map([...definitions].filter(([, capture]) =>
-        !capture.eventSequences?.length || capture.eventSequences.includes(eventLog)));
+        !capture.eventSequences?.length || capture.eventSequences.includes(sequenceId)));
     const inapplicable = new Set([...definitions.keys()].filter(name => !applicable.has(name)));
     const ignoredRemovals = new Set([...definitions].filter(([name]) => inapplicable.has(name)).flatMap(([, capture]) =>
         [capture.uniqueConstraint?.removedWithEventTypeId, ...(capture.uniqueConstraint?.removedWithEventTypeIds ?? [])]
@@ -199,14 +217,28 @@ function scenarioConstraints(definitions: ReadonlyMap<string, ConstraintCapture>
 }
 
 function hasConstraintDecorators(type: Function): boolean {
-    return getUniqueEventMetadata(type) !== undefined || getRemovedConstraintNames(type).length > 0 ||
+    return getClosesStreamMetadata(type) !== undefined || getUniqueEventMetadata(type) !== undefined || getRemovedConstraintNames(type).length > 0 ||
         TypeIntrospector.getTrackedProperties(type).some(property => getUniquePropertyMetadata(type, property) !== undefined);
 }
 
-function compileScenarioConstraints(eventTypes: Constructor[], discoveredArtifacts: DefaultClientArtifactsProvider | undefined,
-    discovered: Constructor[] | undefined): InProcessConstraints {
-    validateConstraintMetadata(discovered ?? []);
+type ScenarioConstraints = {
+    names: ReadonlySet<string>;
+    forSequence(sequenceId: string): InProcessConstraints;
+};
+
+function withConstraintErrors<T>(compile: () => T): T {
     try {
+        return compile();
+    } catch (error) {
+        if (error instanceof UnsupportedEventSequenceOperation) throw error;
+        throw new UnsupportedEventSequenceOperation('artifacts.constraints', 'compiler', `Invalid constraint definition: ${String(error)}.`);
+    }
+}
+
+function compileScenarioConstraints(eventTypes: Constructor[], discoveredArtifacts: DefaultClientArtifactsProvider | undefined,
+    discovered: Constructor[] | undefined): ScenarioConstraints {
+    validateConstraintMetadata(discovered ?? []);
+    const { definitions, selectedIds, constructorsById } = withConstraintErrors(() => {
         // Keep global decorator contributions. A shadowed ID is accepted only when neither
         // constructor has constraint decorators, so either one compiles to the same constraints.
         const compiledEventTypes = [...new Set([...(discoveredArtifacts?.eventTypes ?? []), ...eventTypes])];
@@ -215,11 +247,12 @@ function compileScenarioConstraints(eventTypes: Constructor[], discoveredArtifac
         const selectedIds = new Set(eventTypes.map(type => getEventTypeFor(type).id.value));
         const definitions = discoveredArtifacts ? new Map([...compiled].filter(([, capture]) => referencesSelectedType(capture, selectedIds))) : compiled;
         validateRemovalReferences(eventTypes, definitions);
-        return scenarioConstraints(definitions, selectedIds, constructorsById);
-    } catch (error) {
-        if (error instanceof UnsupportedEventSequenceOperation) throw error;
-        throw new UnsupportedEventSequenceOperation('artifacts.constraints', 'compiler', `Invalid constraint definition: ${String(error)}.`);
-    }
+        return { definitions, selectedIds, constructorsById };
+    });
+    return {
+        names: new Set(definitions.keys()),
+        forSequence: sequenceId => withConstraintErrors(() => scenarioConstraints(definitions, selectedIds, constructorsById, sequenceId))
+    };
 }
 
 function validateConstraintMetadata(discovered: Constructor[]): void {
@@ -272,7 +305,7 @@ type ScenarioSelection = {
     eventTypes: Constructor[];
 };
 
-function resolveScenarioConstraints(options: EventScenarioOptions, selection: ScenarioSelection): InProcessConstraints | undefined {
+function resolveScenarioConstraints(options: EventScenarioOptions, selection: ScenarioSelection): ScenarioConstraints | undefined {
     const { selectedArtifacts, selectedConstraints, artifacts, eventTypes } = selection;
     rejectEmptyConstraintCatalog(options, selectedConstraints);
     const discoveredArtifacts = selectedArtifacts && selectedConstraints === undefined
@@ -296,6 +329,36 @@ function rejectEventTypeMigrations(artifacts: ScenarioArtifacts): void {
     }
 }
 
+/** The selected event types and compiled constraints of an in-process scenario or event store. */
+export type ScenarioCatalog = {
+    readonly eventTypes: Constructor[];
+    readonly constraintNames: ReadonlySet<string>;
+    /** The constraints that validate and index the given sequence, or undefined when constraints are disabled. */
+    constraintsFor(sequenceId: string): InProcessConstraints | undefined;
+};
+
+/**
+ * Internal to the testing harness: select the event types and compile the constraints for the options, validating
+ * the event log's constraints up front. Other sequences compile theirs on first use.
+ * @param options - The scenario options.
+ * @returns The {@link ScenarioCatalog}.
+ */
+export function resolveScenarioCatalog(options: EventScenarioOptions): ScenarioCatalog {
+    const selectedArtifacts = options.artifacts;
+    const selectedConstraints = selectedArtifacts?.constraints;
+    const artifacts = selectedArtifacts ?? new DefaultClientArtifactsProvider(TypeDiscoverer.default);
+    const eventTypes = [...artifacts.eventTypes];
+    const constraints = resolveScenarioConstraints(options, { selectedArtifacts, selectedConstraints, artifacts, eventTypes });
+    const eventLog = EventSequenceId.eventLog.value;
+    const eventLogConstraints = constraints?.forSequence(eventLog);
+    rejectEventTypeMigrations(artifacts);
+    return {
+        eventTypes,
+        constraintNames: constraints?.names ?? new Set(),
+        constraintsFor: sequenceId => sequenceId === eventLog ? eventLogConstraints : constraints?.forSequence(sequenceId)
+    };
+}
+
 /** A kernel-free, fixture-bounded append scenario. No observer runs automatically. */
 export class EventScenario {
     readonly eventSequence: IEventSequence;
@@ -303,13 +366,8 @@ export class EventScenario {
     readonly when: EventScenarioWhenBuilder;
 
     constructor(options: EventScenarioOptions = {}) {
-        const selectedArtifacts = options.artifacts;
-        const selectedConstraints = selectedArtifacts?.constraints;
-        const artifacts = selectedArtifacts ?? new DefaultClientArtifactsProvider(TypeDiscoverer.default);
-        const eventTypes = [...artifacts.eventTypes];
-        const constraints = resolveScenarioConstraints(options, { selectedArtifacts, selectedConstraints, artifacts, eventTypes });
-        rejectEventTypeMigrations(artifacts);
-        const sequence = new InProcessEventSequence(options, eventTypes, constraints);
+        const catalog = resolveScenarioCatalog(options);
+        const sequence = new InProcessEventSequence(options, catalog.eventTypes, catalog.constraintsFor(EventSequenceId.eventLog.value));
         this.eventSequence = sequence;
         registerScenarioSeed(this, (source, events, options) => sequence.seed(source, events, options));
         this.given = new EventScenarioGivenBuilder(this);

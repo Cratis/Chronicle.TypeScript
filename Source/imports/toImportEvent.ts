@@ -12,20 +12,23 @@ import { getTagsFor } from '../events/tagDecorator.js';
 import type { IEventSources } from '../eventSources/IEventSources.js';
 import type { EventForEventSourceId } from '../eventSequences/EventForEventSourceId.js';
 import { resolveBatchRouting } from '../eventSequences/resolveEventSourceRouting.js';
+import type { ImportTarget } from './ImportTarget.js';
 import type { Identity } from '../identity/Identity.js';
 
 /**
  * Converts an event to the form an import sends it in, keeping everything the event says about its source.
  * @param event - The {@link EventForEventSourceId}.
  * @param eventSources - The registered event sources, for events routed through a definition.
+ * @param resolveEventTags - The named-tag resolver for the target sequence.
  * @returns The {@link ImportEvent}.
  * @remarks
  * What the event does not say is left for the kernel to resolve: an omitted occurrence time, subject, route or
  * correlation is not filled in from the importing process.
  */
-export function toImportEvent(event: EventForEventSourceId, eventSources?: IEventSources): ImportEvent {
+export function toImportEvent(event: EventForEventSourceId, eventSources?: IEventSources, resolveEventTags?: ImportTarget['resolveEventTags']): ImportEvent {
     const routing = resolveBatchRouting(eventSources, event);
     const eventType = getEventTypeFor(event.event.constructor as Function);
+    const existingTags = mergeNamedTags(event.namedTags);
     return {
         EventSourceId: event.eventSourceId,
         EventSourceType: routing?.sourceType ?? event.eventSourceType ?? '',
@@ -38,7 +41,7 @@ export function toImportEvent(event: EventForEventSourceId, eventSources?: IEven
         },
         Content: JsonSerializer.serialize(event.event),
         Tags: mergeTags(getTagsFor(event.event.constructor as Function), event.tags),
-        NamedTags: mergeNamedTags(event.namedTags).map(tag => ({ Name: tag.name, Value: tag.value })),
+        NamedTags: (resolveEventTags?.(event, existingTags) ?? existingTags).map(tag => ({ Name: tag.name, Value: tag.value })),
         Occurred: event.occurred === undefined ? undefined : { Value: event.occurred.toISOString() },
         Subject: event.subject ?? resolveEventSubject(event.event) ?? '',
         CorrelationId: event.correlationId === undefined ? undefined : toContractsGuid(Guid.as(event.correlationId)),

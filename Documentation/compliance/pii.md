@@ -6,11 +6,17 @@ sharedTopicBridge: true
 
 PII classification and release behavior are shared Chronicle compliance topics.
 
-Choose a TypeScript task: [select the subject for event PII](#select-the-subject-for-event-pii) or [release a raw stored document](#release-a-stored-document). Classification and erasure policy remain in the shared guides.
+Choose a TypeScript task: [classify PII](#classify-pii), [select the subject for event PII](#select-the-subject-for-event-pii), or [release a raw stored document](#release-a-stored-document). Classification and erasure policy remain in the shared guides.
 
 - [PII](/chronicle/compliance/pii/)
 - [Compliance](/chronicle/compliance/)
 - [TypeScript client setup](../getting-started.md)
+
+## Classify PII
+
+Use `@pii()` to mark a property or type as PII. For more context, pass `@pii('Health information')` or `@pii({ details: 'Health information', specialCategory: SpecialCategory.Health })`. Import `pii` and `SpecialCategory` from `@cratis/chronicle/compliance`. Use `specialCategory` to label GDPR Article 9 data and `criminal: true` to label data about criminal convictions or offences.
+
+These two flags are client-side classification only. Like the .NET client in v19.258.0, the TypeScript client sends the PII marker and details to the kernel, but does not send either flag in the schema. Setting a flag does not change how the kernel protects the data.
 
 ## Select the subject for event PII
 

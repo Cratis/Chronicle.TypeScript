@@ -38,6 +38,7 @@ The TypeScript examples on those pages are compiled with legacy decorators (`exp
 - [Graph projections](./graph-projections.md) — project events onto a property graph of nodes and edges
 - [Sinks](./sinks.md) — choose where read models are stored
 - [Jobs](./jobs.md) — inspect and control Chronicle jobs
+- [Occurrences](./occurrences.md) — record occurrences, read and observe their delivery state, and look up and record effect receipts
 - [Constraints](./constraints.md) — unique event properties and event types
 - [Webhooks](./webhooks.md) — register webhooks in code or with decorators
 - [External Services](./external-services.md) — register HTTP and database services in code
@@ -45,6 +46,7 @@ The TypeScript examples on those pages are compiled with legacy decorators (`exp
 - [Identity](./identity.md), [Causation](./auditing.md), and [Correlation](./correlation.md) — the metadata the client attaches to every append
 - [Failed Partitions](./failed-partitions.md) — find observers that stopped processing an event source
 - [Rehearsals and branches](./rehearsals.md) — work in a rehearsal or branch, and merge it back
+- [Federation](./federation.md) — enroll kernels, manage subject policies, and inspect link status
 
 ## Known limitations
 
