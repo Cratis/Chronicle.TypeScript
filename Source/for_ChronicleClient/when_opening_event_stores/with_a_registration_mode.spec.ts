@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Status } from 'nice-grpc';
 import { ChronicleClient } from '../../ChronicleClient.js';
 import { ChronicleOptions } from '../../ChronicleOptions.js';
 import { EventStoreStartupState } from '../../EventStoreStartupState.js';
@@ -14,8 +15,8 @@ import { fromEvent } from '../../projections/modelBound/fromEvent.js';
 import { reactor } from '../../reactors/reactor.js';
 
 const transport = vi.hoisted(() => ({
-    connect: vi.fn(), ensureStore: vi.fn(), registerTypes: vi.fn(), registerModels: vi.fn(), registerProjection: vi.fn(),
-    observe: vi.fn(), registerSources: vi.fn(), append: vi.fn()
+    connect: vi.fn(), ensureStore: vi.fn(), listStores: vi.fn(), registerTypes: vi.fn(), registerModels: vi.fn(),
+    registerProjection: vi.fn(), observe: vi.fn(), registerSources: vi.fn(), append: vi.fn()
 }));
 vi.mock('../../connection/ChronicleConnection', () => ({
     ChronicleConnection: class {
@@ -23,7 +24,7 @@ vi.mock('../../connection/ChronicleConnection', () => ({
         disconnect = vi.fn();
         connect = transport.connect;
         server = { getVersionInfo: vi.fn() };
-        eventStores = { ensureEventStore: transport.ensureStore };
+        eventStores = { ensureEventStore: transport.ensureStore, allEventStores: transport.listStores };
         eventTypes = { registerEventTypes: transport.registerTypes };
         eventSources = { registerEventSources: transport.registerSources };
         eventSequences = { append: transport.append };
@@ -46,6 +47,10 @@ const artifacts: IClientArtifactsProvider = {
     eventTypes: [ItemAdded], eventSources: [InventoryEventSource],
     readModels: [ItemModel], reactors: [ItemReactor], reducers: [], seeders: [], constraints: [],
     projections: [], webhooks: [], eventTypeMigrations: [], globalForHandlers: []
+};
+const notStarted = {
+    state: EventStoreStartupState.NotStarted, pendingArtifacts: new Set(),
+    lastSuccessfulProjectionInteraction: null, oldestOutstandingProjectionCallAge: null
 };
 let client: ChronicleClient;
 
@@ -100,10 +105,6 @@ describe('when opening an event store in a short-lived process', () => {
         transport.connect.mockReturnValueOnce(connected.promise);
         transport.registerTypes.mockImplementationOnce(() => { registering.resolve(); return registered.promise; });
         const status = () => client.getStartupStatus('store', 'tenant', RegistrationMode.EventTypesOnly);
-        const notStarted = {
-            state: EventStoreStartupState.NotStarted, pendingArtifacts: new Set(),
-            lastSuccessfulProjectionInteraction: null, oldestOutstandingProjectionCallAge: null
-        };
         expect(status()).to.deep.equal(notStarted);
         const open = client.getEventStore('store', 'tenant');
         try {
@@ -121,5 +122,78 @@ describe('when opening an event store in a short-lived process', () => {
         client.evictEventStores();
         expect(status()).to.deep.equal(notStarted);
         expect(await client.getEventStore('store', 'tenant')).not.to.equal(store);
+    });
+
+    it('should reset readiness and outstanding projection calls when the connection is lost', async () => {
+        const client = create(RegistrationMode.Inline);
+        const status = () => client.getStartupStatus('store', 'tenant');
+        const store = await client.getEventStore('store', 'tenant');
+        const projectionStarted = Promise.withResolvers<void>();
+        const projectionReply = Promise.withResolvers<object>();
+        transport.registerProjection.mockImplementationOnce(() => { projectionStarted.resolve(); return projectionReply.promise; });
+        const projectionRegistration = store.projections.register();
+        const reconnectStarted = Promise.withResolvers<void>();
+        const reconnected = Promise.withResolvers<void>();
+        transport.connect.mockImplementationOnce(() => { reconnectStarted.resolve(); return reconnected.promise; });
+        transport.listStores.mockResolvedValue({ IsAuthorized: true, Data: [] })
+            .mockRejectedValueOnce({ code: Status.UNAVAILABLE });
+
+        let list: ReturnType<ChronicleClient['getEventStores']> | undefined;
+        try {
+            await projectionStarted.promise;
+            const ready = status();
+            list = client.getEventStores();
+            await reconnectStarted.promise;
+            expect(ready.state).to.equal(EventStoreStartupState.Completed);
+            expect(ready.oldestOutstandingProjectionCallAge).to.be.a('number');
+            expect(status()).to.deep.equal({ ...notStarted, state: EventStoreStartupState.Connecting });
+        } finally {
+            projectionReply.resolve({});
+            reconnected.resolve();
+            await Promise.all([projectionRegistration, list]);
+        }
+        expect(status()).to.deep.equal({ ...notStarted, state: EventStoreStartupState.Completed });
+    });
+
+    it('should retain a failed startup without pending work until the store is opened again', async () => {
+        const client = create(RegistrationMode.EventTypesOnly);
+        const failure = new Error();
+        transport.registerTypes.mockRejectedValueOnce(failure);
+        const status = () => client.getStartupStatus('store', 'tenant');
+
+        await expect(client.getEventStore('store', 'tenant')).rejects.toBe(failure);
+        expect(status()).to.deep.equal({ ...notStarted, state: EventStoreStartupState.Failed });
+
+        await client.getEventStore('store', 'tenant');
+        expect(status()).to.deep.equal({ ...notStarted, state: EventStoreStartupState.Completed });
+    });
+
+    it.each([
+        { order: 'before', reopenFirst: false },
+        { order: 'after', reopenFirst: true }
+    ])('should not recache an evicted opening that finishes $order its replacement', async ({ reopenFirst }) => {
+        const client = create(RegistrationMode.EventTypesOnly);
+        const status = () => client.getStartupStatus('store', 'tenant');
+        const registering = Promise.withResolvers<void>();
+        const registered = Promise.withResolvers<object>();
+        transport.registerTypes.mockImplementationOnce(() => { registering.resolve(); return registered.promise; });
+        const opening = client.getEventStore('store', 'tenant');
+
+        try {
+            await registering.promise;
+            client.evictEventStores();
+            expect(status()).to.deep.equal(notStarted);
+            const replacement = reopenFirst ? await client.getEventStore('store', 'tenant') : undefined;
+            registered.resolve({});
+            const evicted = await opening;
+
+            if (!reopenFirst) expect(status()).to.deep.equal(notStarted);
+            const cached = await client.getEventStore('store', 'tenant');
+            expect(cached).not.to.equal(evicted);
+            if (replacement) expect(cached).to.equal(replacement);
+        } finally {
+            registered.resolve({});
+            await Promise.allSettled([opening]);
+        }
     });
 });
