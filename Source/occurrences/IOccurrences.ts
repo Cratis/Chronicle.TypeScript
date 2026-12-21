@@ -12,6 +12,9 @@ import type { OccurrenceSnapshot } from './OccurrenceSnapshot.js';
 
 /** Provides the occurrences and occurrence effect receipts of the namespace the event store is bound to. */
 export interface IOccurrences {
+    /** Records shutdown for the supplied activation without waiting for handlers to finish. */
+    endActivation?(activationId: string): Promise<void>;
+
     /**
      * Records an application trigger in this namespace. This is an in-process API, not a public trigger endpoint.
      * The call is sent once and never resent automatically; retrying with the same identity and payload is safe.

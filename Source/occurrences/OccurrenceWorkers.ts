@@ -35,18 +35,18 @@ export class OccurrenceWorkers {
      * Creates the workers of an event store namespace.
      * @param _lifecycle - The connection lifecycle that ends sessions.
      * @param _environment - Resolves the delivery environment of a new session; the client of the current connection is used, not an earlier one.
-     * @param namespace - The namespace occurrences are claimed in.
+     * @param scope - The scope occurrences are claimed in, or the namespace for a namespace-bound worker.
      * @param _bindings - Resolves the handled triggers.
      * @param _activation - Activates handlers, when the client supplies an activator.
      */
     constructor(
         private readonly _lifecycle: Pick<ConnectionLifecycle, 'onOwnerDisconnected' | 'onOwnerFailed' | 'failure'>,
         private readonly _environment: () => OccurrenceDeliveryEnvironment | undefined,
-        namespace: string,
+        scope: OccurrenceDeliveryScope | string,
         private readonly _bindings: () => readonly OccurrenceHandlerBinding[],
         private readonly _activation?: OccurrenceActivation
     ) {
-        this._scope = { applicationScope: false, namespace };
+        this._scope = typeof scope === 'string' ? { applicationScope: false, namespace: scope } : scope;
         this._unsubscribe = [
             _lifecycle.onOwnerDisconnected(this, async owner => owner.end()),
             // Recovery has stopped: nothing will start another session.
@@ -60,7 +60,7 @@ export class OccurrenceWorkers {
         const previous = this._session;
         if (previous && !previous.controller.signal.aborted) return;
         await previous?.finished;
-        if (this._disposed || (this._session && this._session !== previous)) return;
+        if (this._disposed || this._lifecycle.failure || (this._session && this._session !== previous)) return;
         const bindings = this._bindings();
         const environment = this._environment();
         if (bindings.length === 0 || !environment) return;

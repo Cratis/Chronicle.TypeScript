@@ -25,6 +25,12 @@ import { EffectReceiptsNotSupported } from './EffectReceiptsNotSupported.js';
 import { EffectReceiptStatus } from './EffectReceiptStatus.js';
 import type { IOccurrences } from './IOccurrences.js';
 import { OccurrenceDelivery, type OccurrenceDeliveryHost } from './OccurrenceDelivery.js';
+import type { OccurrenceDeliveryScope } from './OccurrenceDeliveryScope.js';
+import type { OccurrenceLifecycle } from './OccurrenceLifecycle.js';
+import { Shutdown } from './Shutdown.js';
+import { ActivationIdRequired } from './ActivationIdRequired.js';
+import { requireActivationId } from './lifecycleIdentity.js';
+import { recordLifecycle } from './lifecycleRequests.js';
 import { NoEvents } from './NoEvents.js';
 import type { ObserveOccurrencesOptions } from './ObserveOccurrencesOptions.js';
 import type { OccurrenceRecordResult } from './OccurrenceRecordResult.js';
@@ -54,7 +60,8 @@ const dotNetWhiteSpace = /^[\t\n\v\f\r\u0085\p{Zs}\p{Zl}\p{Zp}]*$/u;
 export interface OccurrencesConnection {
     readonly occurrences: Pick<OccurrencesClient,
         'getEffectReceipt' | 'recordEffectReceipt' | 'recordOccurrence' | 'getOccurrence' | 'observeOccurrences'> &
-        Partial<Pick<OccurrencesClient, 'registerTriggers' | 'retryQuarantinedOccurrence' | 'claimOccurrences' | 'renewOccurrenceLease' | 'completeOccurrence' | 'failOccurrence'>>;
+        Partial<Pick<OccurrencesClient, 'registerTriggers' | 'retryQuarantinedOccurrence' | 'claimOccurrences' | 'renewOccurrenceLease' |
+            'completeOccurrence' | 'failOccurrence' | 'recordLifecycleOccurrence'>>;
     hasKernelCapability(capability: string): Promise<boolean>;
 }
 
@@ -62,6 +69,9 @@ export interface OccurrencesConnection {
 export class Occurrences implements IOccurrences {
     private readonly _triggers: TriggerRegistry;
     private readonly _delivery: OccurrenceDelivery;
+    private _lifecycle?: () => OccurrenceLifecycle;
+    private _lifecycleStore?: (scope: OccurrenceDeliveryScope) => ReturnType<OccurrenceDeliveryHost['store']>;
+    private readonly _disposal = new AbortController();
 
     /**
      * Creates a new {@link Occurrences}.
@@ -82,14 +92,47 @@ export class Occurrences implements IOccurrences {
         this._delivery = new OccurrenceDelivery(_eventStore, _namespace, _connection, this._triggers, host);
     }
 
+    /** @internal Shares lifecycle recording and workers across namespace handles. */
+    configureLifecycle(lifecycle: () => OccurrenceLifecycle,
+        scopedStore: (scope: OccurrenceDeliveryScope) => ReturnType<OccurrenceDeliveryHost['store']>): void {
+        this._lifecycle = lifecycle;
+        this._lifecycleStore = scopedStore;
+    }
+
     /** @internal Validates the trigger declarations for inline artifact registration. */
     discover(): void {
         this._triggers.discover();
+        if (this._triggers.hasLifecycleHandlers) {
+            if (!this._lifecycle) throw new ActivationIdRequired();
+            this._lifecycle().validate();
+        }
     }
 
     /** @internal Refuses hosted handlers the kernel or connection cannot deliver to; call before any registration write. */
-    requireDelivery(): Promise<void> {
-        return this._delivery.require();
+    async requireDelivery(): Promise<void> {
+        if (this._triggers.hasLifecycleHandlers) await this._lifecycle?.().requireSupport();
+        await this._delivery.require();
+    }
+
+    /** @internal Records startup only after successful registration. */
+    async startActivation(): Promise<void> {
+        if (this._disposal.signal.aborted) return;
+        const lifecycleStore = this._lifecycleStore;
+        if (!lifecycleStore || !this._delivery.hostsLifecycle) return;
+        await this._lifecycle?.().start({
+            hasShutdownHandler: this._triggers.handlers.has(Shutdown),
+            workers: scope => this._delivery.lifecycleWorkers(scope, () => lifecycleStore(scope))
+        });
+    }
+
+    /** @inheritdoc */
+    async endActivation(activationId: string): Promise<void> {
+        const signal = this._disposal.signal;
+        signal.throwIfAborted();
+        if (this._lifecycle) return this._lifecycle().endActivation(activationId, signal);
+        await recordLifecycle(this._connection, {
+            EventStore: this._eventStore, ActivationId: requireActivationId(activationId), Kind: ContractOccurrenceKind.Shutdown, AllNamespaces: false
+        }, signal);
     }
 
     /** @internal Registers the discovered trigger contracts and starts delivering to the discovered handlers. */
@@ -106,6 +149,7 @@ export class Occurrences implements IOccurrences {
 
     /** @internal Stops delivering to handlers permanently. */
     dispose(): void {
+        this._disposal.abort();
         this._delivery.dispose();
     }
 
@@ -205,7 +249,7 @@ export class Occurrences implements IOccurrences {
 
     /** @inheritdoc */
     async getEffectReceipt(key: EffectKey): Promise<EffectReceipt | undefined> {
-        toContract(key);
+        toEffectReceiptContract(key);
         await this.requireCapability(effectReceiptsCapability, EffectReceiptsNotSupported);
         const receipt = ensureQuerySuccess('Occurrences.GetEffectReceipt', await this.call(EffectReceiptsNotSupported, () => this._connection.occurrences.getEffectReceipt({
             EventStore: this._eventStore,
@@ -215,12 +259,12 @@ export class Occurrences implements IOccurrences {
         })));
 
         // Query envelopes normalize an absent receipt to its empty wire shape.
-        return receipt === undefined || receipt.Id === '' ? undefined : toClient(key, receipt);
+        return receipt === undefined || receipt.Id === '' ? undefined : toClientEffectReceipt(key, receipt);
     }
 
     /** @inheritdoc */
     async recordEffectReceipt(key: EffectKey, outcome: EffectOutcome, response?: unknown): Promise<EffectReceiptResult> {
-        const receipt = toContract(key, response);
+        const receipt = toEffectReceiptContract(key, response);
         const recorded = toRecordedOutcome(outcome);
         await this.requireCapability(effectReceiptsCapability, EffectReceiptsNotSupported);
         const result = ensureCommandResponse('Occurrences.RecordEffectReceipt', await this.call(EffectReceiptsNotSupported, () => this._connection.occurrences.recordEffectReceipt({
@@ -232,7 +276,7 @@ export class Occurrences implements IOccurrences {
         // A successful command always carries its response; a reply without one cannot be a receipt.
         if (result === undefined) throw new EffectReceiptNotValid('The kernel did not return the recorded receipt.');
 
-        return { status: toStatus(result.Status), receipt: toClient(key, result.Receipt) };
+        return { status: toStatus(result.Status), receipt: toClientEffectReceipt(key, result.Receipt) };
     }
 
     // False when the signal aborts first; the shared capability check keeps running for its other callers.
@@ -263,7 +307,8 @@ function toObservationFailure(error: unknown): unknown {
     return error instanceof ClientError && error.code === Status.UNIMPLEMENTED ? new OccurrencesNotSupported() : error;
 }
 
-function toContract(key: EffectKey, response?: unknown): ContractEffectReceipt {
+/** @internal Validates and serializes an effect receipt for either receipt write path. */
+export function toEffectReceiptContract(key: EffectKey, response?: unknown): ContractEffectReceipt {
     requireValidKey(key);
     return { OccurrenceId: key.occurrence, EffectKey: key.name, Epoch: key.writtenBy.epoch, Response: serializeResponse(response) };
 }
@@ -327,7 +372,8 @@ function toStatus(status: ContractEffectReceiptStatus): EffectReceiptStatus {
     }
 }
 
-function toClient(key: EffectKey, receipt: EffectReceiptRecordResponse | undefined): EffectReceipt {
+/** @internal Maps a durable receipt, verifying that it belongs to the requested effect. */
+export function toClientEffectReceipt(key: EffectKey, receipt: EffectReceiptRecordResponse | undefined): EffectReceipt {
     if (!identifies(key, receipt)) {
         throw new EffectReceiptNotValid('The returned receipt does not identify the requested effect.');
     }

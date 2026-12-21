@@ -6,6 +6,7 @@ import { createLogger } from './logging/createLogger.js';
 import { setTelemetryAttribute, recordSafeException } from './telemetry/spanAttributes.js';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { ChronicleOptions } from './ChronicleOptions.js';
+import { OccurrenceLifecycle } from './occurrences/OccurrenceLifecycle.js';
 import { refuseClientHostedObservers } from './artifacts/refuseClientHostedObservers.js';
 import { ClientObserversRequireKeepAlive } from './connection/ClientObserversRequireKeepAlive.js';
 import { ChronicleConnection } from './connection/index.js';
@@ -103,6 +104,7 @@ export class ChronicleClient implements IChronicleClient {
     private readonly _opening = new Map<string, Promise<EventStore>>();
     private readonly _startup = new Map<string, EventStoreStartupTracker>();
     private readonly _evicted = new Set<WeakRef<EventStore>>();
+    private readonly _occurrenceLifecycles = new Map<string, OccurrenceLifecycle>();
     private readonly _branchNames: Map<string, BranchName> = new Map();
     private readonly _implicitSubscriptions: Map<string, ImplicitSubscriptions> = new Map();
     private readonly _lifecycle = new ConnectionLifecycle();
@@ -327,7 +329,8 @@ export class ChronicleClient implements IChronicleClient {
             ensureCommandSuccess('ensure event store', await this._connection.eventStores.ensureEventStore({ Name: storeName.value }));
         }
 
-        const created = new EventStore(storeName, namespaceName, this._connection, this._lifecycle, this.options.defaultSinkTypeId, this.options.clientArtifactsProvider, this.options.reactorResultHandler, this.options.artifactActivator, this.options.readModelNamingPolicy, this.options.telemetry, this.options.skipKeepAlive, this.options.defaultGraphSinkTypeId, this.options.eventEnrichmentProviders, this.options.concurrencyScopeStrategy, this.options.readModelReactorActivator, this.options.readModelReactorResultHandler, this.options.readModelReactorOnError, this.options.eventTagEnrichers);
+        const created = this.instantiateEventStore(storeName, namespaceName);
+        this.configureOccurrenceLifecycle(created, mode);
         created.configureStartup(mode, startup, ChronicleOptions.isShortLivedProcess(this.options));
         created.useScopeOpener((scopedNamespace, branch) => this.openScope(storeName, scopedNamespace, mode, branch));
         let implicitSubscriptions = this._implicitSubscriptions.get(storeName.value);
@@ -344,6 +347,35 @@ export class ChronicleClient implements IChronicleClient {
             created.disposeObservations();
             throw error;
         }
+    }
+
+    private configureOccurrenceLifecycle(owner: EventStore, mode: RegistrationMode): void {
+        const scopedStores = new Map<string, EventStore>();
+        owner.configureOccurrenceLifecycle(() => this.occurrenceLifecycle(owner.name.value), scope => {
+            const namespace = scope.namespace === undefined ? EventStoreNamespaceName.default : new EventStoreNamespaceName(scope.namespace);
+            const eventStore = namespace.value === owner.namespace.value ? owner : this._stores.get(this.storeKey(owner.name, namespace, mode));
+            if (eventStore) return { eventStore, readModels: eventStore.readModels };
+            // A lifecycle handler may target an unopened namespace. Bind its context without opening a second
+            // registered handle or starting that namespace's ordinary workers.
+            let scoped = scopedStores.get(namespace.value);
+            if (!scoped) scopedStores.set(namespace.value, scoped = this.instantiateEventStore(owner.name, namespace));
+            return { eventStore: scoped, readModels: scoped.readModels };
+        });
+    }
+
+    private instantiateEventStore(storeName: EventStoreName, namespaceName: EventStoreNamespaceName): EventStore {
+        const options = this.options;
+        return new EventStore(storeName, namespaceName, this._connection, this._lifecycle, options.defaultSinkTypeId,
+            options.clientArtifactsProvider, options.reactorResultHandler, options.artifactActivator, options.readModelNamingPolicy,
+            options.telemetry, options.skipKeepAlive, options.defaultGraphSinkTypeId, options.eventEnrichmentProviders, options.concurrencyScopeStrategy,
+            options.readModelReactorActivator, options.readModelReactorResultHandler, options.readModelReactorOnError, options.eventTagEnrichers);
+    }
+
+    private occurrenceLifecycle(store: string): OccurrenceLifecycle {
+        this.assertUsableAfterWait();
+        let lifecycle = this._occurrenceLifecycles.get(store);
+        if (!lifecycle) this._occurrenceLifecycles.set(store, lifecycle = new OccurrenceLifecycle(store, this._connection, this._lifecycle, this.options));
+        return lifecycle;
     }
 
     /**
@@ -387,10 +419,26 @@ export class ChronicleClient implements IChronicleClient {
         });
     }
 
+    /**
+     * Records and observes per-process shutdown before transport disposal. Does nothing for application activations.
+     * @param signal - Cancels graceful shutdown if the host cannot keep waiting.
+     */
+    async stopActivation(signal?: AbortSignal): Promise<void> {
+        const pending = new AbortController();
+        const scope = signal ? AbortSignal.any([signal, pending.signal]) : pending.signal;
+        try {
+            await Promise.all([...this._occurrenceLifecycles.values()].map(lifecycle => lifecycle.stopActivation(scope)));
+        } finally {
+            pending.abort();
+        }
+    }
+
     /** @inheritdoc */
     dispose(): void {
         this._isDisposed = true;
         this._disposeController.abort();
+        for (const lifecycle of this._occurrenceLifecycles.values()) lifecycle.dispose();
+        this._occurrenceLifecycles.clear();
         for (const store of this._stores.values()) store.disposeObservations();
         for (const store of this._evicted) store.deref()?.disposeObservations();
         this._evicted.clear();

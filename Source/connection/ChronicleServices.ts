@@ -42,6 +42,8 @@ export interface ChronicleServices {
     recommendations: RecommendationsClient;
     identities: IdentitiesClient;
     eventSequences: EventSequencesClient;
+    /** @internal Appends that must not be resent after a rejected response. */
+    receiptedEventSequences?: Partial<Pick<EventSequencesClient, 'appendManyForEventSources' | 'appendManyForEventSourcesWithNamedTags'>>;
     eventTypes: EventTypesClient;
     eventSources: EventSourcesClient;
     constraints: ConstraintsClient;

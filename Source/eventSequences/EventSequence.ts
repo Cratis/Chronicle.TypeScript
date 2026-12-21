@@ -11,8 +11,14 @@ import type {
     AppendManyResponse as ContractsAppendManyResponse,
     AppendOnceResponse as ContractsAppendOnceResponse,
     AppendResponse as ContractsAppendResponse,
+    EffectReceipt as ContractEffectReceipt,
     PageRequest
 } from '@cratis/chronicle.contracts';
+import type { EffectKey } from '../occurrences/EffectKey.js';
+import type { EffectReceiptResult } from '../occurrences/EffectReceiptResult.js';
+import { EffectReceiptStatus } from '../occurrences/EffectReceiptStatus.js';
+import { EffectReceiptsNotSupported } from '../occurrences/EffectReceiptsNotSupported.js';
+import { effectReceiptsCapability, toClientEffectReceipt } from '../occurrences/Occurrences.js';
 import { ContentVerificationResult as ContractsContentVerificationResult } from '@cratis/chronicle.contracts';
 import { Constructor, JsonSerializer } from '@cratis/fundamentals';
 import { currentCorrelationId, prepareSingleAppend } from './prepareSingleAppend.js';
@@ -500,6 +506,34 @@ export class EventSequence implements IEventSequence {
         return { results, concurrencyViolations, isSuccess: response.IsSuccess && concurrencyViolations.length === 0 };
     }
 
+    /** @internal Appends a batch and its effect receipt in the same kernel operation. */
+    async appendManyWithEffectReceipt(events: EventForEventSourceId[], scopes: Map<string, ConcurrencyScope>,
+        receipt: { key: EffectKey; contract: ContractEffectReceipt }, options: AppendOptions & { transportGeneration?: number }): Promise<{
+        results: AppendResult[];
+        concurrencyViolations: ConcurrencyViolation[];
+        isSuccess: boolean;
+        effectReceipt?: EffectReceiptResult;
+    }> {
+        if (!await this._connection.hasKernelCapability(effectReceiptsCapability)) throw new EffectReceiptsNotSupported();
+        const prepared = prepareBatchAppend(events, options, undefined, scopes.size > 0);
+        for (const [source, scope] of scopes) prepared.concurrencyScopes.set(source, scope);
+        return this.appendBatch(prepared, async wireEvents => {
+            const envelope = await this.sendReceiptedBatch(prepared, wireEvents, receipt.contract, options.transportGeneration).catch(error => {
+                if (error instanceof ClientError && error.code === Status.UNIMPLEMENTED) throw new EffectReceiptsNotSupported();
+                throw error;
+            });
+            const response = this.resolveAppendManyResponse(envelope, events.length === 0 && scopes.size > 0);
+            const concurrencyViolations = (response.ConcurrencyViolations ?? []).map(mapConcurrencyViolation);
+            const alreadyRecorded = response.EffectAlreadyRecorded === true;
+            const isSuccess = (response.IsSuccess || alreadyRecorded) && concurrencyViolations.length === 0;
+            const effectReceipt = isSuccess ? {
+                status: alreadyRecorded ? EffectReceiptStatus.alreadyRecorded : EffectReceiptStatus.recorded,
+                receipt: toClientEffectReceipt(receipt.key, response.EffectReceipt)
+            } : undefined;
+            return { results: alreadyRecorded ? [] : this.toAppendManyResults(response, prepared), concurrencyViolations, isSuccess, effectReceipt };
+        });
+    }
+
     /**
      * @internal Appends a guarded batch with one idempotency key per event, in one request. The caller checks the
      * kernel capability. A transport generation refuses the append unless the client still belongs to that generation.
@@ -663,7 +697,23 @@ export class EventSequence implements IEventSequence {
             }));
     }
 
-    private createBatchRequest({ correlationId, batchCausationChain, identity, concurrencyScopes }: PreparedBatchAppend) {
+    private async sendReceiptedBatch(prepared: PreparedBatchAppend, wireEvents: WireBatchEvent[], receipt: ContractEffectReceipt,
+        transportGeneration?: number) {
+        if (transportGeneration !== undefined && this._connection.transportGeneration !== transportGeneration) throw new DecisionReadTargetMismatch();
+        const client = this._connection.receiptedEventSequences;
+        const request = this.createBatchRequest(prepared, receipt);
+        if (prepared.namedTags.every(tags => tags.length === 0)) {
+            if (!client?.appendManyForEventSources) throw new EffectReceiptsNotSupported();
+            return client.appendManyForEventSources({ ...request, Events: wireEvents });
+        }
+        if (!client?.appendManyForEventSourcesWithNamedTags) throw new EffectReceiptsNotSupported();
+        return client.appendManyForEventSourcesWithNamedTags({
+            ...request,
+            Events: wireEvents.map((wireEvent, index) => ({ ...wireEvent, NamedTags: toContractsNamedTags(prepared.namedTags[index]) }))
+        });
+    }
+
+    private createBatchRequest({ correlationId, batchCausationChain, identity, concurrencyScopes }: PreparedBatchAppend, receipt?: ContractEffectReceipt) {
         return {
             EventStore: this._eventStoreName,
             Namespace: this._namespace,
@@ -671,6 +721,7 @@ export class EventSequence implements IEventSequence {
             CorrelationId: toContractsGuid(correlationId),
             Causation: toContractsCausation(batchCausationChain),
             CausedBy: toContractsCausedBy(identity),
+            ...(receipt === undefined ? {} : { EffectReceipt: receipt }),
             ConcurrencyScopes: [...concurrencyScopes].map(([eventSourceId, scope]) => ({
                 EventSourceId: eventSourceId,
                 Scope: this.toContractConcurrencyScope(scope)
