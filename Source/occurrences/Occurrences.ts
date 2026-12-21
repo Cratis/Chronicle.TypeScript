@@ -24,6 +24,7 @@ import type { EffectReceiptResult } from './EffectReceiptResult.js';
 import { EffectReceiptsNotSupported } from './EffectReceiptsNotSupported.js';
 import { EffectReceiptStatus } from './EffectReceiptStatus.js';
 import type { IOccurrences } from './IOccurrences.js';
+import { OccurrenceDelivery, type OccurrenceDeliveryHost } from './OccurrenceDelivery.js';
 import { NoEvents } from './NoEvents.js';
 import type { ObserveOccurrencesOptions } from './ObserveOccurrencesOptions.js';
 import type { OccurrenceRecordResult } from './OccurrenceRecordResult.js';
@@ -53,13 +54,14 @@ const dotNetWhiteSpace = /^[\t\n\v\f\r\u0085\p{Zs}\p{Zl}\p{Zp}]*$/u;
 export interface OccurrencesConnection {
     readonly occurrences: Pick<OccurrencesClient,
         'getEffectReceipt' | 'recordEffectReceipt' | 'recordOccurrence' | 'getOccurrence' | 'observeOccurrences'> &
-        Partial<Pick<OccurrencesClient, 'registerTriggers' | 'retryQuarantinedOccurrence'>>;
+        Partial<Pick<OccurrencesClient, 'registerTriggers' | 'retryQuarantinedOccurrence' | 'claimOccurrences' | 'renewOccurrenceLease' | 'completeOccurrence' | 'failOccurrence'>>;
     hasKernelCapability(capability: string): Promise<boolean>;
 }
 
 /** Represents an implementation of {@link IOccurrences} for one event store and namespace. */
 export class Occurrences implements IOccurrences {
     private readonly _triggers: TriggerRegistry;
+    private readonly _delivery: OccurrenceDelivery;
 
     /**
      * Creates a new {@link Occurrences}.
@@ -67,14 +69,17 @@ export class Occurrences implements IOccurrences {
      * @param _namespace - The namespace the receipts belong to.
      * @param _connection - The Chronicle connection.
      * @param artifacts - Provides the trigger contracts and handler declarations.
+     * @param host - Hosts handler delivery; without it triggers are registered and nothing is delivered.
      */
     constructor(
         private readonly _eventStore: string,
         private readonly _namespace: string,
         private readonly _connection: OccurrencesConnection,
-        artifacts: IClientArtifactsProvider = DefaultClientArtifactsProvider.default
+        artifacts: IClientArtifactsProvider = DefaultClientArtifactsProvider.default,
+        host?: OccurrenceDeliveryHost
     ) {
         this._triggers = new TriggerRegistry(_eventStore, artifacts);
+        this._delivery = new OccurrenceDelivery(_eventStore, _namespace, _connection, this._triggers, host);
     }
 
     /** @internal Validates the trigger declarations for inline artifact registration. */
@@ -82,7 +87,12 @@ export class Occurrences implements IOccurrences {
         this._triggers.discover();
     }
 
-    /** @internal Registers the discovered trigger contracts. */
+    /** @internal Refuses hosted handlers the kernel or connection cannot deliver to; call before any registration write. */
+    requireDelivery(): Promise<void> {
+        return this._delivery.require();
+    }
+
+    /** @internal Registers the discovered trigger contracts and starts delivering to the discovered handlers. */
     async register(): Promise<void> {
         await this._triggers.register(async request => {
             await this.requireCapability(occurrencesCapability, OccurrencesNotSupported);
@@ -91,6 +101,12 @@ export class Occurrences implements IOccurrences {
             if (!registerTriggers) throw new OccurrencesNotSupported();
             return this.call(OccurrencesNotSupported, () => registerTriggers.call(occurrences, request));
         });
+        await this._delivery.start();
+    }
+
+    /** @internal Stops delivering to handlers permanently. */
+    dispose(): void {
+        this._delivery.dispose();
     }
 
     /** @inheritdoc */
