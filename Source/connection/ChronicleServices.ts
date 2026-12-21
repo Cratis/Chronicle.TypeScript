@@ -11,6 +11,7 @@ import type {
     EventTypesClient,
     ExternalServicesClient,
     FailedPartitionsClient,
+    FederationClient,
     IdentitiesClient,
     ImportsClient,
     JobsClient,
@@ -62,4 +63,5 @@ export interface ChronicleServices {
     compliance: ComplianceClient;
     externalServices: ExternalServicesClient;
     imports: ImportsClient;
+    federation: FederationClient;
 }

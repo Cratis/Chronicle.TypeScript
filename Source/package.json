@@ -180,6 +180,11 @@
             "types": "./dist/branches/index.d.ts",
             "import": "./dist/branches/index.js",
             "default": "./dist/branches/index.js"
+        },
+        "./federation": {
+            "types": "./dist/federation/index.d.ts",
+            "import": "./dist/federation/index.js",
+            "default": "./dist/federation/index.js"
         }
     },
     "scripts": {
