@@ -4,6 +4,7 @@
 import {
     EffectOutcome as ContractEffectOutcome,
     EffectReceiptStatus as ContractEffectReceiptStatus,
+    OccurrenceKind as ContractOccurrenceKind,
     type EffectReceipt as ContractEffectReceipt,
     type EffectReceiptRecordResponse,
     type OccurrencesClient
@@ -21,10 +22,21 @@ import { EffectReceiptsNotSupported } from './EffectReceiptsNotSupported.js';
 import { EffectReceiptStatus } from './EffectReceiptStatus.js';
 import type { IOccurrences } from './IOccurrences.js';
 import { NoEvents } from './NoEvents.js';
+import type { ObserveOccurrencesOptions } from './ObserveOccurrencesOptions.js';
+import type { OccurrenceRecordResult } from './OccurrenceRecordResult.js';
+import { toRecordStatus, toSnapshot } from './occurrenceReplies.js';
+import { requireTrigger, toLimit, toRecordedTrigger } from './occurrenceRequests.js';
+import type { OccurrenceSnapshot } from './OccurrenceSnapshot.js';
+import { OccurrencesNotSupported } from './OccurrencesNotSupported.js';
 import { Refused } from './Refused.js';
+import { TriggerNotValid } from './TriggerNotValid.js';
 
 /** The kernel capability that advertises effect receipts. */
 export const effectReceiptsCapability = 'effect-receipts';
+
+/** The kernel capability that advertises occurrences. */
+export const occurrencesCapability = 'occurrences';
+
 
 const maximumResponseBytes = 64 * 1024;
 const maximumEpoch = 2n ** 63n - 1n;
@@ -34,7 +46,7 @@ const dotNetWhiteSpace = /^[\t\n\v\f\r\u0085\p{Zs}\p{Zl}\p{Zp}]*$/u;
 
 /** The part of a Chronicle connection the occurrences service uses. */
 export interface OccurrencesConnection {
-    readonly occurrences: Pick<OccurrencesClient, 'getEffectReceipt' | 'recordEffectReceipt'>;
+    readonly occurrences: Pick<OccurrencesClient, 'getEffectReceipt' | 'recordEffectReceipt' | 'recordOccurrence' | 'getOccurrence' | 'observeOccurrences'>;
     hasKernelCapability(capability: string): Promise<boolean>;
 }
 
@@ -53,10 +65,72 @@ export class Occurrences implements IOccurrences {
     ) {}
 
     /** @inheritdoc */
+    async record(trigger: string, payload: unknown, idempotencyId: string): Promise<OccurrenceRecordResult> {
+        const serialized = toRecordedTrigger(trigger, payload, idempotencyId);
+        await this.requireCapability(occurrencesCapability, OccurrencesNotSupported);
+        const result = ensureCommandResponse('Occurrences.RecordOccurrence', await this.call(OccurrencesNotSupported, () => this._connection.occurrences.recordOccurrence({
+            EventStore: this._eventStore,
+            Namespace: this._namespace,
+            Trigger: trigger,
+            IdempotencyId: idempotencyId,
+            Payload: serialized,
+            Kind: ContractOccurrenceKind.Application,
+            ApplicationScope: false
+        })));
+        if (result === undefined) throw new TriggerNotValid('The kernel did not return the occurrence ingress outcome.');
+
+        return { id: result.Id, status: toRecordStatus(result.Status) };
+    }
+
+    /** @inheritdoc */
+    async getOccurrence(id: string): Promise<OccurrenceSnapshot | undefined> {
+        await this.requireCapability(occurrencesCapability, OccurrencesNotSupported);
+        const snapshot = ensureQuerySuccess('Occurrences.GetOccurrence', await this.call(OccurrencesNotSupported, () => this._connection.occurrences.getOccurrence({
+            EventStore: this._eventStore,
+            Namespace: this._namespace,
+            OccurrenceId: id,
+            ApplicationScope: false
+        })));
+
+        // Query envelopes normalize an absent occurrence to its empty wire shape.
+        if (snapshot === undefined || snapshot.Id === '') return undefined;
+        if (snapshot.Id !== id) throw new TriggerNotValid('The kernel returned another occurrence than the one requested.');
+        return toSnapshot(snapshot);
+    }
+
+    /** @inheritdoc */
+    observeOccurrences(trigger: string, options?: ObserveOccurrencesOptions): AsyncIterable<OccurrenceSnapshot[]> {
+        requireTrigger(trigger);
+        return this.observe(trigger, toLimit(options?.limit), options?.signal);
+    }
+
+    private async *observe(trigger: string, limit: number, signal: AbortSignal | undefined): AsyncIterable<OccurrenceSnapshot[]> {
+        await this.requireCapability(occurrencesCapability, OccurrencesNotSupported);
+        const stream = this._connection.occurrences.observeOccurrences({
+            EventStore: this._eventStore,
+            Namespace: this._namespace,
+            Trigger: trigger,
+            ApplicationScope: false,
+            WakeOnly: false,
+            Limit: limit
+        }, { signal });
+        try {
+            // Ending iteration, by return or by a throw, closes the server stream.
+            for await (const result of stream) {
+                yield ensureQuerySuccess('Occurrences.ObserveOccurrences', result).map(toSnapshot);
+            }
+        } catch (error) {
+            if (signal?.aborted) return;
+            if (error instanceof ClientError && error.code === Status.UNIMPLEMENTED) throw new OccurrencesNotSupported();
+            throw error;
+        }
+    }
+
+    /** @inheritdoc */
     async getEffectReceipt(key: EffectKey): Promise<EffectReceipt | undefined> {
         toContract(key);
-        await this.requireSupport();
-        const receipt = ensureQuerySuccess('Occurrences.GetEffectReceipt', await this.call(() => this._connection.occurrences.getEffectReceipt({
+        await this.requireCapability(effectReceiptsCapability, EffectReceiptsNotSupported);
+        const receipt = ensureQuerySuccess('Occurrences.GetEffectReceipt', await this.call(EffectReceiptsNotSupported, () => this._connection.occurrences.getEffectReceipt({
             EventStore: this._eventStore,
             Namespace: this._namespace,
             OccurrenceId: key.occurrence,
@@ -71,8 +145,8 @@ export class Occurrences implements IOccurrences {
     async recordEffectReceipt(key: EffectKey, outcome: EffectOutcome, response?: unknown): Promise<EffectReceiptResult> {
         const receipt = toContract(key, response);
         const recorded = toRecordedOutcome(outcome);
-        await this.requireSupport();
-        const result = ensureCommandResponse('Occurrences.RecordEffectReceipt', await this.call(() => this._connection.occurrences.recordEffectReceipt({
+        await this.requireCapability(effectReceiptsCapability, EffectReceiptsNotSupported);
+        const result = ensureCommandResponse('Occurrences.RecordEffectReceipt', await this.call(EffectReceiptsNotSupported, () => this._connection.occurrences.recordEffectReceipt({
             EventStore: this._eventStore,
             Namespace: this._namespace,
             EffectReceipt: receipt,
@@ -84,15 +158,15 @@ export class Occurrences implements IOccurrences {
         return { status: toStatus(result.Status), receipt: toClient(key, result.Receipt) };
     }
 
-    private async requireSupport(): Promise<void> {
-        if (!await this._connection.hasKernelCapability(effectReceiptsCapability)) throw new EffectReceiptsNotSupported();
+    private async requireCapability(capability: string, notSupported: new () => Error): Promise<void> {
+        if (!await this._connection.hasKernelCapability(capability)) throw new notSupported();
     }
 
-    private async call<T>(action: () => Promise<T>): Promise<T> {
+    private async call<T>(notSupported: new () => Error, action: () => Promise<T>): Promise<T> {
         try {
             return await action();
         } catch (error) {
-            if (error instanceof ClientError && error.code === Status.UNIMPLEMENTED) throw new EffectReceiptsNotSupported();
+            if (error instanceof ClientError && error.code === Status.UNIMPLEMENTED) throw new notSupported();
             throw error;
         }
     }
