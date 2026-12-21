@@ -101,6 +101,14 @@ async function handleCommand(commandName: string, handler: () => Promise<void>) 
 
 `run(type, properties, callback)` restores the parent chain even when the callback awaits or throws. `run(callback)` isolates the existing chain without adding a link. Prefer these for concurrent or nested operations; `add()` changes the ambient chain of the current context and remains for legacy callers. Each append adds its own link only to that append's outgoing chain, so sibling appends do not inherit one another's links.
 
+### Node HTTP request causation
+
+Import `withRequestCausation` from `@cratis/chronicle` and invoke your handler inside it with `withRequestCausation(request, handler)`, where `request` is Node's `IncomingMessage`. Return or await the result and handle errors at your HTTP boundary. The helper works without an HTTP framework and keeps both causation and [namespace resolution](./connecting.md#resolve-namespaces-from-node-http-requests) local to the handler, including across awaits.
+
+The causation type is `ASP.NET Request`, matching the .NET client. It records `route` (the request path), `method`, `host`, `protocol`, `scheme` from the socket, and `query` (including `?` when present). For .NET compatibility it records `origin` and `referer` only when an Origin header is present. It does not copy Authorization or Cookie headers; keep credentials out of URLs and the request metadata you choose to audit.
+
+Node does not know your matched route. If your router exposes it, pass `routeTemplate` and `routeValues` in the optional third argument. Causation stores the template as `routeTemplate` and each route value as `route-value:<key>`. The `/.cratis` path segment and paths under it still establish request context but do not add a causation entry.
+
 ## How causation flows into events
 
 When you call `eventLog.append()` or `eventLog.appendMany()`, the Chronicle client automatically reads `causationManager.getCurrentChain()` and sends the full chain as the `Causation` field of the gRPC request. You do not need to pass it manually.

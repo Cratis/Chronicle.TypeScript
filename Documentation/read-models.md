@@ -33,6 +33,12 @@ export class OrderSummary {
 }
 ```
 
+## Publish events instead of storing read models
+
+To publish a projection or reducer's output, make its target an event type and decorate that type with [`@publishTo`](./event-types.md#public-events-and-the-outbox). This selects the output sequence, not the sequence the projection or reducer reads. Targeting the outbox requires a public event; targeting the event log is rejected.
+
+.NET uses the outbox by default when a projection or reducer targets an event type. TypeScript leaves the configured sink in place unless the target declares `@publishTo`. Changing that default is reserved for a major release.
+
 ## Decision reads
 
 Use `store.decisionReads` to make a decision from a projection and guard an append against changes since the read. `admit(Model)` checks the local definition: it must be a single flat event-log projection keyed by event source ID, with a closed set of event types and a string or GUID key. `getDetached(Model, key)` checks the kernel definition and folds a fresh instance. A protected read can represent an absent model (`exists === false`). Ordinary reads, including those wrapped with `DecisionRead.unprotected`, cannot guard an append.

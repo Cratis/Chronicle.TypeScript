@@ -7,6 +7,7 @@ import { createAppendNotification, mapAppendNotificationCausation } from '../eve
 import { createAppendResult } from '../eventSequences/createAppendResult.js';
 import { Guid, type Constructor } from '@cratis/fundamentals';
 import { getEventTypeMetadata } from '../events/eventTypeDecorator.js';
+import { createEventTagResolver } from '../events/resolveEventTags.js';
 import { getTagsFor } from '../events/tagDecorator.js';
 import type { AppendedEvent } from '../events/AppendedEvent.js';
 
@@ -68,11 +69,15 @@ export class InProcessEventSequence implements IEventSequence {
     private readonly _results: AppendResult[] = [];
     readonly appendOperations = new AppendOperationsBroadcaster<AppendedEventWithResult[]>();
 
-    constructor(options: EventScenarioOptions, eventTypes: Constructor[], private readonly _constraints?: InProcessConstraints) {
-        if (options.eventSequenceId && options.eventSequenceId.value !== EventSequenceId.eventLog.value) {
+    /**
+     * @param sequenceId - Internal to the testing harness: the sequence of an in-process event store, which keeps its own
+     * history and constraint index. Scenarios leave it out and stay on the event log.
+     */
+    constructor(options: EventScenarioOptions, eventTypes: Constructor[], private readonly _constraints?: InProcessConstraints, sequenceId?: EventSequenceId) {
+        if (!sequenceId && options.eventSequenceId && options.eventSequenceId.value !== EventSequenceId.eventLog.value) {
             throw this.unsupported('options.eventSequenceId', options.eventSequenceId.value, 'Custom sequences are not fixture-backed.');
         }
-        this.id = options.eventSequenceId ?? EventSequenceId.eventLog;
+        this.id = sequenceId ?? options.eventSequenceId ?? EventSequenceId.eventLog;
         if (options.eventStore !== undefined && options.eventStore !== 'test-event-store') {
             throw this.unsupported('options.eventStore', options.eventStore, 'Custom event stores are not fixture-backed.');
         }
@@ -122,6 +127,7 @@ export class InProcessEventSequence implements IEventSequence {
         }
         const environment: InProcessEventSequenceEnvironment = {
             catalog: this._catalog, store: this._store, namespace: this._namespace, sequenceId: this.id.value,
+            resolveEventTags: createEventTagResolver(this._store),
             clock: () => this._clock(), correlationId: this._correlationId ? () => this._correlationId!() : undefined,
             unsupported: (operation, artifact, reason) => this.unsupported(operation, artifact, reason)
         };
@@ -199,7 +205,7 @@ export class InProcessEventSequence implements IEventSequence {
     private notifySingle(eventSourceId: string, event: object, result: AppendResult, prepared: ReturnType<InProcessSingleAppend['prepare']>['prepared']): void {
         if (this._stagedNotifications || this.appendOperations.hasSubscribers) {
             const notification = [createAppendNotification(eventSourceId, event, result,
-                prepared.correlationId.toString(), mapAppendNotificationCausation(prepared.causationChain), prepared.tags)];
+                prepared.correlationId.toString(), mapAppendNotificationCausation(prepared.causationChain), prepared.tags, undefined, prepared.namedTags)];
             if (this._stagedNotifications) this._stagedNotifications.push(notification);
             else this.appendOperations.publish(notification);
         }
@@ -223,7 +229,7 @@ export class InProcessEventSequence implements IEventSequence {
                 const causationEntries = mapAppendNotificationCausation(batchCausationChain);
                 this.appendOperations.publish(staged.map((_, index) =>
                     createAppendNotification(eventsForEventSourceIds[index].eventSourceId, eventsForEventSourceIds[index].event, results[index],
-                        correlationId.toString(), causationEntries, eventsToAppend[index].Tags, occurredAt)));
+                        correlationId.toString(), causationEntries, eventsToAppend[index].Tags, occurredAt, prepared.namedTags[index])));
             }
             return results;
         } finally {

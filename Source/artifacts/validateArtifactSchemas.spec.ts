@@ -37,7 +37,7 @@ describe('artifact schema preflight', () => {
         const connection = new Proxy({}, {
             get: (_target, property) => property === 'logger' ? undefined : new Proxy({}, { get: () => register })
         }) as ChronicleConnection;
-        const lifecycle = { onDisconnected: vi.fn(), onConnected: vi.fn() } as unknown as ConnectionLifecycle;
+        const lifecycle = { onDisconnected: vi.fn(), onOwnerDisconnected: vi.fn(), onConnected: vi.fn() } as unknown as ConnectionLifecycle;
         const store = new EventStore(new EventStoreName('Test'), EventStoreNamespaceName.default, connection, lifecycle, 'sink');
 
         await expect(store.registerArtifacts()).rejects.toBeInstanceOf(AggregateError);
@@ -49,7 +49,7 @@ describe('artifact schema preflight', () => {
         const connection = new Proxy({}, {
             get: () => new Proxy({}, { get: () => register })
         }) as ChronicleConnection;
-        const lifecycle = { onDisconnected: vi.fn(), onConnected: vi.fn() } as unknown as ConnectionLifecycle;
+        const lifecycle = { onDisconnected: vi.fn(), onOwnerDisconnected: vi.fn(), onConnected: vi.fn() } as unknown as ConnectionLifecycle;
         const catalog = { ...artifacts, eventTypes: [GoodEvent], readModels: [] } as IClientArtifactsProvider;
         const store = new EventStore(new EventStoreName('Test'), EventStoreNamespaceName.default, connection, lifecycle, 'sink', catalog);
 

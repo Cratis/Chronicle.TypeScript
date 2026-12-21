@@ -6,6 +6,7 @@ import type { AppendedEvent } from '../events/AppendedEvent.js';
 import { EventObservationState } from '@cratis/chronicle.contracts';
 import { Tag } from '../events/Tag.js';
 import type { AppendOptions } from '../eventSequences/AppendOptions.js';
+import { EventSequenceId } from '../eventSequences/EventSequenceId.js';
 import { EventSequenceNumber } from '../eventSequences/EventSequenceNumber.js';
 import { prepareSingleAppend } from '../eventSequences/prepareSingleAppend.js';
 import { InProcessAppendMetadata } from './InProcessAppendMetadata.js';
@@ -30,6 +31,7 @@ export class InProcessSingleAppend {
         const { prepared, content } = this.serialize(event, options);
         this.correlation(prepared, event);
         this.context(prepared, event);
+        prepared.namedTags = this.environment.resolveEventTags(EventSequenceId.eventLog, eventSourceId, event, prepared.namedTags);
         const occurred = this.occurred(event);
         const hash = this.payload.hash(prepared.eventType.id.value, eventSourceId, content);
         const sequenceNumber = new EventSequenceNumber(BigInt(position));
@@ -43,7 +45,7 @@ export class InProcessSingleAppend {
                 subject: this.metadata.storedSubject(prepared.subject, eventSourceId), hash, causedBy: prepared.identity, observationState: EventObservationState.Initial,
                 eventType: prepared.eventType, occurred, correlationId: prepared.correlationId.toString(),
                 causation: prepared.causationChain.map(item => ({ type: item.type.name, occurred: item.occurred, properties: { ...item.properties } })),
-                tags: prepared.tags.map(tag => new Tag(tag)), namedTags: []
+                tags: prepared.tags.map(tag => new Tag(tag)), namedTags: prepared.namedTags
             }
         };
         return { prepared, stored, sequenceNumber };

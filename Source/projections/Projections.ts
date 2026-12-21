@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { ProjectionCallObserver } from '../EventStoreStartupTracker.js';
 import { createLogger } from '../logging/createLogger.js';
 import type { ProjectionDefinition } from '@cratis/chronicle.contracts';
 import { Constructor, Guid } from '@cratis/fundamentals';
@@ -88,6 +89,9 @@ export class Projections implements IProjections {
      * @param _defaultSinkTypeId - The identifier of the default read model sink.
      * @param _readModelNamingPolicy - Optional policy naming the container of each read model.
      */
+    /** @internal Tracks the projection interactions of a client-owned event store. */
+    observeProjectionCalls?: () => ProjectionCallObserver;
+
     constructor(
         private readonly _eventStore: string,
         private readonly _namespace: string,
@@ -498,7 +502,7 @@ export class Projections implements IProjections {
 
     private async registerWithRetry(projection: ProjectionDefinition, identifier: string,
         record: (outcome: ProjectionRegistrationOutcome) => void): Promise<void> {
-        await registerProjectionWithRetry(this._connection, this._eventStore, this._logger, projection, identifier, undefined, record);
+        await registerProjectionWithRetry(this._connection, this._eventStore, this._logger, projection, identifier, undefined, record, undefined, this.observeProjectionCalls?.());
     }
 
     private resolveModelBoundMetadata(type: Constructor): ResolvedModelBoundMetadata | undefined {

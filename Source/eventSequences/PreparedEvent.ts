@@ -5,6 +5,7 @@ import { JsonSerializer, type Constructor } from '@cratis/fundamentals';
 import { EventType } from '../events/EventType.js';
 import { EventTypeId } from '../events/EventTypeId.js';
 import { EventTypeGeneration } from '../events/EventTypeGeneration.js';
+import type { NamedTag } from '../events/NamedTag.js';
 import type { IEventSequence } from './IEventSequence.js';
 
 /** What a prepared event keeps for the sequence that prepared it; never exposed to callers. */
@@ -12,6 +13,7 @@ interface PreparedEventInternals {
     readonly owner: IEventSequence;
     readonly constructor: Constructor<object>;
     readonly captured: string;
+    readonly audience: readonly NamedTag[];
 }
 
 const creationToken = {};
@@ -31,6 +33,7 @@ export class PreparedEvent {
         owner: IEventSequence,
         eventConstructor: Constructor<object>,
         captured: string,
+        audience: readonly NamedTag[],
         readonly eventType: EventType,
         readonly content: string,
         readonly subject: string | undefined,
@@ -39,19 +42,20 @@ export class PreparedEvent {
         if (token !== creationToken) {
             throw new TypeError('A PreparedEvent can only be created by IEventSequence.prepare.');
         }
-        internals.set(this, { owner, constructor: eventConstructor, captured });
+        internals.set(this, { owner, constructor: eventConstructor, captured, audience });
         Object.freeze(this);
     }
 }
 
 /**
  * Creates the snapshot for a sequence. It keeps only immutable data: detached copies of the event type and tags,
- * and the event's constructor and serialized content. The caller's event is never retained.
+ * and the event's constructor, serialized content and audience tags. The caller's event is never retained.
  */
 export function createPreparedEvent(
     owner: IEventSequence,
     eventConstructor: Constructor<object>,
     captured: string,
+    audience: readonly NamedTag[],
     eventType: EventType,
     content: string,
     subject: string | undefined,
@@ -61,12 +65,22 @@ export function createPreparedEvent(
         Object.freeze(new EventTypeId(eventType.id.value)),
         Object.freeze(new EventTypeGeneration(eventType.generation.value)),
         eventType.tombstone));
-    return new PreparedEvent(creationToken, owner, eventConstructor, captured, detachedType, content, subject, Object.freeze([...tags]));
+    return new PreparedEvent(creationToken, owner, eventConstructor, captured, Object.freeze([...audience]), detachedType, content, subject, Object.freeze([...tags]));
 }
 
 /** Gets the sequence that prepared the event. */
 export function preparedEventOwner(prepared: PreparedEvent): IEventSequence | undefined {
     return internals.get(prepared)?.owner;
+}
+
+/** Gets the constructor of the event that was prepared, without rehydrating it. */
+export function preparedEventType(prepared: PreparedEvent): Constructor<object> {
+    return internals.get(prepared)!.constructor;
+}
+
+/** Gets the audience tags read from the event's audience properties when it was prepared. */
+export function preparedEventAudience(prepared: PreparedEvent): readonly NamedTag[] {
+    return internals.get(prepared)!.audience;
 }
 
 /** Rehydrates a fresh event instance from the content captured by prepare, for routing, concurrency scopes and notifications; never for serialization. */

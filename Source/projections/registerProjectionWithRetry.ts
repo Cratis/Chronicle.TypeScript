@@ -8,6 +8,7 @@ import type { ProjectionRegistrationOutcome, ProjectionRegistrationResponse } fr
 import type { createLogger } from '../logging/createLogger.js';
 import { ProjectionRegistrationNotApplied } from './ProjectionRegistrationNotApplied.js';
 import { waitForAcceptedRegistration } from './waitForAcceptedRegistration.js';
+import type { ProjectionCallObserver } from '../EventStoreStartupTracker.js';
 
 const unavailable = 14;
 
@@ -31,6 +32,7 @@ function retryAfterMilliseconds(trailer: Metadata | undefined): number | undefin
  * @param maxAttempts - The number of attempts before giving up.
  * @param record - Receives the actual kernel response or final underlying failure.
  * @param registrant - Who the registration is made as; the kernel then applies it in the background and this waits for that.
+ * @param observe - Optional observer for the projection RPCs.
  * @returns The kernel acknowledgment, or undefined if no attempts were requested.
  */
 export async function registerProjectionWithRetry(
@@ -41,20 +43,21 @@ export async function registerProjectionWithRetry(
     identifier: string,
     maxAttempts = 5,
     record: (outcome: ProjectionRegistrationOutcome) => void = () => {},
-    registrant?: string
+    registrant?: string,
+    observe: ProjectionCallObserver = call => call()
 ): Promise<ProjectionRegistrationResponse | undefined> {
     let delay = 2000;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         let retryAfter: number | undefined;
         try {
             logger.info('Registering projection', { identifier, readModel: projection.ReadModel, attempt });
-            const response = await connection.projections.register({
+            const response = await observe(() => connection.projections.register({
                 EventStore: eventStore,
                 Owner: ProjectionOwner.PROJECTION_OWNER_Client,
                 Projections: [projection],
                 ...(registrant ? { Registrant: registrant } : {})
-            }, { onTrailer: trailer => { retryAfter = retryAfterMilliseconds(trailer); } });
-            await waitForAcceptedRegistration(connection, eventStore, registrant, logger);
+            }, { onTrailer: trailer => { retryAfter = retryAfterMilliseconds(trailer); } }));
+            await waitForAcceptedRegistration(connection, eventStore, registrant, logger, undefined, observe);
             logger.info('Projection registered successfully', { identifier });
             record({ identifier, state: 'successful', response });
             return response;

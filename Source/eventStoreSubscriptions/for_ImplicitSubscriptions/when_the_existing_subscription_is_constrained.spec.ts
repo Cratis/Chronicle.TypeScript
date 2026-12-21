@@ -8,7 +8,7 @@ import { EventTypeId } from '../../events/EventTypeId.js';
 import type { IEventTypes } from '../../events/index.js';
 import { IEnumerableEventStoreSubscriptionDefinitionMessage } from '../contracts.js';
 import { EventStoreSubscriptions } from '../EventStoreSubscriptions.js';
-import { ImplicitSubscriptionIsConstrained } from '../ImplicitSubscriptionIsConstrained.js';
+import { ImplicitSubscriptionIsConstrained } from '../index.js';
 import { ImplicitSubscriptions } from '../ImplicitSubscriptions.js';
 
 type Constraint = (definition: BinaryWriter) => void;
@@ -18,12 +18,12 @@ const namedTag: Constraint = definition => definition.uint32(42).fork().uint32(1
 const pinnedDelivery: Constraint = definition => definition.uint32(32).int32(1);
 const sourceNamespace: Constraint = definition => definition.uint32(50).string('tenant-a');
 
-/** What GetSubscriptions answers on the wire: one subscription to 'other' forwarding 'filtered', narrowed by the constraint. */
+/** What GetSubscriptions answers on the wire: one subscription to 'other' forwarding 'invoice-paid', narrowed by the constraint. */
 function existingOnTheWire(constrain: Constraint) {
     const writer = new BinaryWriter();
     const definition = writer.uint32(10).fork();
     definition.uint32(10).string('other').uint32(18).string('other');
-    definition.uint32(26).fork().uint32(10).string('filtered').uint32(16).uint32(2).join();
+    definition.uint32(26).fork().uint32(10).string('invoice-paid').uint32(16).uint32(2).join();
     constrain(definition);
     definition.join();
     return IEnumerableEventStoreSubscriptionDefinitionMessage.decode(writer.finish());
@@ -40,7 +40,7 @@ describe('when the existing subscription is constrained', () => {
         const connection = { eventStoreSubscriptions: { add, getSubscriptions } } as unknown as ChronicleConnection;
         const implicit = new ImplicitSubscriptions(new EventStoreSubscriptions({ hasFor: () => false } as unknown as IEventTypes, 'store', connection));
 
-        const replacing = implicit.replace('pass:Default', [{ sourceEventStore: 'other', eventTypes: [new EventTypeId('known')] }]);
+        const replacing = implicit.replace('pass:Default', [{ sourceEventStore: 'other', eventTypes: [new EventTypeId('invoice-sent')] }]);
 
         await expect(replacing).rejects.toMatchObject({ constructor: ImplicitSubscriptionIsConstrained, sourceEventStore: 'other', constraints: [constraint] });
         expect(add).not.toHaveBeenCalled();
