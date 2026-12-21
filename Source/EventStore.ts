@@ -342,6 +342,7 @@ export class EventStore implements IEventStore {
         await stage(Artifact.SeedData, () => this.seeding.register());
         if (!this._isShortLivedProcess) await stage(Artifact.ReadModelReactor, () => this.readModelReactors.start());
         await this._occurrences.startActivation();
+        await this._occurrences.startDelivery();
 
         this._logger.info('Artifact registration completed', {
             eventStore: this.name.value,

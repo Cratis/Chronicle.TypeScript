@@ -135,7 +135,7 @@ export class Occurrences implements IOccurrences {
         }, signal);
     }
 
-    /** @internal Registers the discovered trigger contracts and starts delivering to the discovered handlers. */
+    /** @internal Registers the discovered trigger contracts. */
     async register(): Promise<void> {
         await this._triggers.register(async request => {
             await this.requireCapability(occurrencesCapability, OccurrencesNotSupported);
@@ -144,7 +144,11 @@ export class Occurrences implements IOccurrences {
             if (!registerTriggers) throw new OccurrencesNotSupported();
             return this.call(OccurrencesNotSupported, () => registerTriggers.call(occurrences, request));
         });
-        await this._delivery.start();
+    }
+
+    /** @internal Starts ordinary occurrence delivery after startup succeeds. */
+    startDelivery(): Promise<void> {
+        return this._delivery.start();
     }
 
     /** @internal Stops delivering to handlers permanently. */
