@@ -5,6 +5,7 @@ import { hasEventType } from '../events/eventTypeDecorator.js';
 import { getEventSourceTypeFor } from '../events/eventSourceTypeDecorator.js';
 import { getDeclaredEventStreamTypeFor } from '../events/eventStreamTypeDecorator.js';
 import type { EventForEventSourceId } from '../eventSequences/EventForEventSourceId.js';
+import { EventSequence } from '../eventSequences/EventSequence.js';
 import type { IEventLog } from '../eventSequences/IEventLog.js';
 import type { EventContext } from '../events/EventContext.js';
 import type { AppendResult } from '../eventSequences/AppendResult.js';
@@ -29,16 +30,16 @@ const noSideEffects: ReactorSideEffectResult = { isSuccess: true, errors: [] };
 
 /**
  * Dispatch to the optional application hook first, preserving the SDK event append when it declines.
- * With a delivery, returned {@link EventsWithDecisionReads} are keyed per delivery and position.
+ * With a delivery, returned events are keyed per delivery and position.
  */
 export async function dispatchReactorSideEffects(eventLog: IEventLog, result: unknown, context: EventContext,
     reactorType: Function, eventStore: string, namespace: string, handler?: ReactorResultHandler, keying?: ReactorEffectKeying): Promise<void> {
     if (await handler?.(result, context, reactorType, eventStore, namespace)) return;
     const appended = result instanceof EventsWithDecisionReads
         ? await appendReactorSideEffectsGuardedBy(eventLog, result, keying)
-        : await appendReactorSideEffects(eventLog, result, context.eventSourceId,
+        : await appendNormalizedSideEffects(eventLog, normalizeReactorSideEffects(result, context.eventSourceId,
             context.eventStreamType ?? 'Default', context.eventStreamId ?? context.eventSourceId,
-            getEventSourceTypeFor(reactorType), getDeclaredEventStreamTypeFor(reactorType));
+            getEventSourceTypeFor(reactorType), getDeclaredEventStreamTypeFor(reactorType)), result, keying);
     if (!appended.isSuccess) throw new Error(`Reactor side effect failed to append: ${appended.errors.join('; ')}`);
 }
 
@@ -58,9 +59,7 @@ function isEventForEventSourceId(value: unknown): value is EventForEventSourceId
 }
 
 /**
- * Appends the events a `@reactor`-decorated class's handler method returned as side effects, in
- * a single atomic `AppendMany` call — never one append per item, which would neither be atomic
- * nor efficient.
+ * Appends returned side effects without delivery metadata in a single atomic `AppendMany` call.
  * @param eventLog - The {@link IEventLog} to append the side effects to.
  * @param handlerResult - Whatever the reactor handler method returned: `undefined`/`void`, a
  * single event object, an array of events, a single {@link EventForEventSourceId}, an array of
@@ -92,12 +91,38 @@ export async function appendReactorSideEffects(
 
     const events = normalizeReactorSideEffects(handlerResult, triggeringEventSourceId,
         triggeringEventStreamType, triggeringEventStreamId, reactorEventSourceType, reactorEventStreamType);
-    if (events.length === 0) {
-        return noSideEffects;
-    }
+    return appendNormalizedSideEffects(eventLog, events, handlerResult);
+}
 
-    const failedResults = (await eventLog.appendMany(events)).filter(result => !result.isSuccess);
-    return { isSuccess: failedResults.length === 0, errors: describeFailedAppends(failedResults, events.length) };
+async function appendNormalizedSideEffects(eventLog: IEventLog, events: EventForEventSourceId[], handlerResult: unknown,
+    keying?: ReactorEffectKeying): Promise<ReactorSideEffectResult> {
+    if (events.length === 0) return noSideEffects;
+    const keys = keying && await keysForReturnedEvents(eventLog, keying, events.length);
+    if (!keys) return summarizeAppends(await eventLog.appendMany(events), events.length);
+    if (Array.isArray(handlerResult) || isEventForEventSourceId(handlerResult)) return appendKeyedBatch(eventLog, events, keys);
+    return summarizeAppends([await appendKeyedEvent(eventLog, events[0], keys[0])], 1);
+}
+
+function summarizeAppends(results: AppendResult[], eventCount: number): ReactorSideEffectResult {
+    const failedResults = results.filter(result => !result.isSuccess);
+    return { isSuccess: failedResults.length === 0, errors: describeFailedAppends(failedResults, eventCount) };
+}
+
+function appendKeyedEvent(eventLog: IEventLog, entry: EventForEventSourceId, key: string): Promise<AppendResult> {
+    return eventLog.appendOnce(entry.eventSourceId, entry.event, key, {
+        sourceType: entry.eventSourceType,
+        streamType: entry.eventStreamType,
+        streamId: entry.eventStreamId,
+        subject: entry.subject
+    });
+}
+
+async function appendKeyedBatch(eventLog: IEventLog, events: EventForEventSourceId[], keys: readonly string[]): Promise<ReactorSideEffectResult> {
+    if (!(eventLog instanceof EventSequence)) throw new Error('Keyed reactor batches require a Chronicle event sequence.');
+    const appended = await eventLog.appendManyGuardedOnce(events, keys, new Map());
+    if (appended.isSuccess) return noSideEffects;
+    const failedResults = appended.results.filter(result => !result.isSuccess);
+    return { isSuccess: false, errors: describeFailedAppends(failedResults, events.length) };
 }
 
 /**
