@@ -436,7 +436,8 @@ export class ChronicleConnection implements ChronicleServices {
         // nice-grpc invokes the last middleware first: auth retries re-enter propagation.
         const clients = createClientFactory();
         const deadlineAwareClients = this._callDeadline ? clients.use(this._callDeadline.middleware) : clients;
-        const factory = deadlineAwareClients.use(traceContextMiddleware).use(this.createAuthMiddleware(tokenProvider));
+        const tracedClients = deadlineAwareClients.use(traceContextMiddleware);
+        const factory = tracedClients.use(this.createAuthMiddleware(tokenProvider));
         this._connections = factory.create(ConnectionServiceDefinition, this._channel);
         this._compatibility = new CompatibilityPreflight(this._connections, this._options.connectTimeout ?? 10_000, this._connectionString.skipCompatibilityCheck);
         const eventSequenceFactory = factory.use(this._compatibility.middleware());
@@ -464,7 +465,10 @@ export class ChronicleConnection implements ChronicleServices {
             jobs: factory.create(JobsDefinition, this._channel),
             patterns: factory.create(PatternsDefinition, this._channel),
             webhooks: factory.create(WebhooksDefinition, this._channel),
-            occurrences: factory.create(OccurrencesDefinition, this._channel),
+            // Recording an occurrence or an effect receipt can have an unknown outcome. Authenticate, but never resend it.
+            occurrences: tracedClients
+                .use(this.createAuthMiddleware(tokenProvider, resendUnless(nonResendableOccurrenceCalls)))
+                .create(OccurrencesDefinition, this._channel),
             eventSeeding: factory.create(EventSeedingDefinition, this._channel),
             server: factory.create(ServerDefinition, this._channel),
             compliance: factory.create(ComplianceDefinition as any, this._channel) as any,
@@ -594,7 +598,7 @@ export class ChronicleConnection implements ChronicleServices {
         return provider;
     }
 
-    private createAuthMiddleware(tokenProvider: ITokenProvider): ClientMiddleware {
+    private createAuthMiddleware(tokenProvider: ITokenProvider, onRejectedCall: RejectedCallHandler = retryUnauthenticated): ClientMiddleware {
         const connectionString = this._connectionString;
         const logger = createLogger('@cratis/chronicle/ChronicleConnection', this.logger);
         const loggedFailures = new WeakSet<Error>();
@@ -615,7 +619,7 @@ export class ChronicleConnection implements ChronicleServices {
             try {
                 return yield* call.next(call.request, options);
             } catch (error) {
-                return yield* retryUnauthenticated(call, error, { options, tokenProvider, token, tokenFailure });
+                return yield* onRejectedCall(call, error, { options, tokenProvider, token, tokenFailure });
             }
         };
     }
@@ -684,6 +688,36 @@ interface AuthenticationAttempt {
     tokenProvider: ITokenProvider;
     token: string | undefined;
     tokenFailure: Error | undefined;
+}
+
+/** Handles a call the kernel rejected. */
+type RejectedCallHandler = <Request, Response>(
+    call: ClientMiddlewareCall<Request, Response>,
+    error: unknown,
+    attempt: AuthenticationAttempt
+) => AsyncGenerator<Response, Response | void, undefined>;
+
+// Writes whose first attempt may have been committed; an automatic resend would report a duplicate as the outcome.
+const nonResendableOccurrenceCalls = new Set([OccurrencesDefinition.methods.recordOccurrence, OccurrencesDefinition.methods.recordEffectReceipt]
+    .map(method => `/${OccurrencesDefinition.fullName}/${method.name}`));
+
+/** Retries unauthenticated calls as usual, except the named methods, which are rejected without being resent. */
+function resendUnless(nonResendable: ReadonlySet<string>): RejectedCallHandler {
+    return (call, error, attempt) => nonResendable.has(call.method.path) ? rejectWithoutRetry(error, attempt) : retryUnauthenticated(call, error, attempt);
+}
+
+/** Rethrows a failure without resending the call. An unauthenticated call still refreshes the token, so the caller's own retry can succeed. */
+async function* rejectWithoutRetry(error: unknown, { options, tokenProvider, token, tokenFailure }: AuthenticationAttempt): AsyncGenerator<never, never, undefined> {
+    if ((error as { code?: number })?.code !== status.UNAUTHENTICATED) throw error;
+    if (token) {
+        try {
+            await acquireTokenUnlessAborted(() => tokenProvider.refresh(), options.signal);
+        } catch (refreshError) {
+            throwIfAborted(options.signal);
+            tokenFailure = toError(refreshError);
+        }
+    }
+    throwUnauthenticated(error, tokenFailure);
 }
 
 /** Handles a failed call: an unauthenticated unary call is retried once with a refreshed token, other failures are rethrown. */

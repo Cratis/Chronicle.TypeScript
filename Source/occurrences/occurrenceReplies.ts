@@ -57,7 +57,7 @@ export function toSnapshot(snapshot: OccurrenceSnapshotResponse): OccurrenceSnap
         kind: known(kinds, snapshot.Kind, 'The kernel returned an unknown occurrence kind.'),
         payload: parsePayload(snapshot.Payload),
         schemaRevision: snapshot.SchemaRevision,
-        recordedAt: toDate(snapshot.RecordedAt) ?? new Date(0),
+        recordedAt: toDate(snapshot.RecordedAt) ?? refuse('The kernel returned an occurrence without the time it was recorded.'),
         due: toDate(snapshot.Due),
         state: known(states, snapshot.State, 'The kernel returned an unknown occurrence state.'),
         attempts: snapshot.Attempts,
@@ -69,9 +69,11 @@ export function toSnapshot(snapshot: OccurrenceSnapshotResponse): OccurrenceSnap
 }
 
 function known<TContract, TClient>(values: Map<TContract, TClient>, value: TContract, refusal: string): TClient {
-    const converted = values.get(value);
-    if (converted === undefined) throw new TriggerNotValid(refusal);
-    return converted;
+    return values.get(value) ?? refuse(refusal);
+}
+
+function refuse(reason: string): never {
+    throw new TriggerNotValid(reason);
 }
 
 function parsePayload(payload: string): unknown {
@@ -82,7 +84,9 @@ function parsePayload(payload: string): unknown {
     }
 }
 
-// An absent instant decodes as undefined; an empty value means the same.
+// The generated decoder yields undefined for an absent instant message; an empty value means the same.
 function toDate(instant: SerializableDateTimeOffset | undefined): Date | undefined {
-    return instant === undefined || instant.Value === '' ? undefined : new Date(instant.Value);
+    if (instant === undefined || instant.Value === '') return undefined;
+    const date = new Date(instant.Value);
+    return Number.isNaN(date.getTime()) ? refuse('The kernel returned an occurrence time that is not a valid timestamp.') : date;
 }

@@ -63,7 +63,11 @@ describe('when the kernel answers with an occurrence the client cannot read', ()
         ['another occurrence', anOccurrence({ Id: 'occurrence-2' })],
         ['a payload that is not JSON', anOccurrence({ Payload: '{not json' })],
         ['an unknown state', anOccurrence({ State: 99 as ContractOccurrenceState })],
-        ['an unknown kind', anOccurrence({ Kind: 99 as ContractOccurrenceKind })]
+        ['an unknown kind', anOccurrence({ Kind: 99 as ContractOccurrenceKind })],
+        ['no recorded time', anOccurrence({ RecordedAt: undefined })],
+        ['an empty recorded time', anOccurrence({ RecordedAt: { Value: '' } })],
+        ['a recorded time that is not a timestamp', anOccurrence({ RecordedAt: { Value: 'yesterday' } })],
+        ['an optional time that is not a timestamp', anOccurrence({ NextAttempt: { Value: 'soon' } })]
     ])('should refuse %s', async (_, answer) => {
         const kernel = new a_kernel_occurrences_service();
         kernel.occurrence = answer;

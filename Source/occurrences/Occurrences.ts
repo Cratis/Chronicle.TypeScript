@@ -30,6 +30,7 @@ import type { OccurrenceSnapshot } from './OccurrenceSnapshot.js';
 import { OccurrencesNotSupported } from './OccurrencesNotSupported.js';
 import { Refused } from './Refused.js';
 import { TriggerNotValid } from './TriggerNotValid.js';
+import { abandoned, unlessAborted } from './unlessAborted.js';
 
 /** The kernel capability that advertises effect receipts. */
 export const effectReceiptsCapability = 'effect-receipts';
@@ -78,6 +79,7 @@ export class Occurrences implements IOccurrences {
             ApplicationScope: false
         })));
         if (result === undefined) throw new TriggerNotValid('The kernel did not return the occurrence ingress outcome.');
+        if (dotNetWhiteSpace.test(result.Id)) throw new TriggerNotValid('The kernel did not return the identity of the occurrence.');
 
         return { id: result.Id, status: toRecordStatus(result.Status) };
     }
@@ -105,7 +107,7 @@ export class Occurrences implements IOccurrences {
     }
 
     private async *observe(trigger: string, limit: number, signal: AbortSignal | undefined): AsyncIterable<OccurrenceSnapshot[]> {
-        await this.requireCapability(occurrencesCapability, OccurrencesNotSupported);
+        if (!await this.occurrencesSupportedUnlessAborted(signal)) return;
         const stream = this._connection.occurrences.observeOccurrences({
             EventStore: this._eventStore,
             Namespace: this._namespace,
@@ -120,9 +122,7 @@ export class Occurrences implements IOccurrences {
                 yield ensureQuerySuccess('Occurrences.ObserveOccurrences', result).map(toSnapshot);
             }
         } catch (error) {
-            if (signal?.aborted) return;
-            if (error instanceof ClientError && error.code === Status.UNIMPLEMENTED) throw new OccurrencesNotSupported();
-            throw error;
+            if (!signal?.aborted) throw toObservationFailure(error);
         }
     }
 
@@ -158,6 +158,15 @@ export class Occurrences implements IOccurrences {
         return { status: toStatus(result.Status), receipt: toClient(key, result.Receipt) };
     }
 
+    // False when the signal aborts first; the shared capability check keeps running for its other callers.
+    private async occurrencesSupportedUnlessAborted(signal: AbortSignal | undefined): Promise<boolean> {
+        if (signal?.aborted) return false;
+        const supported = await unlessAborted(this._connection.hasKernelCapability(occurrencesCapability), signal);
+        if (supported === abandoned) return false;
+        if (!supported) throw new OccurrencesNotSupported();
+        return true;
+    }
+
     private async requireCapability(capability: string, notSupported: new () => Error): Promise<void> {
         if (!await this._connection.hasKernelCapability(capability)) throw new notSupported();
     }
@@ -170,6 +179,10 @@ export class Occurrences implements IOccurrences {
             throw error;
         }
     }
+}
+
+function toObservationFailure(error: unknown): unknown {
+    return error instanceof ClientError && error.code === Status.UNIMPLEMENTED ? new OccurrencesNotSupported() : error;
 }
 
 function toContract(key: EffectKey, response?: unknown): ContractEffectReceipt {

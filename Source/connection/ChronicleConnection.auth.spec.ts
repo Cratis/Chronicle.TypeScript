@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { inspect } from 'node:util';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createServer, ServerError, type ServiceImplementation } from 'nice-grpc';
-import { ConnectionServiceDefinition, EventStoresDefinition, ServerDefinition } from '@cratis/chronicle.contracts';
+import { ConnectionServiceDefinition, EventStoresDefinition, OccurrencesDefinition, ServerDefinition } from '@cratis/chronicle.contracts';
 import { status } from '@grpc/grpc-js';
 import { ChronicleConnection } from './ChronicleConnection.js';
 import { ChronicleClient } from '../ChronicleClient.js';
@@ -316,6 +316,55 @@ describe('ChronicleConnection authentication', () => {
         connections.push(connection);
         await expect(connection.connect()).resolves.toBeUndefined();
         expect(fetchToken).toHaveBeenCalledTimes(2);
+    });
+
+    describe('when the kernel rejects a stale token on an occurrences call', () => {
+        async function connectToOccurrences() {
+            const server = createServer();
+            const attempts = new Map<string, number>();
+            const answer = (name: string, reply: unknown) => async (_request: unknown, context: { metadata: { get(key: string): string | undefined } }) => {
+                attempts.set(name, (attempts.get(name) ?? 0) + 1);
+                if (context.metadata.get('authorization') !== 'Bearer fresh') throw new ServerError(status.UNAUTHENTICATED, 'Token expired');
+                return reply;
+            };
+            const unsupported = async () => { throw new Error('Unexpected RPC'); };
+            server.add(ConnectionServiceDefinition, {
+                ...Object.fromEntries(Object.keys(ConnectionServiceDefinition.methods).map(name => [name, unsupported])),
+                checkCompatibility: async () => ({ IsCompatible: true, Incompatibilities: [], ServerVersion: '19.37.4' })
+            } as ServiceImplementation<typeof ConnectionServiceDefinition>);
+            server.add(OccurrencesDefinition, {
+                ...Object.fromEntries(Object.keys(OccurrencesDefinition.methods).map(name => [name, unsupported])),
+                recordOccurrence: answer('recordOccurrence', { IsSuccess: true, IsAuthorized: true, IsValid: true, Response: { Id: 'occurrence-1', Status: 0 } }),
+                recordEffectReceipt: answer('recordEffectReceipt', { IsSuccess: true, IsAuthorized: true, IsValid: true }),
+                getOccurrence: answer('getOccurrence', { IsSuccess: true, IsAuthorized: true, IsValid: true })
+            } as unknown as ServiceImplementation<typeof OccurrencesDefinition>);
+            servers.push(server);
+            const port = await server.listen('127.0.0.1:0');
+            fetchToken.mockResolvedValueOnce({ access_token: 'stale', expires_in: 3600 })
+                .mockResolvedValueOnce({ access_token: 'fresh', expires_in: 3600 });
+            const connection = new ChronicleConnection({ connectionString: `chronicle://user:secret@127.0.0.1:${port}?disableTls=true` });
+            connections.push(connection);
+            await connection.connect();
+            return { connection, attempts };
+        }
+
+        it.each([
+            ['recordOccurrence', (connection: ChronicleConnection) => connection.occurrences.recordOccurrence({ Trigger: 'order-placed', IdempotencyId: 'ingress-1', Payload: '{}' })],
+            ['recordEffectReceipt', (connection: ChronicleConnection) => connection.occurrences.recordEffectReceipt({})]
+        ])('sends %s once, refreshing the token for the caller\'s own retry', async (name, send) => {
+            const { connection, attempts } = await connectToOccurrences();
+            await expect(send(connection)).rejects.toMatchObject({ code: status.UNAUTHENTICATED });
+            expect(attempts.get(name)).toBe(1);
+            expect(fetchToken).toHaveBeenCalledTimes(2);
+            await expect(send(connection)).resolves.toMatchObject({ IsAuthorized: true });
+            expect(attempts.get(name)).toBe(2);
+        });
+
+        it('still retries a read once with a refreshed token', async () => {
+            const { connection, attempts } = await connectToOccurrences();
+            await expect(connection.occurrences.getOccurrence({ OccurrenceId: 'occurrence-1' })).resolves.toMatchObject({ IsAuthorized: true });
+            expect(attempts.get('getOccurrence')).toBe(2);
+        });
     });
 
     it('does not retry streaming calls after an unauthenticated response', async () => {

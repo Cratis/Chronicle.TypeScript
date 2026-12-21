@@ -104,16 +104,18 @@ export class a_kernel_occurrences_service {
     readonly calls: { operation: string; request: unknown }[] = [];
     capabilities = ['effect-receipts', 'occurrences'];
     ingressStatus = OccurrenceIngressStatus.OCCURRENCE_INGRESS_STATUS_Recorded;
+    ingressId = 'occurrence-1';
     occurrence: OccurrenceSnapshotResponse | undefined = anOccurrence();
     readonly stream = new a_kernel_stream();
     unimplemented = false;
+    capabilityCheck: Promise<boolean> | undefined;
     receipt: EffectReceiptRecordResponse | undefined = aReceipt();
     omitCommandResponse = false;
     status = ContractEffectReceiptStatus.EFFECT_RECEIPT_STATUS_Recorded;
     exceptionMessages: string[] = [];
 
     readonly connection: OccurrencesConnection = {
-        hasKernelCapability: async capability => this.capabilities.includes(capability),
+        hasKernelCapability: capability => this.capabilityCheck ?? Promise.resolve(this.capabilities.includes(capability)),
         occurrences: {
             getEffectReceipt: async request => this.answer('get', request, { ...succeeded, ExceptionMessages: this.exceptionMessages, Data: this.receipt }),
             recordEffectReceipt: async request => this.answer('record', request, {
@@ -123,7 +125,7 @@ export class a_kernel_occurrences_service {
             }),
             recordOccurrence: async request => this.answer('recordOccurrence', request, {
                 ...succeeded,
-                Response: { Id: 'occurrence-1', Status: this.ingressStatus }
+                Response: { Id: this.ingressId, Status: this.ingressStatus }
             }),
             getOccurrence: async request => this.answer('getOccurrence', request, { ...succeeded, Data: this.occurrence }),
             observeOccurrences: (request, options) => {

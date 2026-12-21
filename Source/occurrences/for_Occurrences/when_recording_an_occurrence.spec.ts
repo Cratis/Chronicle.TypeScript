@@ -36,6 +36,15 @@ describe('when recording an occurrence', () => {
         }]);
     });
 
+    it.each([
+        ['an empty', ''],
+        ['a blank', ' ']
+    ])('should refuse a reply with %s occurrence identity', async (_, id) => {
+        const kernel = new a_kernel_occurrences_service();
+        kernel.ingressId = id;
+        (await kernel.occurrences.record('order-placed', {}, 'ingress-1').catch(caught => caught)).should.be.instanceOf(TriggerNotValid);
+    });
+
     it('should refuse an ingress status it does not know', async () => {
         const kernel = new a_kernel_occurrences_service();
         kernel.ingressStatus = 99 as OccurrenceIngressStatus;

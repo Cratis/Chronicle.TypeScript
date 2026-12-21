@@ -45,6 +45,48 @@ describe('when aborting an observation that is waiting for a change', () => {
     });
 });
 
+describe('when aborting an observation while the capability check is pending', () => {
+    it.each([
+        ['later fails', (settle: { resolve(value: boolean): void; reject(error: Error): void }) => settle.reject(new Error('kernel unreachable'))],
+        ['later succeeds', (settle: { resolve(value: boolean): void; reject(error: Error): void }) => settle.resolve(true)]
+    ])('should end iteration quietly without opening a stream when the check %s', async (_, settleCheck) => {
+        const kernel = new a_kernel_occurrences_service();
+        let settle!: { resolve(value: boolean): void; reject(error: Error): void };
+        kernel.capabilityCheck = new Promise<boolean>((resolve, reject) => settle = { resolve, reject });
+        const unhandled: unknown[] = [];
+        const onUnhandled = (reason: unknown) => unhandled.push(reason);
+        process.on('unhandledRejection', onUnhandled);
+        try {
+            const controller = new AbortController();
+            const iterator = kernel.occurrences.observeOccurrences('order-placed', { signal: controller.signal })[Symbol.asyncIterator]();
+            const next = iterator.next();
+            await new Promise(resolve => setImmediate(resolve));
+            controller.abort();
+            (await next).should.deep.equal({ done: true, value: undefined });
+            settleCheck(settle);
+            await new Promise(resolve => setImmediate(resolve));
+            await new Promise(resolve => setImmediate(resolve));
+            kernel.stream.opened.should.be.false;
+            unhandled.should.be.empty;
+        } finally {
+            process.off('unhandledRejection', onUnhandled);
+        }
+    });
+
+    it('should not check the capability when the signal is already aborted', async () => {
+        const kernel = new a_kernel_occurrences_service();
+        let checked = false;
+        kernel.connection.hasKernelCapability = async () => { checked = true; return true; };
+        const controller = new AbortController();
+        controller.abort();
+        const received: unknown[] = [];
+        for await (const snapshots of kernel.occurrences.observeOccurrences('order-placed', { signal: controller.signal })) received.push(snapshots);
+        received.should.be.empty;
+        checked.should.be.false;
+        kernel.stream.opened.should.be.false;
+    });
+});
+
 describe('when an observed snapshot is a failure', () => {
     it('should throw and close the stream', async () => {
         const kernel = new a_kernel_occurrences_service();
