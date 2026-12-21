@@ -114,18 +114,24 @@ export class OccurrenceAttempt {
         const activated = await this.activate(context);
         // Activation is asynchronous: the lease or the session may have ended meanwhile, and user code must not start after that.
         if (lifetime.signal.aborted || !lifetime.admit()) {
-            await this.release(activated);
+            await this.release(activated, false);
             return;
         }
+        let started = false;
         try {
             const trigger: unknown = JSON.parse(payload);
-            const handle = () => (activated.instance as { handle(trigger: unknown, context: OccurrenceContext): Promise<void> | void }).handle(trigger, context);
-            await (activated.run ? activated.run(async () => handle()) : handle());
+            // An activator may defer the callback, so the lease is checked again where the handler actually starts.
+            const handle = async () => {
+                if (lifetime.signal.aborted || !lifetime.admit()) return;
+                started = true;
+                await (activated.instance as { handle(trigger: unknown, context: OccurrenceContext): Promise<void> | void }).handle(trigger, context);
+            };
+            await (activated.run ? activated.run(handle) : handle());
         } catch (error) {
-            await this.release(activated, error);
+            await this.release(activated, started, error);
             throw error;
         }
-        await this.release(activated);
+        await this.release(activated, started);
     }
 
     private async activate(context: OccurrenceContext): Promise<ActivatedArtifact<object>> {
@@ -134,10 +140,11 @@ export class OccurrenceAttempt {
     }
 
     // The lease is completed before the settlement and always disposed; a completion failure keeps the handler's error.
-    private async release(activated: ActivatedArtifact<object>, processing?: unknown): Promise<void> {
+    // An activation whose handler never started is only disposed: there is nothing to complete, and a hanging completion must not keep it alive.
+    private async release(activated: ActivatedArtifact<object>, started: boolean, processing?: unknown): Promise<void> {
         try {
             try {
-                await activated.complete?.();
+                if (started) await activated.complete?.();
             } catch (error) {
                 throw new ArtifactCompletionFailed(error, processing);
             }

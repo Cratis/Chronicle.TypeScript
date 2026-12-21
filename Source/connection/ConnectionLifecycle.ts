@@ -14,6 +14,9 @@ export class ConnectionLifecycle {
     private static readonly _disconnectCleanup = new FinalizationRegistry<{ handlers: WeakRef<Set<DisconnectedHandler>>; callback: DisconnectedHandler }>(
         ({ handlers, callback }) => handlers.deref()?.delete(callback));
 
+    private static readonly _failureCleanup = new FinalizationRegistry<{ handlers: WeakRef<Set<(error: Error) => Promise<void>>>; callback: (error: Error) => Promise<void> }>(
+        ({ handlers, callback }) => handlers.deref()?.delete(callback));
+
     private readonly _onConnected = new Set<ConnectedHandler>();
     private readonly _onDisconnected = new Set<DisconnectedHandler>();
     private readonly _onFailed = new Set<(error: Error) => Promise<void>>();
@@ -120,6 +123,21 @@ export class ConnectionLifecycle {
     onFailed(handler: (error: Error) => Promise<void>): () => void {
         this._onFailed.add(handler);
         return () => this._onFailed.delete(handler);
+    }
+
+    /** @internal Watches for a terminal failure without keeping a discarded owner alive. */
+    onOwnerFailed<T extends object>(owner: T, handle: (owner: T, error: Error) => Promise<void>): () => void {
+        const reference = new WeakRef(owner);
+        const callback = async (error: Error) => {
+            const current = reference.deref();
+            if (current) await handle(current, error);
+        };
+        const unsubscribe = this.onFailed(callback);
+        ConnectionLifecycle._failureCleanup.register(owner, { handlers: new WeakRef(this._onFailed), callback }, reference);
+        return () => {
+            ConnectionLifecycle._failureCleanup.unregister(reference);
+            unsubscribe();
+        };
     }
 
     /** Stops recovery and notifies observers of the terminal connection failure. */

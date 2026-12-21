@@ -40,10 +40,44 @@ describe('when a claim or an activation goes wrong', () => {
         await vi.advanceTimersByTimeAsync(0);
         session.abort();
         await run;
-        finishActivation({ instance: new handler.type(), dispose: disposed });
+        // A completion that hangs, or fails the spec, must not keep the abandoned activation from being disposed.
+        const complete = vi.fn(() => new Promise<void>(() => {}));
+        finishActivation({ instance: new handler.type(), complete, dispose: disposed });
         await vi.advanceTimersByTimeAsync(0);
 
         expect(handler.received).toEqual([]);
+        expect(complete).not.toHaveBeenCalled();
+        expect(disposed).toHaveBeenCalledTimes(1);
+        expect(kernel.calls).toEqual([]);
+    });
+
+    it('should not start the handler a deferred run releases after the session ended, and dispose without completing', async () => {
+        const kernel = new a_delivery_kernel();
+        const session = new AbortController();
+        const handler = aHandler();
+        const disposed = vi.fn();
+        const complete = vi.fn();
+        let releaseRun: () => void = () => {};
+        const artifact: ActivatedArtifact<object> = {
+            instance: new handler.type(),
+            run: async callback => {
+                await new Promise<void>(resolve => { releaseRun = resolve; });
+                return callback();
+            },
+            complete,
+            dispose: disposed
+        };
+        const activation = { activator: async () => artifact, contextFor: () => ({}) as never };
+
+        const run = new OccurrenceAttempt(anEnvironment(kernel), scope, handler.type, activation).run(aClaim(), performance.now(), session.signal);
+        await vi.advanceTimersByTimeAsync(0);
+        session.abort();
+        await run;
+        releaseRun();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(handler.received).toEqual([]);
+        expect(complete).not.toHaveBeenCalled();
         expect(disposed).toHaveBeenCalledTimes(1);
         expect(kernel.calls).toEqual([]);
     });

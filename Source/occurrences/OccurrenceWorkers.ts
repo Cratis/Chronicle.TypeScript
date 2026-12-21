@@ -40,7 +40,7 @@ export class OccurrenceWorkers {
      * @param _activation - Activates handlers, when the client supplies an activator.
      */
     constructor(
-        private readonly _lifecycle: Pick<ConnectionLifecycle, 'onOwnerDisconnected' | 'onFailed' | 'failure'>,
+        private readonly _lifecycle: Pick<ConnectionLifecycle, 'onOwnerDisconnected' | 'onOwnerFailed' | 'failure'>,
         private readonly _environment: () => OccurrenceDeliveryEnvironment | undefined,
         namespace: string,
         private readonly _bindings: () => readonly OccurrenceHandlerBinding[],
@@ -50,7 +50,7 @@ export class OccurrenceWorkers {
         this._unsubscribe = [
             _lifecycle.onOwnerDisconnected(this, async owner => owner.end()),
             // Recovery has stopped: nothing will start another session.
-            _lifecycle.onFailed(async () => this.dispose())
+            _lifecycle.onOwnerFailed(this, async owner => owner.dispose())
         ];
     }
 
