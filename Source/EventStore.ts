@@ -299,10 +299,11 @@ export class EventStore implements IEventStore {
 
     private async performRegistration(attempt: ArtifactRegistrationAttempt, stage: RegistrationStage): Promise<void> {
         if (this._registrationMode !== RegistrationMode.Inline) {
-            // Local projection metadata is still needed for reads, without registering it in the kernel.
+            // Reads and appends still need local metadata in modes that limit kernel registration.
+            await this.eventTypes.discover();
+            await this.eventSources.discover();
             await this.projections.discover();
             if (this._registrationMode === RegistrationMode.EventTypesOnly) {
-                await this.eventTypes.discover();
                 await stage(Artifact.EventType, () => this.eventTypes.register());
             }
             if (!this._skipKeepAlive) await (this.reactors as Reactors).restoreExplicitRegistrations();

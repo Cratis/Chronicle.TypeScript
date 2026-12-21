@@ -5,11 +5,13 @@ import {
     type WebhookDefinition,
     WebhookSigningAlgorithm,
     WebhookSigningKeyStatus as ContractKeyStatus,
+    WebhookSigningMode,
     type WebhookSigningPublicKeyResponse
 } from '@cratis/chronicle.contracts';
 import { Constructor } from '@cratis/fundamentals';
 import { IClientArtifactsProvider } from '../artifacts/index.js';
 import { ChronicleConnection } from '../connection/index.js';
+import { IncompatibleChronicleServer } from '../connection/IncompatibleChronicleServer.js';
 import { type CallResultLike, ChronicleCallFailed, ensureCommandSuccess, ensureQuerySuccess, isCallSuccess } from '../connection/callResults.js';
 import { EventSequenceId } from '../eventSequences/EventSequenceId.js';
 import { IEventTypes } from '../events/IEventTypes.js';
@@ -66,10 +68,7 @@ export class Webhooks implements IWebhooks {
             return;
         }
 
-        ensureCommandSuccess('register discovered webhooks', await this._connection.webhooks.addWebhooks({
-            EventStore: this._eventStore,
-            Webhooks: [...this._discovered.values()]
-        }));
+        await this.addWebhooks('register discovered webhooks', [...this._discovered.values()]);
     }
 
     /** @inheritdoc */
@@ -85,10 +84,7 @@ export class Webhooks implements IWebhooks {
             configure
         );
 
-        ensureCommandSuccess('register webhook', await this._connection.webhooks.addWebhooks({
-            EventStore: this._eventStore,
-            Webhooks: [definition]
-        }));
+        await this.addWebhooks('register webhook', [definition]);
     }
 
     /** @inheritdoc */
@@ -139,6 +135,22 @@ export class Webhooks implements IWebhooks {
         ensureCommandSuccess('remove webhook', await this._connection.webhooks.removeWebhooks({
             EventStore: this._eventStore,
             Webhooks: [id]
+        }));
+    }
+
+    private async addWebhooks(operation: string, definitions: WebhookDefinition[]): Promise<void> {
+        if (definitions.some(definition => definition.Signing === WebhookSigningMode.WEBHOOK_SIGNING_MODE_Ed25519)) {
+            // The kernel does not advertise signing in CheckCompatibility; check the input message it actually decodes.
+            const { SchemaDefinition } = await this._connection.connections.getDescriptorSet({});
+            const definition = /\bmessage\s+WebhookDefinition\s*\{([^}]*)\}/.exec(SchemaDefinition)?.[1] ?? '';
+            if (!/\bWebhookSigningMode\s+Signing\s*=\s*10\s*;/.test(definition)) {
+                throw new IncompatibleChronicleServer('The Chronicle kernel does not support signed webhook registration.');
+            }
+        }
+
+        ensureCommandSuccess(operation, await this._connection.webhooks.addWebhooks({
+            EventStore: this._eventStore,
+            Webhooks: definitions
         }));
     }
 

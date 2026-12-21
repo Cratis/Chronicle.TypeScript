@@ -132,7 +132,7 @@ async function appendKeyedBatch(eventLog: IEventLog, events: EventForEventSource
 async function appendReactorSideEffectsGuardedBy(eventLog: IEventLog, result: EventsWithDecisionReads,
     keying: ReactorEffectKeying | undefined): Promise<ReactorSideEffectResult> {
     if (result.events.length === 0) return noSideEffects;
-    const keys = await keysForReturnedEvents(eventLog, keying, result.events.length);
+    const keys = await keysForReturnedEvents(eventLog, keying, result.events.length, true);
     const appended = await appendManyGuardedBy(eventLog, [...result.events], result.guardedBy, keys);
     if (appended.isSuccess) return noSideEffects;
     const failedResults = appended.results.filter(appendResult => !appendResult.isSuccess);

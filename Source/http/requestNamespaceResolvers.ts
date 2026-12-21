@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { validateHeaderName } from 'node:http';
 import { EventStoreNamespaceName } from '../EventStoreNamespaceName.js';
 import { requestContext } from './requestContext.js';
 
@@ -8,8 +9,10 @@ import { requestContext } from './requestContext.js';
  * Creates a resolver for one distinct, non-blank namespace in a request header.
  * @param headerName - The case-insensitive header name. Defaults to `x-cratis-tenant-id`.
  * @returns A resolver that uses `Default` for a missing header or request and rejects conflicting values.
+ * @throws {TypeError} If the configured header name is not a valid HTTP field name.
  */
 export function createHeaderNamespaceResolver(headerName = 'x-cratis-tenant-id'): () => EventStoreNamespaceName {
+    validateHeaderName(headerName);
     const name = headerName.toLowerCase();
     return () => {
         const header = requestContext.getStore()?.headers[name];

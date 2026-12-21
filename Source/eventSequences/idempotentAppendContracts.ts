@@ -20,6 +20,12 @@ import { IdempotentAppendsNotSupported } from './IdempotentAppendsNotSupported.j
 /** The kernel capability required for the keyed append RPCs. */
 export const idempotentAppendsCapability = 'idempotent-appends';
 
+/**
+ * The kernel capability advertising that keyed batches keep decision guards on sources the batch does not write.
+ * Kernels before 19.243 dropped those guard-only scopes on the keyed path, so a guarded batch is keyed only with it.
+ */
+export const keyedAppendGuardsCapability = 'keyed-append-guards';
+
 /** Keys are measured in UTF-16 code units, like the .NET and kernel contracts. */
 export function validateIdempotencyKey(key: string): void {
     const length = typeof key === 'string' ? key.length : 0;
