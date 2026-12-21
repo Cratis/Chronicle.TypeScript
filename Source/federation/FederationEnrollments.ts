@@ -47,6 +47,25 @@ export class FederationEnrollments implements IFederationEnrollments {
     }
 
     /** @inheritdoc */
+    async configureDial(
+        eventStore: string,
+        logicalSource: string,
+        namespace = 'Default',
+        serve = true,
+        serveEventTypes: readonly string[] = [],
+        options?: FederationCallOptions
+    ): Promise<void> {
+        await callFederation('configure federation dial', this._service, options, (service, callOptions) =>
+            service.configureFederationDial({
+                EventStore: eventStore,
+                Namespace: namespace,
+                LogicalSource: logicalSource,
+                Serve: serve,
+                ServeEventTypes: [...serveEventTypes]
+            }, callOptions));
+    }
+
+    /** @inheritdoc */
     async getEnrollments(options?: FederationCallOptions): Promise<FederationEnrollmentInformation[]> {
         const operation = 'get federation enrollments';
         const result = await callFederation(operation, this._service, options, (service, callOptions) => service.allEnrollments({}, callOptions));

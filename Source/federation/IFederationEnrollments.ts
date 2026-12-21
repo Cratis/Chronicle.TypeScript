@@ -10,8 +10,8 @@ import type { FederationRedemption } from './FederationRedemption.js';
 
 /**
  * Manages hosted federation enrollment on the connected kernel. Create, revoke and list
- * enrollments and certificates on the authority; redeem and read status on the enrolling kernel.
- * These calls require federation management rights on that kernel.
+ * enrollments and certificates on the authority; redeem, configure dialing and read status on the enrolling kernel.
+ * These calls require the corresponding federation capability on that kernel.
  * A failed command throws. The one-time code is returned only by {@link IFederationEnrollments.create}.
  */
 export interface IFederationEnrollments {
@@ -38,6 +38,25 @@ export interface IFederationEnrollments {
      * @returns The identity the connected kernel now holds.
      */
     redeem(code: string, options?: FederationCallOptions): Promise<FederationRedemption>;
+
+    /**
+     * Configures the enrolled kernel's dial link to its authority without restarting. An enabled `Federation:Dial` configuration takes precedence.
+     * Requires the `chronicle.federation.enroll` capability. The kernel validates the requested settings.
+     * @param eventStore - The local event store that receives the authority's events and whose public outbox can be served.
+     * @param logicalSource - The name that local subscriptions use to refer to the authority.
+     * @param namespace - The local namespace. Defaults to `Default`.
+     * @param serve - Whether to serve the public outbox over the same connection. Defaults to `true`.
+     * @param serveEventTypes - The public event types to serve. An empty or omitted list serves all public event types when serving is enabled.
+     * @param options - Optional RPC settings.
+     */
+    configureDial?(
+        eventStore: string,
+        logicalSource: string,
+        namespace?: string,
+        serve?: boolean,
+        serveEventTypes?: readonly string[],
+        options?: FederationCallOptions
+    ): Promise<void>;
 
     /**
      * Lists enrollments known to the authority, without their codes.

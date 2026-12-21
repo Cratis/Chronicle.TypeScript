@@ -93,7 +93,7 @@ export class ChronicleClient implements IChronicleClient {
     private static readonly _healthySessionMs = 30_000;
 
     /** Hosted federation enrollment operations on the connected kernel. */
-    readonly federation: IFederationEnrollments;
+    readonly federation: IFederationEnrollments & Pick<FederationEnrollments, 'configureDial'>;
 
     /** Hosted federation policies and link status on the connected kernel. */
     readonly federationPolicies: IFederationPolicies;

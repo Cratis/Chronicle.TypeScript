@@ -3,7 +3,7 @@ title: Federation
 description: Enroll kernels and manage hosted federation policies with the Chronicle TypeScript client.
 ---
 
-Use `client.federation` to issue an enrollment on the authority kernel or to let an application enroll its own kernel. Use `client.federationPolicies` to control what an acceptor kernel may send to or receive from a subject. These operations act on the kernel each client is connected to, not on an event store. Use credentials with administrator rights or the `chronicle.federation.manage` capability on that kernel.
+Use `client.federation` to issue an enrollment on the authority kernel or to let an application enroll its own kernel. Use `client.federationPolicies` to control what an acceptor kernel may send to or receive from a subject. These operations act on the kernel each client is connected to, not on an event store. Enrollment administration and policy management require `chronicle.federation.manage`. Redeeming a code, configuring the dial link and reading enrollment status require `chronicle.federation.enroll` on the enrolling kernel. Administrators have both capabilities.
 
 For authority, peer and transport setup, see [Federation configuration](/chronicle/hosting/configuration/federation/).
 
@@ -53,4 +53,16 @@ async function pauseSubject(acceptor: ChronicleClient) {
 
 A command the kernel rejects in its response throws `ChronicleCallFailed`; transport failures still throw separately. The client does not automatically resend federation calls. If a write fails in transit, check the kernel's state before deciding whether to repeat it.
 
-Runtime dial configuration (`ConfigureDial`) is not available in this client. It is deferred until the federation contracts package is upgraded.
+## Configure the dial link
+
+On the enrolled kernel, call `configureDial` to set where events from the authority land and what the kernel serves back, without restarting. An enabled `Federation:Dial` configuration on the kernel takes precedence over settings from this call.
+
+```ts
+import type { ChronicleClient } from '@cratis/chronicle';
+
+async function configureDial(peer: ChronicleClient) {
+    await peer.federation.configureDial('orders', 'authority');
+}
+```
+
+The second argument is the logical source name that local subscriptions use to refer to the authority. The optional arguments are `namespace` (defaults to `Default`), `serve` (defaults to `true`), `serveEventTypes`, and RPC options. When serving is enabled, an omitted or empty event-type list serves all public event types.
