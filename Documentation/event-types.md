@@ -16,7 +16,7 @@ Once the type is registered, [append an instance to the event log](./event-log.m
 
 ## Public events and the outbox
 
-Use `@publicEvent` to include an event type in the store's public contract. The client registers it with public visibility. Other event types keep the kernel's unspecified visibility unless they opt into publication and declare the publishing store with `@eventStore`.
+Use `@publicEvent` to include an event type in the store's public contract. The client registers it with public visibility, as it does any event type declared for an event store with `@eventStore`, matching the .NET client. Other event types register as private. The kernel refuses manual outbox appends of private event types.
 
 ```typescript
 import { EventSequenceId, eventType, publicEvent, publishTo } from '@cratis/chronicle';
@@ -32,7 +32,7 @@ class OrderShipped {
 
 `@publishTo` selects where a [projection or reducer targeting this event type](./read-models.md#publish-events-instead-of-storing-read-models) writes its output. It doesn't change where a manual append goes. The outbox accepts only public event types, and the event log is not a valid publication target. To publish to another sequence, pass its ID, for example `@publishTo('shipping-audit')`.
 
-The kernel refuses to append a public event type to the event log. Before you add `@publicEvent`, or `@publishTo` together with an owned `@eventStore`, to an event type, make sure your application no longer appends it to the event log: once the type registers as public, those appends fail at runtime.
+The kernel refuses to append a public event type to the event log. Before you add `@publicEvent` or `@eventStore` to an event type, make sure your application no longer appends it to the event log: once the type registers as public, those appends fail at runtime.
 
 Unlike .NET, which implicitly sends event-type targets to the outbox, the TypeScript client requires `@publishTo`. Omit it to keep the existing read-model sink. Changing that default is reserved for a major release.
 
