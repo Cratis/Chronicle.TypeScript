@@ -4,6 +4,7 @@
 import { OccurrenceKind, OccurrenceState } from '@cratis/chronicle.contracts';
 import type { ConnectionLifecycle } from '../connection/ConnectionLifecycle.js';
 import { ensureQuerySuccess } from '../connection/callResults.js';
+import type { EventStore } from '../EventStore.js';
 import { createLogger } from '../logging/createLogger.js';
 import type { IChronicleLogger } from '../logging/IChronicleLogger.js';
 import type { ActivationScope } from './ActivationScope.js';
@@ -31,6 +32,7 @@ interface LifecycleDelivery {
 /** @internal Coordinates startup and its delivery scopes across all namespace handles for one event store. */
 export class OccurrenceLifecycle {
     private readonly _workers = new Map<string | undefined, OccurrenceWorkers>();
+    private readonly _scopedStores = new Map<string, EventStore>();
     private readonly _unsubscribe: (() => void)[];
     private readonly _logger: ReturnType<typeof createLogger>;
     private _startup?: Promise<void>;
@@ -75,6 +77,12 @@ export class OccurrenceLifecycle {
         if (!signal.aborted) await this.startWorkers();
     }
 
+    scopedStore(namespace: string, create: () => EventStore): EventStore {
+        let store = this._scopedStores.get(namespace);
+        if (!store) this._scopedStores.set(namespace, store = create());
+        return store;
+    }
+
     async endActivation(id: string, caller: AbortSignal): Promise<void> {
         await this.end(requireActivationId(id), AbortSignal.any([this._session.signal, caller]));
     }
@@ -83,10 +91,12 @@ export class OccurrenceLifecycle {
         const startup = this._startup;
         if (this._options.activationScope !== 'perProcess' || !startup) return;
         caller.throwIfAborted();
-        this._shutdown ??= this.stopPerProcess(startup, AbortSignal.any([this._session.signal, caller])).catch((error: unknown) => {
-            this._shutdown = undefined;
-            throw error;
-        });
+        this._shutdown ??= this.stopPerProcess(startup, AbortSignal.any([this._session.signal, caller]))
+            .then(() => this.disposeDelivery())
+            .catch((error: unknown) => {
+                this._shutdown = undefined;
+                throw error;
+            });
         await unlessAborted(this._shutdown, caller);
         caller.throwIfAborted();
     }
@@ -96,9 +106,15 @@ export class OccurrenceLifecycle {
         this._disposed = true;
         this._session.abort(reason);
         for (const unsubscribe of this._unsubscribe) unsubscribe();
+        this.disposeDelivery();
+    }
+
+    private disposeDelivery(): void {
+        this._delivery = undefined;
         for (const worker of this._workers.values()) worker.dispose();
         this._workers.clear();
-        this._delivery = undefined;
+        for (const store of this._scopedStores.values()) store.disposeObservations();
+        this._scopedStores.clear();
     }
 
     private endSession(): void {

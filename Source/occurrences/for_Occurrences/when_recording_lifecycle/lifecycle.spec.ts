@@ -2,20 +2,23 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { createHash } from 'node:crypto';
-import { OccurrenceIngressStatus, OccurrenceKind, OccurrenceState, type ObserveOccurrencesRequest, type RecordLifecycleOccurrenceRequest } from '@cratis/chronicle.contracts';
+import { OccurrenceIngressStatus, OccurrenceKind, OccurrenceLeaseResult, OccurrenceState, type ClaimOccurrencesRequest, type ObserveOccurrencesRequest, type RecordLifecycleOccurrenceRequest } from '@cratis/chronicle.contracts';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { ClientArtifactsActivator } from '../../../artifacts/ClientArtifactsActivator.js';
 import { ConnectionLifecycle } from '../../../connection/ConnectionLifecycle.js';
 import { ChronicleClient } from '../../../ChronicleClient.js';
 import { ChronicleOptions } from '../../../ChronicleOptions.js';
+import type { IEventStore } from '../../../IEventStore.js';
 import { ChronicleLogLevel } from '../../../logging/ChronicleLogLevel.js';
 import type { IChronicleLogger } from '../../../logging/IChronicleLogger.js';
 import { RegistrationMode } from '../../../RegistrationMode.js';
 import * as occurrences from '../../index.js';
 import { noArtifacts } from '../../for_TriggerRegistry/given/an_event_store.js';
+import { aClaim } from '../../for_OccurrenceWorkers/given/a_delivery_kernel.js';
 import { anOccurrence } from '../given/a_kernel_occurrences_service.js';
 
 const transport = vi.hoisted(() => ({
-    capability: vi.fn(), record: vi.fn(), claim: vi.fn(), observe: vi.fn(), register: vi.fn(), registerEventTypes: vi.fn()
+    capability: vi.fn(), record: vi.fn(), claim: vi.fn(), complete: vi.fn(), observe: vi.fn(), register: vi.fn(), registerEventTypes: vi.fn()
 }));
 vi.mock('../../../connection/ChronicleConnection', () => ({
     ChronicleConnection: class {
@@ -29,7 +32,7 @@ vi.mock('../../../connection/ChronicleConnection', () => ({
         occurrences = {
             registerTriggers: transport.register, recordLifecycleOccurrence: transport.record,
             claimOccurrences: transport.claim, observeOccurrences: transport.observe,
-            renewOccurrenceLease: vi.fn(), completeOccurrence: vi.fn(), failOccurrence: vi.fn()
+            renewOccurrenceLease: vi.fn(), completeOccurrence: transport.complete, failOccurrence: vi.fn()
         };
     }
 }));
@@ -39,15 +42,16 @@ const ok = { IsAuthorized: true, ValidationResults: [], ExceptionMessages: [] };
 const shutdownObservation = (request: ObserveOccurrencesRequest) => request.Trigger === 'shutdown' && !request.WakeOnly;
 
 function given({ id, perProcess, allNamespaces, missing, status = OccurrenceIngressStatus.OCCURRENCE_INGRESS_STATUS_Recorded,
-    shutdownState = OccurrenceState.Completed, logger }: {
+    shutdownState = OccurrenceState.Completed, logger, artifactActivator }: {
     id?: string; perProcess?: boolean; allNamespaces?: boolean; missing?: 'capability' | 'RPC'; status?: OccurrenceIngressStatus;
-    shutdownState?: OccurrenceState; logger?: IChronicleLogger;
+    shutdownState?: OccurrenceState; logger?: IChronicleLogger; artifactActivator?: ClientArtifactsActivator;
 } = {}) {
     vi.resetAllMocks();
     transport.capability.mockResolvedValue(missing !== 'capability');
     transport.register.mockResolvedValue({ ...ok, Response: { Registered: true, Errors: [] } });
     transport.registerEventTypes.mockResolvedValue(ok);
     transport.claim.mockResolvedValue({ ...ok, Response: { Claims: [] } });
+    transport.complete.mockResolvedValue({ ...ok, Response: { Status: OccurrenceLeaseResult.Updated } });
     transport.record.mockResolvedValue({ ...ok, Response: { Status: status, Id: '', Namespaces: allNamespaces ? ['tenant-a', 'tenant-b'] : [] } });
     transport.observe.mockImplementation(async function* (request: ObserveOccurrencesRequest, { signal }: { signal: AbortSignal }) {
         if (shutdownObservation(request)) {
@@ -66,7 +70,7 @@ function given({ id, perProcess, allNamespaces, missing, status = OccurrenceIngr
     @occurrenceHandler(Startup) class StartupHandler { handle() {} }
     @occurrenceHandler(Shutdown) class ShutdownHandler { handle() {} }
     const client = new ChronicleClient(ChronicleOptions.fromConnectionString('chronicle://localhost:35000', {
-        discoveryPatterns: [], registrationMode: RegistrationMode.Inline, activationId: id, logger,
+        discoveryPatterns: [], registrationMode: RegistrationMode.Inline, activationId: id, logger, artifactActivator,
         activationScope: perProcess ? 'perProcess' : 'application', lifecycleScope: allNamespaces ? 'allNamespaces' : 'application',
         clientArtifactsProvider: { ...noArtifacts, triggers: [CustomJob], occurrenceHandlers: [StartupHandler, ShutdownHandler, CustomJobHandler] }
     }));
@@ -150,6 +154,29 @@ describe('recording lifecycle occurrences', () => {
         expect(ids[0]).not.toBe('');
         expect(new Set(ids).size).toBe(1);
         expect(transport.observe.mock.calls.filter(([request]: [ObserveOccurrencesRequest]) => shutdownObservation(request))).toHaveLength(2);
+    });
+
+    it('disposes only the stores opened for lifecycle fan-out when the process activation stops', async () => {
+        const stores = new Map<string, IEventStore>();
+        const client = given({ perProcess: true, allNamespaces: true, artifactActivator: (type, { eventStore }) => {
+            stores.set(eventStore.namespace.value, eventStore);
+            return { instance: new type() };
+        } });
+        const unclaimed = new Set(['tenant-a', 'tenant-b']);
+        transport.claim.mockImplementation(async ({ Namespace, Trigger }: ClaimOccurrencesRequest) => ({
+            ...ok,
+            Response: { Claims: Trigger === 'startup' && unclaimed.delete(Namespace)
+                ? [aClaim({ Kind: OccurrenceKind.Startup, Trigger, Payload: '{}' })] : [] }
+        }));
+        const opened = await client.getEventStore('store', 'tenant-a');
+        await vi.waitFor(() => expect(transport.complete).toHaveBeenCalledTimes(2));
+        expect(stores.get('tenant-a')).toBe(opened);
+        const scoped = stores.get('tenant-b')!;
+
+        await client.stopActivation();
+
+        await expect(scoped.occurrences.endActivation!('standalone-activation')).rejects.toMatchObject({ name: 'AbortError' });
+        await expect(opened.occurrences.endActivation!('standalone-activation')).resolves.toBeUndefined();
     });
 
     it.each([

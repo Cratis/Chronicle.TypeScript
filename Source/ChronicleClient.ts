@@ -358,15 +358,14 @@ export class ChronicleClient implements IChronicleClient {
     }
 
     private configureOccurrenceLifecycle(owner: EventStore, mode: RegistrationMode): void {
-        const scopedStores = new Map<string, EventStore>();
-        owner.configureOccurrenceLifecycle(() => this.occurrenceLifecycle(owner.name.value), scope => {
+        const lifecycle = () => this.occurrenceLifecycle(owner.name.value);
+        owner.configureOccurrenceLifecycle(lifecycle, scope => {
             const namespace = scope.namespace === undefined ? EventStoreNamespaceName.default : new EventStoreNamespaceName(scope.namespace);
             const eventStore = namespace.value === owner.namespace.value ? owner : this._stores.get(this.storeKey(owner.name, namespace, mode));
             if (eventStore) return { eventStore, readModels: eventStore.readModels };
             // A lifecycle handler may target an unopened namespace. Bind its context without opening a second
             // registered handle or starting that namespace's ordinary workers.
-            let scoped = scopedStores.get(namespace.value);
-            if (!scoped) scopedStores.set(namespace.value, scoped = this.instantiateEventStore(owner.name, namespace));
+            const scoped = lifecycle().scopedStore(namespace.value, () => this.instantiateEventStore(owner.name, namespace));
             return { eventStore: scoped, readModels: scoped.readModels };
         });
     }
