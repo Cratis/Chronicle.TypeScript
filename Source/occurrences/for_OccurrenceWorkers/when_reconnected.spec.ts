@@ -15,7 +15,7 @@ describe('when the connection is lost and restored', () => {
         const kernel = new a_delivery_kernel();
         const lifecycle = new ConnectionLifecycle();
         const handler = aBlockedHandler();
-        const workers = new OccurrenceWorkers(anEnvironment(kernel, lifecycle), 'tenant-a', () => [{ trigger: 'order-placed', handler: handler.type }]);
+        const workers = new OccurrenceWorkers(lifecycle, () => anEnvironment(kernel, lifecycle), 'tenant-a', () => [{ trigger: 'order-placed', handler: handler.type }]);
         kernel.claims.push(aClaim());
         await workers.start();
         await vi.advanceTimersByTimeAsync(0);
@@ -42,7 +42,7 @@ describe('when the connection is lost and restored', () => {
 
     it('should keep one worker per trigger when started again without a disconnect', async () => {
         const kernel = new a_delivery_kernel();
-        const workers = new OccurrenceWorkers(anEnvironment(kernel), 'tenant-a', () => [{ trigger: 'order-placed', handler: aBlockedHandler().type }]);
+        const workers = new OccurrenceWorkers(new ConnectionLifecycle(), () => anEnvironment(kernel), 'tenant-a', () => [{ trigger: 'order-placed', handler: aBlockedHandler().type }]);
 
         await workers.start();
         await vi.advanceTimersByTimeAsync(0);

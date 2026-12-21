@@ -14,7 +14,7 @@ describe('when the workers are disposed', () => {
     it('should stop observing and never start again, even after a reconnect', async () => {
         const kernel = new a_delivery_kernel();
         const lifecycle = new ConnectionLifecycle();
-        const workers = new OccurrenceWorkers(anEnvironment(kernel, lifecycle), 'tenant-a', () => [{ trigger: 'order-placed', handler: aHandler().type }]);
+        const workers = new OccurrenceWorkers(lifecycle, () => anEnvironment(kernel, lifecycle), 'tenant-a', () => [{ trigger: 'order-placed', handler: aHandler().type }]);
         await workers.start();
         await vi.advanceTimersByTimeAsync(0);
         expect(kernel.wakes.live).toBe(1);

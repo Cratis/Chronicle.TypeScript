@@ -17,7 +17,7 @@ describe('when the lease is renewed', () => {
     function start(kernel: a_delivery_kernel) {
         const handler = aBlockedHandler();
         const session = new AbortController();
-        const run = new OccurrenceAttempt(anEnvironment(kernel), scope, handler.type).run(aClaim(), Date.now(), session.signal);
+        const run = new OccurrenceAttempt(anEnvironment(kernel), scope, handler.type).run(aClaim(), performance.now(), session.signal);
         return { handler, run, session, signal: () => handler.received[0].context.signal };
     }
 
@@ -86,12 +86,12 @@ describe('when the lease is renewed', () => {
         expect(kernel.operationsNamed('completeOccurrence')).toEqual([]);
     });
 
-    it('should abort at sixty seconds without a confirmed renewal and skip settlement', async () => {
+    it('should abort five seconds before the lease expires without a confirmed renewal and skip settlement', async () => {
         const kernel = new a_delivery_kernel();
         kernel.renewals.push('hang');
         const { handler, run, signal } = start(kernel);
 
-        await vi.advanceTimersByTimeAsync(59_999);
+        await vi.advanceTimersByTimeAsync(54_999);
         expect(signal().aborted).toBe(false);
         await vi.advanceTimersByTimeAsync(1);
         expect(signal().aborted).toBe(true);

@@ -18,7 +18,7 @@ export function anEnvironment(kernel: a_delivery_kernel, lifecycle = new Connect
         client: kernel.connection.occurrences as unknown as OccurrenceDeliveryClient,
         supported: () => kernel.connection.hasKernelCapability('occurrences'),
         lifecycle,
-        clock: { now: () => Date.now() }
+        clock: { now: () => performance.now() }
     };
 }
 

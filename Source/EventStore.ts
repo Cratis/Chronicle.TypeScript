@@ -310,6 +310,7 @@ export class EventStore implements IEventStore {
         }
 
         await this.discoverInlineArtifacts();
+        await this._occurrences.requireDelivery();
         const recordProjection = (outcome: ProjectionRegistrationOutcome) => attempt.record(outcome);
         const projectionDefinitions = await this._projections[prepareProjectionRegistration](recordProjection);
         const subscriptionArtifacts = this._isShortLivedProcess ? {

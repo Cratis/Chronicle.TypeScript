@@ -17,7 +17,7 @@ describe('when the handler succeeds', () => {
         const kernel = new a_delivery_kernel();
         const handler = aHandler();
 
-        await new OccurrenceAttempt(anEnvironment(kernel), scope, handler.type).run(aClaim(), Date.now(), new AbortController().signal);
+        await new OccurrenceAttempt(anEnvironment(kernel), scope, handler.type).run(aClaim(), performance.now(), new AbortController().signal);
 
         expect(handler.received).toHaveLength(1);
         expect(handler.received[0].trigger).toEqual({ orderId: 'o-1' });
@@ -40,7 +40,7 @@ describe('when the handler succeeds', () => {
         'should accept the completion status %s', async status => {
             const kernel = new a_delivery_kernel();
             kernel.completion = status;
-            await new OccurrenceAttempt(anEnvironment(kernel), scope, aHandler().type).run(aClaim(), Date.now(), new AbortController().signal);
+            await new OccurrenceAttempt(anEnvironment(kernel), scope, aHandler().type).run(aClaim(), performance.now(), new AbortController().signal);
             expect(kernel.operationsNamed('completeOccurrence')).toHaveLength(1);
         });
 
@@ -48,6 +48,6 @@ describe('when the handler succeeds', () => {
         const kernel = new a_delivery_kernel();
         kernel.completion = 99 as OccurrenceLeaseResult;
         await expect(new OccurrenceAttempt(anEnvironment(kernel), scope, aHandler().type)
-            .run(aClaim(), Date.now(), new AbortController().signal)).rejects.toBeInstanceOf(TriggerNotValid);
+            .run(aClaim(), performance.now(), new AbortController().signal)).rejects.toBeInstanceOf(TriggerNotValid);
     });
 });

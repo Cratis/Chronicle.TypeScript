@@ -16,7 +16,7 @@ export type OccurrenceDeliveryClient = Required<Pick<OccurrencesClient,
 export function deliveryClientOf(connection: OccurrencesConnection): OccurrenceDeliveryClient | undefined {
     const { occurrences } = connection;
     const { claimOccurrences, renewOccurrenceLease, completeOccurrence, failOccurrence, observeOccurrences } = occurrences;
-    if (!claimOccurrences || !renewOccurrenceLease || !completeOccurrence || !failOccurrence) return undefined;
+    if (!claimOccurrences || !renewOccurrenceLease || !completeOccurrence || !failOccurrence || !observeOccurrences) return undefined;
     return {
         claimOccurrences: (request, options) => claimOccurrences.call(occurrences, request, options),
         renewOccurrenceLease: (request, options) => renewOccurrenceLease.call(occurrences, request, options),

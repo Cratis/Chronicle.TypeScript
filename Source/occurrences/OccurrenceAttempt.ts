@@ -50,17 +50,15 @@ export class OccurrenceAttempt {
      */
     async run(claim: OccurrenceClaimDetails, claimStarted: number, session: AbortSignal): Promise<void> {
         const lifetime = new OccurrenceAttemptLifetime(this._environment.clock, claimStarted, session);
-        if (!lifetime.admit()) {
-            lifetime.abandon();
-            return;
-        }
-        const context = createOccurrenceContext({
-            ...toClaim(claim),
-            namespace: this._scope.applicationScope ? undefined : this._scope.namespace,
-            signal: lifetime.signal
-        });
-        const renewal = runInBackgroundContext(() => this.renew(claim, lifetime));
+        let renewal: Promise<void> = Promise.resolve();
         try {
+            if (!lifetime.admit()) return;
+            const context = createOccurrenceContext({
+                ...toClaim(claim),
+                namespace: this._scope.applicationScope ? undefined : this._scope.namespace,
+                signal: lifetime.signal
+            });
+            renewal = runInBackgroundContext(() => this.renew(claim, lifetime));
             await runInBackgroundContext(() => this.handle(claim, context, lifetime));
         } finally {
             lifetime.abandon();
@@ -73,7 +71,7 @@ export class OccurrenceAttempt {
 
     private async handle(claim: OccurrenceClaimDetails, context: OccurrenceContext, lifetime: OccurrenceAttemptLifetime): Promise<void> {
         if (!lifetime.admit()) return;
-        const outcome = await unlessAborted(this.invoke(claim.Payload, context).then(() => undefined, (error: unknown) => ({ error })), lifetime.signal);
+        const outcome = await unlessAborted(this.invoke(claim.Payload, context, lifetime).then(() => undefined, (error: unknown) => ({ error })), lifetime.signal);
         // Disconnect, shutdown or supersession leaves the durable lease for reclamation.
         if (outcome === abandoned || lifetime.signal.aborted) return;
         if (outcome) {
@@ -112,8 +110,13 @@ export class OccurrenceAttempt {
         };
     }
 
-    private async invoke(payload: string, context: OccurrenceContext): Promise<void> {
+    private async invoke(payload: string, context: OccurrenceContext, lifetime: OccurrenceAttemptLifetime): Promise<void> {
         const activated = await this.activate(context);
+        // Activation is asynchronous: the lease or the session may have ended meanwhile, and user code must not start after that.
+        if (lifetime.signal.aborted || !lifetime.admit()) {
+            await this.release(activated);
+            return;
+        }
         try {
             const trigger: unknown = JSON.parse(payload);
             const handle = () => (activated.instance as { handle(trigger: unknown, context: OccurrenceContext): Promise<void> | void }).handle(trigger, context);

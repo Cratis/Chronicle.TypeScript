@@ -87,9 +87,13 @@ export class Occurrences implements IOccurrences {
         this._triggers.discover();
     }
 
+    /** @internal Refuses hosted handlers the kernel or connection cannot deliver to; call before any registration write. */
+    requireDelivery(): Promise<void> {
+        return this._delivery.require();
+    }
+
     /** @internal Registers the discovered trigger contracts and starts delivering to the discovered handlers. */
     async register(): Promise<void> {
-        this._delivery.require();
         await this._triggers.register(async request => {
             await this.requireCapability(occurrencesCapability, OccurrencesNotSupported);
             const occurrences = this._connection.occurrences;

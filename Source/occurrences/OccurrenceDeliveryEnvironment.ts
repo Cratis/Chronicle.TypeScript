@@ -5,7 +5,7 @@ import type { IChronicleLogger } from '../logging/IChronicleLogger.js';
 import type { ConnectionLifecycle } from '../connection/ConnectionLifecycle.js';
 import type { OccurrenceDeliveryClient } from './OccurrenceDeliveryClient.js';
 
-/** @internal A monotonic clock in milliseconds. */
+/** @internal A monotonic clock in milliseconds; it must not follow adjustments of the wall clock. */
 export interface OccurrenceClock {
     now(): number;
 }
@@ -16,7 +16,7 @@ export interface OccurrenceDeliveryEnvironment {
     readonly client: OccurrenceDeliveryClient;
     /** Whether the kernel advertises occurrences. */
     supported(): Promise<boolean>;
-    readonly lifecycle: Pick<ConnectionLifecycle, 'connectionId' | 'onOwnerDisconnected'>;
+    readonly lifecycle: Pick<ConnectionLifecycle, 'connectionId'>;
     readonly clock: OccurrenceClock;
     readonly logger?: IChronicleLogger;
 }

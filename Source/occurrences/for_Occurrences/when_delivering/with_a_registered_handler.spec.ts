@@ -14,7 +14,7 @@ describe('when delivering to a registered handler', () => {
         await vi.waitFor(() => expect(kernel.operationsNamed('completeOccurrence')).toHaveLength(1));
 
         expect(kernel.calls[0].operation).toBe('registerTriggers');
-        expect(handled).toEqual([{ trigger: { orderId: 'o-1' }, id: 'occurrence-1' }]);
+        expect(handled.map(({ trigger, id }) => ({ trigger, id }))).toEqual([{ trigger: { orderId: 'o-1' }, id: 'occurrence-1' }]);
         expect(kernel.wakes.live).toBe(1);
 
         store.disposeObservations();

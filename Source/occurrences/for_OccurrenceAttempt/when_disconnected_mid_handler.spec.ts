@@ -14,7 +14,7 @@ describe('when disconnected in the middle of a handler', () => {
         const kernel = new a_delivery_kernel();
         const handler = aBlockedHandler(failure);
         const session = new AbortController();
-        const run = new OccurrenceAttempt(anEnvironment(kernel), scope, handler.type).run(aClaim(), Date.now(), session.signal);
+        const run = new OccurrenceAttempt(anEnvironment(kernel), scope, handler.type).run(aClaim(), performance.now(), session.signal);
         await vi.advanceTimersByTimeAsync(0);
 
         session.abort();

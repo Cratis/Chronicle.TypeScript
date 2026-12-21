@@ -7,6 +7,9 @@ import { abandoned, unlessAborted } from './unlessAborted.js';
 /** @internal The lease length of every claim, in seconds. */
 export const leaseSeconds = 60;
 
+/** @internal How long before the kernel lease expires the attempt gives up, so a late stall or clock skew does not overlap a redelivery. */
+export const leaseHeadroomMilliseconds = 5000;
+
 /** @internal One admitted kernel call within an attempt; it can be used once. */
 export class OccurrenceOperation {
     private _used = false;
@@ -31,7 +34,7 @@ export class OccurrenceOperation {
  */
 export class OccurrenceAttemptLifetime {
     private readonly _controller = new AbortController();
-    private readonly _budget = leaseSeconds * 1000;
+    private readonly _budget = leaseSeconds * 1000 - leaseHeadroomMilliseconds;
     private readonly _onSession = () => this.abandon();
     private _anchor: number;
     private _abandoned = false;

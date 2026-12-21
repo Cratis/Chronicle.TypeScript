@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import type { Constructor } from '@cratis/fundamentals';
+import type { ConnectionLifecycle } from '../connection/ConnectionLifecycle.js';
 import { createLogger } from '../logging/createLogger.js';
 import { runInBackgroundContext } from '../telemetry/runInBackgroundContext.js';
 import { OccurrenceAttempt, type OccurrenceActivation } from './OccurrenceAttempt.js';
@@ -28,31 +29,45 @@ export class OccurrenceWorkers {
     private readonly _scope: OccurrenceDeliveryScope;
     private _session?: Session;
     private _disposed = false;
-    private readonly _unsubscribe: () => void;
+    private readonly _unsubscribe: (() => void)[];
 
+    /**
+     * Creates the workers of an event store namespace.
+     * @param _lifecycle - The connection lifecycle that ends sessions.
+     * @param _environment - Resolves the delivery environment of a new session; the client of the current connection is used, not an earlier one.
+     * @param namespace - The namespace occurrences are claimed in.
+     * @param _bindings - Resolves the handled triggers.
+     * @param _activation - Activates handlers, when the client supplies an activator.
+     */
     constructor(
-        private readonly _environment: OccurrenceDeliveryEnvironment,
+        private readonly _lifecycle: Pick<ConnectionLifecycle, 'onOwnerDisconnected' | 'onFailed' | 'failure'>,
+        private readonly _environment: () => OccurrenceDeliveryEnvironment | undefined,
         namespace: string,
         private readonly _bindings: () => readonly OccurrenceHandlerBinding[],
         private readonly _activation?: OccurrenceActivation
     ) {
         this._scope = { applicationScope: false, namespace };
-        this._unsubscribe = _environment.lifecycle.onOwnerDisconnected(this, async owner => owner.end());
+        this._unsubscribe = [
+            _lifecycle.onOwnerDisconnected(this, async owner => owner.end()),
+            // Recovery has stopped: nothing will start another session.
+            _lifecycle.onFailed(async () => this.dispose())
+        ];
     }
 
     /** Starts the workers for a new session. Does nothing when a session is already live or the workers are disposed. */
     async start(): Promise<void> {
-        if (this._disposed) return;
+        if (this._disposed || this._lifecycle.failure) return;
         const previous = this._session;
         if (previous && !previous.controller.signal.aborted) return;
         await previous?.finished;
         if (this._disposed || (this._session && this._session !== previous)) return;
         const bindings = this._bindings();
-        if (bindings.length === 0) return;
+        const environment = this._environment();
+        if (bindings.length === 0 || !environment) return;
         const controller = new AbortController();
-        const workers = bindings.map(({ trigger, handler }) => new OccurrenceWorker(this._environment, trigger, this._scope,
-            new OccurrenceAttempt(this._environment, this._scope, handler, this._activation)));
-        const logger = createLogger('@cratis/chronicle/occurrences', this._environment.logger);
+        const workers = bindings.map(({ trigger, handler }) => new OccurrenceWorker(environment, trigger, this._scope,
+            new OccurrenceAttempt(environment, this._scope, handler, this._activation)));
+        const logger = createLogger('@cratis/chronicle/occurrences', environment.logger);
         const finished = runInBackgroundContext(() => Promise.all(workers.map(worker => worker.run(controller.signal)))
             .then(() => undefined, error => logger.error('Occurrence worker stopped unexpectedly', { error })));
         this._session = { controller, finished };
@@ -61,7 +76,7 @@ export class OccurrenceWorkers {
     /** Stops the workers permanently, without waiting for running handlers. */
     dispose(): void {
         this._disposed = true;
-        this._unsubscribe();
+        this._unsubscribe.forEach(unsubscribe => unsubscribe());
         this.end();
     }
 
