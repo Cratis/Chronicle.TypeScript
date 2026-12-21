@@ -18,6 +18,7 @@ import { Appended } from './Appended.js';
 import { EffectKey } from './EffectKey.js';
 import type { EffectOutcome } from './EffectOutcome.js';
 import type { EffectReceipt } from './EffectReceipt.js';
+import { EffectReceiptMissing } from './EffectReceiptMissing.js';
 import { EffectReceiptNotValid } from './EffectReceiptNotValid.js';
 import { EffectReceiptResponseTooLarge } from './EffectReceiptResponseTooLarge.js';
 import type { EffectReceiptResult } from './EffectReceiptResult.js';
@@ -283,7 +284,7 @@ export class Occurrences implements IOccurrences {
             ...recorded
         })));
         // A successful command always carries its response; a reply without one cannot be a receipt.
-        if (result === undefined) throw new EffectReceiptNotValid('The kernel did not return the recorded receipt.');
+        if (result === undefined) throw new EffectReceiptMissing();
 
         return { status: toStatus(result.Status), receipt: toClientEffectReceipt(key, result.Receipt) };
     }
@@ -383,6 +384,7 @@ function toStatus(status: ContractEffectReceiptStatus): EffectReceiptStatus {
 
 /** @internal Maps a durable receipt, verifying that it belongs to the requested effect. */
 export function toClientEffectReceipt(key: EffectKey, receipt: EffectReceiptRecordResponse | undefined): EffectReceipt {
+    if (receipt === undefined) throw new EffectReceiptMissing();
     if (!identifies(key, receipt)) {
         throw new EffectReceiptNotValid('The returned receipt does not identify the requested effect.');
     }
@@ -397,8 +399,8 @@ export function toClientEffectReceipt(key: EffectKey, receipt: EffectReceiptReco
     };
 }
 
-function identifies(key: EffectKey, receipt: EffectReceiptRecordResponse | undefined): receipt is EffectReceiptRecordResponse {
-    return receipt !== undefined && receipt.Id === key.value && receipt.OccurrenceId === key.occurrence && receipt.Epoch >= 0n;
+function identifies(key: EffectKey, receipt: EffectReceiptRecordResponse): boolean {
+    return receipt.Id === key.value && receipt.OccurrenceId === key.occurrence && receipt.Epoch >= 0n;
 }
 
 function toOutcome(receipt: EffectReceiptRecordResponse): EffectOutcome {

@@ -10,6 +10,7 @@ export * from './Appended.js';
 export * from './EffectKey.js';
 export * from './EffectOutcome.js';
 export * from './EffectReceipt.js';
+export * from './EffectReceiptMissing.js';
 export * from './EffectReceiptNotValid.js';
 export * from './EffectReceiptResponseTooLarge.js';
 export * from './EffectReceiptResult.js';

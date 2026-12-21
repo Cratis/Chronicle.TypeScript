@@ -4,6 +4,7 @@
 import { EffectOutcome as ContractEffectOutcome, EffectReceiptStatus as ContractEffectReceiptStatus } from '@cratis/chronicle.contracts';
 import { beforeEach, chai, describe, it } from 'vitest';
 import { Appended } from '../Appended.js';
+import { EffectReceiptMissing } from '../EffectReceiptMissing.js';
 import { EffectReceiptNotValid } from '../EffectReceiptNotValid.js';
 import { EffectReceiptResponseTooLarge } from '../EffectReceiptResponseTooLarge.js';
 import type { EffectReceiptResult } from '../EffectReceiptResult.js';
@@ -74,10 +75,11 @@ describe('when recording an effect receipt that cannot be recorded', () => {
         kernel.calls.should.be.empty;
     });
 
-    it('should refuse a successful reply without the recorded receipt', async () => {
+    it.each(['command response', 'nested receipt'])('should identify the missing receipt in a successful reply without the %s', async missing => {
         const kernel = new a_kernel_occurrences_service();
-        kernel.omitCommandResponse = true;
-        (await kernel.occurrences.recordEffectReceipt(key, new NoEvents()).catch(caught => caught)).should.be.instanceOf(EffectReceiptNotValid);
+        if (missing === 'command response') kernel.omitCommandResponse = true;
+        else kernel.receipt = undefined;
+        (await kernel.occurrences.recordEffectReceipt(key, new NoEvents()).catch(caught => caught)).should.be.instanceOf(EffectReceiptMissing);
     });
 
     it('should refuse an unknown status from the kernel', async () => {
