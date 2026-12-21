@@ -112,7 +112,8 @@ describe('when using the event store in process', () => {
         ['projections', (store: IEventStore) => store.projections],
         ['reactors', (store: IEventStore) => store.reactors],
         ['readModels', (store: IEventStore) => store.readModels],
-        ['jobs', (store: IEventStore) => store.jobs]
+        ['jobs', (store: IEventStore) => store.jobs],
+        ['occurrences', (store: IEventStore) => store.occurrences]
     ])('should name %s when it is not supported in process', (member, access) => {
         const store = create();
         let error: unknown;

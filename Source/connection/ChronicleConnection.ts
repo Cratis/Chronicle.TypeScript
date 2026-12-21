@@ -18,12 +18,14 @@ import {
     EventTypesDefinition,
     ExternalServicesDefinition,
     FailedPartitionsDefinition,
+    FederationDefinition,
     IdentitiesDefinition,
     ImportsDefinition,
     JobsDefinition,
     MaterializedReadModelsDefinition,
     MultiplexedObservationDefinition,
     NamespacesDefinition,
+    OccurrencesDefinition,
     ObserversDefinition,
     PatternsDefinition,
     ProjectionsDefinition,
@@ -277,6 +279,10 @@ export class ChronicleConnection implements ChronicleServices {
         return this._services.webhooks;
     }
 
+    get occurrences() {
+        return this._services.occurrences;
+    }
+
     get eventSeeding() {
         return this._services.eventSeeding;
     }
@@ -295,6 +301,10 @@ export class ChronicleConnection implements ChronicleServices {
 
     get imports() {
         return this._services.imports;
+    }
+
+    get federation() {
+        return this._services.federation;
     }
 
     get connections(): ConnectionServiceClient {
@@ -431,7 +441,10 @@ export class ChronicleConnection implements ChronicleServices {
         // nice-grpc invokes the last middleware first: auth retries re-enter propagation.
         const clients = createClientFactory();
         const deadlineAwareClients = this._callDeadline ? clients.use(this._callDeadline.middleware) : clients;
-        const factory = deadlineAwareClients.use(traceContextMiddleware).use(this.createAuthMiddleware(tokenProvider));
+        const tracedClients = deadlineAwareClients.use(traceContextMiddleware);
+        const factory = tracedClients.use(this.createAuthMiddleware(tokenProvider));
+        // A failed federation write can have an unknown outcome. Authenticate, but never resend it.
+        const federationFactory = tracedClients.use(this.createAuthMiddleware(tokenProvider, rejectWithoutRetry));
         this._connections = factory.create(ConnectionServiceDefinition, this._channel);
         this._compatibility = new CompatibilityPreflight(this._connections, this._options.connectTimeout ?? 10_000, this._connectionString.skipCompatibilityCheck);
         const eventSequenceFactory = factory.use(this._compatibility.middleware());
@@ -459,11 +472,13 @@ export class ChronicleConnection implements ChronicleServices {
             jobs: factory.create(JobsDefinition, this._channel),
             patterns: factory.create(PatternsDefinition, this._channel),
             webhooks: factory.create(WebhooksDefinition, this._channel),
+            occurrences: factory.create(OccurrencesDefinition, this._channel),
             eventSeeding: factory.create(EventSeedingDefinition, this._channel),
             server: factory.create(ServerDefinition, this._channel),
             compliance: factory.create(ComplianceDefinition as any, this._channel) as any,
             externalServices: factory.create(ExternalServicesDefinition, this._channel),
-            imports: factory.create(ImportsDefinition, this._channel)
+            imports: factory.create(ImportsDefinition, this._channel),
+            federation: federationFactory.create(FederationDefinition, this._channel)
         };
         // Published in the same synchronous step as the channel and clients it identifies.
         this._transportGeneration++;
@@ -588,7 +603,7 @@ export class ChronicleConnection implements ChronicleServices {
         return provider;
     }
 
-    private createAuthMiddleware(tokenProvider: ITokenProvider): ClientMiddleware {
+    private createAuthMiddleware(tokenProvider: ITokenProvider, onRejectedCall = retryUnauthenticated): ClientMiddleware {
         const connectionString = this._connectionString;
         const logger = createLogger('@cratis/chronicle/ChronicleConnection', this.logger);
         const loggedFailures = new WeakSet<Error>();
@@ -609,7 +624,7 @@ export class ChronicleConnection implements ChronicleServices {
             try {
                 return yield* call.next(call.request, options);
             } catch (error) {
-                return yield* retryUnauthenticated(call, error, { options, tokenProvider, token, tokenFailure });
+                return yield* onRejectedCall(call, error, { options, tokenProvider, token, tokenFailure });
             }
         };
     }
@@ -681,6 +696,10 @@ interface AuthenticationAttempt {
 }
 
 /** Handles a failed call: an unauthenticated unary call is retried once with a refreshed token, other failures are rethrown. */
+async function* rejectWithoutRetry(_call: unknown, error: unknown): AsyncGenerator<never, never, undefined> {
+    throw error;
+}
+
 async function* retryUnauthenticated<Request, Response>(
     call: ClientMiddlewareCall<Request, Response>,
     error: unknown,

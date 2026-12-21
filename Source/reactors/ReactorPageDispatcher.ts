@@ -256,9 +256,11 @@ export class ReactorPageDispatcher {
             this._target.logger.info('Invoking reactor handler', {
                 reactorId: id, method: selection.methodName, sequenceNumber: event.Context!.SequenceNumber.toString(), eventTypeId
             });
+            const delivery = this.deliveryFor(context);
             await invokeReactorHandler(artifact, selection.methodName, content, context, services, result =>
-                dispatchReactorSideEffects(eventLog, result, context, reactorType as Function, eventStoreName, namespace, resultHandler),
-            this.deliveryFor(context));
+                dispatchReactorSideEffects(eventLog, result, context, reactorType as Function, eventStoreName, namespace, resultHandler,
+                    { delivery, logger: this._target.logger }),
+            delivery);
         } catch (error) {
             this._target.logger.error('Error handling event in reactor', { reactorId: id, error });
             return failedAt(partition, event.Context!.SequenceNumber, error);

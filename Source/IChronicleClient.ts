@@ -7,6 +7,8 @@ import { EventStoreNamespaceName } from './EventStoreNamespaceName.js';
 import { IEventStore } from './IEventStore.js';
 import type { EventStoreStartupStatus } from './EventStoreStartupStatus.js';
 import type { RegistrationMode } from './RegistrationMode.js';
+import type { IFederationEnrollments } from './federation/IFederationEnrollments.js';
+import type { IFederationPolicies } from './federation/IFederationPolicies.js';
 
 /**
  * Defines the Cratis Chronicle client API surface.
@@ -18,6 +20,12 @@ import type { RegistrationMode } from './RegistrationMode.js';
 export interface IChronicleClient {
     /** The options used to configure the client. */
     readonly options: ChronicleOptions;
+
+    /** Hosted federation enrollment operations on the connected kernel, when supported. */
+    readonly federation?: IFederationEnrollments;
+
+    /** Hosted federation policies and link status on the connected kernel, when supported. */
+    readonly federationPolicies?: IFederationPolicies;
 
     /**
      * Gets or creates an event store by name and optional namespace.

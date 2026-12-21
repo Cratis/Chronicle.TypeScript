@@ -10,6 +10,7 @@ import * as seeding from './seeding/index.js';
 import * as readModels from './readModels/index.js';
 import * as projections from './projections/index.js';
 import * as jobs from './jobs/index.js';
+import * as occurrences from './occurrences/index.js';
 import * as patterns from './patterns/index.js';
 import * as webhooks from './webhooks/index.js';
 import * as externalServices from './externalServices/index.js';
@@ -29,6 +30,7 @@ import * as compliance from './compliance/index.js';
 import * as confidentiality from './confidentiality/index.js';
 import * as imports from './imports/index.js';
 import * as branches from './branches/index.js';
+import * as federation from './federation/index.js';
 
 export { ChronicleClient } from './ChronicleClient.js';
 export { CallDeadlineExceeded } from './connection/CallDeadlineExceeded.js';
@@ -69,6 +71,7 @@ export * from './seeding/index.js';
 export * from './readModels/index.js';
 export * from './projections/index.js';
 export * from './jobs/index.js';
+export * from './occurrences/index.js';
 export * from './namespaces/index.js';
 export * from './patterns/index.js';
 export * from './webhooks/index.js';
@@ -89,6 +92,7 @@ export * from './compliance/index.js';
 export * from './confidentiality/index.js';
 export * from './imports/index.js';
 export * from './branches/index.js';
+export * from './federation/index.js';
 
 export {
     events,
@@ -100,6 +104,7 @@ export {
     readModels,
     projections,
     jobs,
+    occurrences,
     patterns,
     webhooks,
     externalServices,
@@ -119,4 +124,5 @@ export {
     confidentiality,
     imports,
     branches,
+    federation,
 };

@@ -26,6 +26,8 @@
       href: sinks.md
     - name: Jobs
       href: jobs.md
+    - name: Occurrences
+      href: occurrences.md
     - name: Behavior Patterns
       href: patterns.md
     - name: Webhooks
@@ -46,3 +48,5 @@
       href: failed-partitions.md
     - name: Rehearsals and Branches
       href: rehearsals.md
+    - name: Federation
+      href: federation.md

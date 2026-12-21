@@ -436,7 +436,8 @@ export class EventSequence implements IEventSequence {
         for (const event of events) validateIdempotentAppendEvent(event);
         const prepared = prepareBatchAppend(eventSourceId, events, options);
         const { results } = await this.appendBatch(prepared, async wireEvents => {
-            const envelope = await this.sendAppendManyOnce(prepared, wireEvents, idempotencyKey, transportGeneration);
+            const keys = wireEvents.map((_, index) => keyForBatchIndex(idempotencyKey, index));
+            const envelope = await this.sendAppendManyOnce(prepared, wireEvents, keys, () => this.getIdempotentAppendClient(transportGeneration));
             const response = ensureCommandResponse('append many events once', envelope);
             return { results: this.toAppendManyOnceResults(response, wireEvents.length) };
         }, result => !result.wasAlreadyAppended);
@@ -497,6 +498,34 @@ export class EventSequence implements IEventSequence {
         const { results, response } = await this.appendPreparedBatch(prepared, events.length === 0 && scopes.size > 0, scheduledEvents, transportGeneration);
         const concurrencyViolations = (response.ConcurrencyViolations ?? []).map(mapConcurrencyViolation);
         return { results, concurrencyViolations, isSuccess: response.IsSuccess && concurrencyViolations.length === 0 };
+    }
+
+    /**
+     * @internal Appends a guarded batch with one idempotency key per event, in one request. The caller checks the
+     * kernel capability. A transport generation refuses the append unless the client still belongs to that generation.
+     */
+    async appendManyGuardedOnce(events: EventForEventSourceId[], idempotencyKeys: readonly string[], scopes: Map<string, ConcurrencyScope>,
+        transportGeneration?: number): Promise<{
+        results: IdempotentAppendResult[];
+        concurrencyViolations: ConcurrencyViolation[];
+        isSuccess: boolean;
+    }> {
+        validateKeyedGuardedAppend(events, idempotencyKeys);
+        const prepared = prepareBatchAppend(events, undefined, undefined, scopes.size > 0);
+        for (const [key, scope] of scopes) prepared.concurrencyScopes.set(key, scope);
+        let response: ContractsAppendManyOnceResponse | undefined;
+        const { results } = await this.appendBatch(prepared, async wireEvents => {
+            const envelope = await this.sendAppendManyOnce(prepared, wireEvents, idempotencyKeys, () => this.getGuardedClient(transportGeneration));
+            response = ensureCommandResponse('append many events once', envelope);
+            return { results: this.toAppendManyOnceResults(response, wireEvents.length) };
+        }, result => !result.wasAlreadyAppended);
+        return { results, ...toGuardedOutcome(response) };
+    }
+
+    private getGuardedClient(transportGeneration: number | undefined): ChronicleConnection['eventSequences'] {
+        const client = this._connection.eventSequences;
+        if (transportGeneration !== undefined && this._connection.transportGeneration !== transportGeneration) throw new DecisionReadTargetMismatch();
+        return client;
     }
 
     private async appendPreparedBatch(prepared: PreparedBatchAppend, validateOnly = false, schedules?: ReturnType<EventSequence['toScheduledEventContract']>[],
@@ -620,10 +649,10 @@ export class EventSequence implements IEventSequence {
             });
     }
 
-    private async sendAppendManyOnce(prepared: PreparedBatchAppend, wireEvents: WireBatchEvent[], idempotencyKey: string, transportGeneration: number) {
-        const keys = wireEvents.map((_, index) => keyForBatchIndex(idempotencyKey, index));
+    private async sendAppendManyOnce(prepared: PreparedBatchAppend, wireEvents: WireBatchEvent[], keys: readonly string[],
+        selectClient: () => ChronicleConnection['eventSequences']) {
         const request = { ...this.createBatchRequest(prepared), Tags: [] };
-        const eventSequences = this.getIdempotentAppendClient(transportGeneration);
+        const eventSequences = selectClient();
         return sendIdempotentAppend(() => prepared.namedTags.every(tagsForEvent => tagsForEvent.length === 0)
             ? eventSequences.appendManyOnce({ ...request, Events: wireEvents.map((Event, index) => ({ Event, IdempotencyKey: keys[index] })) })
             : eventSequences.appendManyOnceWithNamedTags({
@@ -1605,4 +1634,15 @@ function toContractsCausedBy(identity: Identity): object {
         result.OnBehalfOf = toContractsCausedBy(identity.onBehalfOf);
     }
     return result;
+}
+
+function validateKeyedGuardedAppend(events: EventForEventSourceId[], idempotencyKeys: readonly string[]): void {
+    if (idempotencyKeys.length !== events.length) throw new RangeError('A keyed guarded append requires one idempotency key per event.');
+    idempotencyKeys.forEach(validateIdempotencyKey);
+    events.forEach(({ event }) => validateIdempotentAppendEvent(event));
+}
+
+function toGuardedOutcome(response: ContractsAppendManyOnceResponse | undefined): { concurrencyViolations: ConcurrencyViolation[]; isSuccess: boolean } {
+    const concurrencyViolations = (response?.ConcurrencyViolations ?? []).map(mapConcurrencyViolation);
+    return { concurrencyViolations, isSuccess: (response?.IsSuccess ?? false) && concurrencyViolations.length === 0 };
 }
