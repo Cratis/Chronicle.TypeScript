@@ -10,6 +10,7 @@ import * as seeding from './seeding/index.js';
 import * as readModels from './readModels/index.js';
 import * as projections from './projections/index.js';
 import * as jobs from './jobs/index.js';
+import * as occurrences from './occurrences/index.js';
 import * as patterns from './patterns/index.js';
 import * as webhooks from './webhooks/index.js';
 import * as externalServices from './externalServices/index.js';
@@ -69,6 +70,7 @@ export * from './seeding/index.js';
 export * from './readModels/index.js';
 export * from './projections/index.js';
 export * from './jobs/index.js';
+export * from './occurrences/index.js';
 export * from './namespaces/index.js';
 export * from './patterns/index.js';
 export * from './webhooks/index.js';
@@ -100,6 +102,7 @@ export {
     readModels,
     projections,
     jobs,
+    occurrences,
     patterns,
     webhooks,
     externalServices,
