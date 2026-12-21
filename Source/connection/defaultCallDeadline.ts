@@ -24,6 +24,8 @@ const exemptions = new Map<TsProtoServiceDefinition, readonly string[]>([
     // The TypeScript preflight owns its connectTimeout and must still fail closed.
     [contracts.ConnectionServiceDefinition, ['checkCompatibility']],
     [contracts.ObserversDefinition, ['waitForCompletion', 'waitForCaughtUp']],
+    // The caller passes its own timeout, which the kernel caps.
+    [EventStoreSubscriptionsDefinition, ['waitUntilReady']],
     [contracts.ServerDefinition, ['resetKernelState']],
     [contracts.EventTypesDefinition, ['registerEventTypes', 'registerSingleEventType']],
     [contracts.ReadModelsDefinition, ['registerMany', 'registerSingle', 'getInstanceByKey', 'getAllInstances']],

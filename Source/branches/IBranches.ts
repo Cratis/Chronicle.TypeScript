@@ -8,6 +8,7 @@ import type { BranchId } from './BranchId.js';
 import type { BranchLease } from './BranchLease.js';
 import type { BranchName } from './BranchName.js';
 import type { IBranch } from './IBranch.js';
+import type { RehearsalDiscardResult } from './RehearsalDiscardResult.js';
 import type { RehearsalName } from './RehearsalName.js';
 
 /**
@@ -32,6 +33,18 @@ export interface IBranches {
      * @throws {@link InvalidRehearsalName} when the name is not a valid rehearsal name.
      */
     registerRehearsal(rehearsal: string | RehearsalName, allowMerge?: boolean): Promise<void>;
+
+    /**
+     * Previews what discarding a rehearsal would remove. Only the dry run is available: a destructive discard is not
+     * available yet and is refused without reaching the kernel. Optional so that existing implementations keep
+     * compiling; the client's own implementation always provides it.
+     * @param rehearsal - The {@link RehearsalName}.
+     * @param dryRun - Pass true to preview the discard targets; anything else is refused.
+     * @returns The {@link RehearsalDiscardResult} describing the discard targets.
+     * @throws {@link InvalidRehearsalName} when the name is not a valid rehearsal name.
+     * @throws {@link RehearsalDiscardNotSupported} when `dryRun` is not true, or the kernel cannot preview a discard.
+     */
+    discardRehearsal?(rehearsal: string | RehearsalName, dryRun?: boolean): Promise<RehearsalDiscardResult>;
 
     /**
      * Starts a branch of production or, with {@link StartBranchOptions.rehearsal}, of a rehearsal.
