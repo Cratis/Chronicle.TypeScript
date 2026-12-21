@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OccurrenceAttempt } from '../OccurrenceAttempt.js';
 import { OccurrenceWorker } from '../OccurrenceWorker.js';
 import { a_delivery_kernel, aClaim } from '../for_OccurrenceWorkers/given/a_delivery_kernel.js';
-import { aBlockedHandler, aHandler, anEnvironment, scope } from '../for_OccurrenceWorkers/given/deliveries.js';
+import { OrderPlaced, aBlockedHandler, aHandler, anEnvironment, scope } from '../for_OccurrenceWorkers/given/deliveries.js';
 
 describe('when a worker is woken', () => {
     beforeEach(() => vi.useFakeTimers());
@@ -17,7 +17,7 @@ describe('when a worker is woken', () => {
         const handler = aHandler();
         kernel.claims.push(aClaim({ Id: 'occurrence-1' }), aClaim({ Id: 'occurrence-2' }));
         const stop = new AbortController();
-        const run = new OccurrenceWorker(environment, 'order-placed', scope, new OccurrenceAttempt(environment, scope, handler.type)).run(stop.signal);
+        const run = new OccurrenceWorker(environment, 'order-placed', scope, new OccurrenceAttempt(environment, scope, OrderPlaced, handler.type)).run(stop.signal);
         await vi.advanceTimersByTimeAsync(0);
 
         expect(handler.received.map(received => received.context.id)).toEqual(['occurrence-1', 'occurrence-2']);
@@ -39,7 +39,7 @@ describe('when a worker is woken', () => {
         const handler = aBlockedHandler();
         kernel.claims.push(aClaim());
         const stop = new AbortController();
-        const run = new OccurrenceWorker(environment, 'order-placed', scope, new OccurrenceAttempt(environment, scope, handler.type)).run(stop.signal);
+        const run = new OccurrenceWorker(environment, 'order-placed', scope, new OccurrenceAttempt(environment, scope, OrderPlaced, handler.type)).run(stop.signal);
         await vi.advanceTimersByTimeAsync(0);
 
         kernel.wakes.wake();

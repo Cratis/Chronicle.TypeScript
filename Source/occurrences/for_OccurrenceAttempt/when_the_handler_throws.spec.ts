@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OccurrenceAttempt } from '../OccurrenceAttempt.js';
 import { a_delivery_kernel, aClaim } from '../for_OccurrenceWorkers/given/a_delivery_kernel.js';
-import { aHandler, anEnvironment, scope } from '../for_OccurrenceWorkers/given/deliveries.js';
+import { OrderPlaced, aHandler, anEnvironment, scope } from '../for_OccurrenceWorkers/given/deliveries.js';
 
 describe('when the handler throws', () => {
     beforeEach(() => vi.useFakeTimers());
@@ -17,7 +17,7 @@ describe('when the handler throws', () => {
         const kernel = new a_delivery_kernel();
         const handler = aHandler(() => { throw thrown; });
 
-        await new OccurrenceAttempt(anEnvironment(kernel), scope, handler.type).run(aClaim(), performance.now(), new AbortController().signal);
+        await new OccurrenceAttempt(anEnvironment(kernel), scope, OrderPlaced, handler.type).run(aClaim(), performance.now(), new AbortController().signal);
 
         expect(kernel.calls).toEqual([{
             operation: 'failOccurrence',
@@ -29,7 +29,7 @@ describe('when the handler throws', () => {
         const kernel = new a_delivery_kernel();
         const handler = aHandler();
 
-        await new OccurrenceAttempt(anEnvironment(kernel), scope, handler.type).run(aClaim({ Payload: '{not json' }), performance.now(), new AbortController().signal);
+        await new OccurrenceAttempt(anEnvironment(kernel), scope, OrderPlaced, handler.type).run(aClaim({ Payload: '{not json' }), performance.now(), new AbortController().signal);
 
         expect(handler.received).toEqual([]);
         expect(kernel.calls.map(call => call.operation)).toEqual(['failOccurrence']);

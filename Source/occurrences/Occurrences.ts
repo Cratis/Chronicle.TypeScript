@@ -18,6 +18,7 @@ import { Appended } from './Appended.js';
 import { EffectKey } from './EffectKey.js';
 import type { EffectOutcome } from './EffectOutcome.js';
 import type { EffectReceipt } from './EffectReceipt.js';
+import { EffectReceiptMissing } from './EffectReceiptMissing.js';
 import { EffectReceiptNotValid } from './EffectReceiptNotValid.js';
 import { EffectReceiptResponseTooLarge } from './EffectReceiptResponseTooLarge.js';
 import type { EffectReceiptResult } from './EffectReceiptResult.js';
@@ -135,7 +136,7 @@ export class Occurrences implements IOccurrences {
         }, signal);
     }
 
-    /** @internal Registers the discovered trigger contracts and starts delivering to the discovered handlers. */
+    /** @internal Registers the discovered trigger contracts. */
     async register(): Promise<void> {
         await this._triggers.register(async request => {
             await this.requireCapability(occurrencesCapability, OccurrencesNotSupported);
@@ -144,13 +145,22 @@ export class Occurrences implements IOccurrences {
             if (!registerTriggers) throw new OccurrencesNotSupported();
             return this.call(OccurrencesNotSupported, () => registerTriggers.call(occurrences, request));
         });
-        await this._delivery.start();
+    }
+
+    /** @internal Starts ordinary occurrence delivery after startup succeeds. */
+    startDelivery(): Promise<void> {
+        return this._delivery.start();
+    }
+
+    /** @internal Stops this handle's ordinary delivery without ending the shared activation. */
+    stopDelivery(): void {
+        this._delivery.dispose();
     }
 
     /** @internal Stops delivering to handlers permanently. */
     dispose(): void {
         this._disposal.abort();
-        this._delivery.dispose();
+        this.stopDelivery();
     }
 
     /** @inheritdoc */
@@ -284,7 +294,7 @@ export class Occurrences implements IOccurrences {
             ...recorded
         })));
         // A successful command always carries its response; a reply without one cannot be a receipt.
-        if (result === undefined) throw new EffectReceiptNotValid('The kernel did not return the recorded receipt.');
+        if (result === undefined) throw new EffectReceiptMissing();
 
         return { status: toStatus(result.Status), receipt: toClientEffectReceipt(key, result.Receipt) };
     }
@@ -384,6 +394,7 @@ function toStatus(status: ContractEffectReceiptStatus): EffectReceiptStatus {
 
 /** @internal Maps a durable receipt, verifying that it belongs to the requested effect. */
 export function toClientEffectReceipt(key: EffectKey, receipt: EffectReceiptRecordResponse | undefined): EffectReceipt {
+    if (receipt === undefined) throw new EffectReceiptMissing();
     if (!identifies(key, receipt)) {
         throw new EffectReceiptNotValid('The returned receipt does not identify the requested effect.');
     }
@@ -398,8 +409,8 @@ export function toClientEffectReceipt(key: EffectKey, receipt: EffectReceiptReco
     };
 }
 
-function identifies(key: EffectKey, receipt: EffectReceiptRecordResponse | undefined): receipt is EffectReceiptRecordResponse {
-    return receipt !== undefined && receipt.Id === key.value && receipt.OccurrenceId === key.occurrence && receipt.Epoch >= 0n;
+function identifies(key: EffectKey, receipt: EffectReceiptRecordResponse): boolean {
+    return receipt.Id === key.value && receipt.OccurrenceId === key.occurrence && receipt.Epoch >= 0n;
 }
 
 function toOutcome(receipt: EffectReceiptRecordResponse): EffectOutcome {

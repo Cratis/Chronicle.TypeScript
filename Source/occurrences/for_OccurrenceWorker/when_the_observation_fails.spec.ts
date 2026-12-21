@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OccurrenceAttempt } from '../OccurrenceAttempt.js';
 import { OccurrenceWorker } from '../OccurrenceWorker.js';
 import { a_delivery_kernel, aClaim } from '../for_OccurrenceWorkers/given/a_delivery_kernel.js';
-import { aHandler, anEnvironment, scope } from '../for_OccurrenceWorkers/given/deliveries.js';
+import { OrderPlaced, aHandler, anEnvironment, scope } from '../for_OccurrenceWorkers/given/deliveries.js';
 
 describe('when the observation fails', () => {
     beforeEach(() => vi.useFakeTimers());
@@ -15,7 +15,7 @@ describe('when the observation fails', () => {
         const kernel = new a_delivery_kernel();
         const environment = anEnvironment(kernel);
         const stop = new AbortController();
-        const run = new OccurrenceWorker(environment, 'order-placed', scope, new OccurrenceAttempt(environment, scope, aHandler().type)).run(stop.signal);
+        const run = new OccurrenceWorker(environment, 'order-placed', scope, new OccurrenceAttempt(environment, scope, OrderPlaced, aHandler().type)).run(stop.signal);
         await vi.advanceTimersByTimeAsync(0);
         expect(kernel.wakes.opened).toBe(1);
 
@@ -38,7 +38,7 @@ describe('when the observation fails', () => {
         const handler = aHandler();
         kernel.claims.push(aClaim());
         const stop = new AbortController();
-        const run = new OccurrenceWorker(environment, 'order-placed', scope, new OccurrenceAttempt(environment, scope, handler.type)).run(stop.signal);
+        const run = new OccurrenceWorker(environment, 'order-placed', scope, new OccurrenceAttempt(environment, scope, OrderPlaced, handler.type)).run(stop.signal);
         await vi.advanceTimersByTimeAsync(2_500);
 
         expect(kernel.calls).toEqual([]);

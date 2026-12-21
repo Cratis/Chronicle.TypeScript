@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { EffectOutcome, type AppendManyForEventSourcesRequest, type AppendManyResponse } from '@cratis/chronicle.contracts';
+import { EffectOutcome, EventSequencesDefinition, type AppendManyForEventSourcesRequest, type AppendManyResponse } from '@cratis/chronicle.contracts';
 import { Guid } from '@cratis/fundamentals';
 import { describe, expect, it, vi } from 'vitest';
 import type { ChronicleConnection } from '../../../connection/ChronicleConnection.js';
@@ -10,7 +10,9 @@ import { EventSequenceId } from '../../../eventSequences/EventSequenceId.js';
 import { NamedTag } from '../../../events/NamedTag.js';
 import { eventType } from '../../../events/eventTypeDecorator.js';
 import type { IEventStore } from '../../../IEventStore.js';
+import { Appended } from '../../../occurrences/Appended.js';
 import { EffectKey } from '../../../occurrences/EffectKey.js';
+import { EffectReceiptMissing } from '../../../occurrences/EffectReceiptMissing.js';
 import { EffectReceiptNotValid } from '../../../occurrences/EffectReceiptNotValid.js';
 import { EffectReceiptsNotSupported } from '../../../occurrences/EffectReceiptsNotSupported.js';
 import { EffectReceiptStatus } from '../../../occurrences/EffectReceiptStatus.js';
@@ -69,6 +71,35 @@ describe('committing a unit of work with an effect receipt', () => {
         expect(record).not.toHaveBeenCalled();
         expect(unit.isSuccess).toBe(true);
         expect(unit.effectReceipt).toMatchObject({ status: EffectReceiptStatus.recorded, receipt: { response: { winner: true } } });
+    });
+
+    it('round-trips a unit of work receipt through the append RPC wire contract', async () => {
+        const { unit, append, stage } = given();
+        const { requestType, responseType } = EventSequencesDefinition.methods.appendManyForEventSources;
+        const epoch = 9_007_199_254_740_993n;
+        const position = 9_007_199_254_740_995n;
+        const effect = new EffectKey(key.occurrence, key.name, { occurrenceId: key.occurrence, epoch });
+        const kernelReply = responseType.fromPartial({
+            IsAuthorized: true,
+            Response: {
+                IsSuccess: true, SequenceNumbers: [position],
+                EffectReceipt: { ...durable, Epoch: epoch, FirstSequenceNumber: position, LastSequenceNumber: position }
+            }
+        });
+        append.mockResolvedValueOnce({ Response: responseType.decode(responseType.encode(kernelReply).finish()).Response! });
+        unit.useEffectReceipt(effect, { winner: false });
+        stage();
+
+        await unit.commit();
+
+        const request = requestType.fromPartial(append.mock.calls[0][0]);
+        const wireRequest = requestType.decode(requestType.encode(request).finish());
+        expect(wireRequest).toMatchObject({ EventStore: 'store', Namespace: 'ns', EventSequenceId: log.value, Events: [{ EventSourceId: 'stock' }] });
+        expect(wireRequest.EffectReceipt).toEqual({ OccurrenceId: 'occurrence-1', EffectKey: 'reserve-stock', Epoch: epoch, Response: '{"winner":false}' });
+        expect(unit.effectReceipt).toMatchObject({
+            status: EffectReceiptStatus.recorded,
+            receipt: { writtenBy: { occurrenceId: 'occurrence-1', epoch }, outcome: new Appended(log.value, position, position), response: { winner: true } }
+        });
     });
 
     it('preserves named tags in the same atomic request as the receipt', async () => {
@@ -160,11 +191,11 @@ describe('committing a unit of work with an effect receipt', () => {
         expect(unit.getAppendResults()).toEqual([]);
     });
 
-    it('refuses a successful append reply without a receipt', async () => {
+    it('distinguishes a missing receipt in a successful append reply from an invalid receipt', async () => {
         const { unit, stage, append, record } = given({ EffectReceipt: undefined });
         unit.useEffectReceipt(key);
         stage();
-        await expect(unit.commit()).rejects.toBeInstanceOf(EffectReceiptNotValid);
+        await expect(unit.commit()).rejects.toBeInstanceOf(EffectReceiptMissing);
         expect(unit.isSuccess).toBe(false);
         expect(append).toHaveBeenCalledTimes(1);
         expect(record).not.toHaveBeenCalled();
