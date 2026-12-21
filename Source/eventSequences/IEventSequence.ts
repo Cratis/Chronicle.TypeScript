@@ -450,8 +450,11 @@ export interface IEventSequence {
      * @param event - The event instance, whose class must be decorated with `@eventType`.
      * @returns A prepared event bound to this event sequence.
      * @remarks
-     * Enrichment providers run here and not again at append time. No event source is known yet, so
-     * providers see an empty `eventSourceId`. The snapshot holds plaintext content; keep it only as long
+     * Enrichment providers run here and not again at append time. They see an empty `eventSourceId`
+     * and a detached event captured before enrichment starts. Properties declared with `@field` are
+     * rehydrated normally. Other own data properties are copied when they can be cloned and restored;
+     * otherwise they keep their constructor defaults or remain absent. Use `@field` when rehydration
+     * needs a custom value type's prototype. The snapshot holds plaintext content; keep it only as long
      * as needed to resolve the append outcome.
      */
     prepare(event: object): Promise<PreparedEvent>;

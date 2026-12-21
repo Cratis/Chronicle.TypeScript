@@ -7,7 +7,7 @@ import type { EventSequenceId } from './EventSequenceId.js';
 
 /** Read-only event and append information available to an enrichment provider. */
 export interface EventEnrichmentContext {
-    /** The original event. Providers must mutate the serialized content, not this instance. */
+    /** The event being appended, or a snapshot during preparation. Mutate the serialized content, not this instance. */
     readonly event: Readonly<object>;
     readonly eventType: Readonly<EventType>;
     readonly eventStore: string;

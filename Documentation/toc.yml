@@ -8,6 +8,8 @@
   href: read-model-reactors.md
 - name: Test Events and Read Models
   href: testing.md
+- name: Run Integration Specs Against a Kernel
+  href: integration-testing.md
 - name: Preserve Existing Append Routes
   href: migrate-append-routing.md
 - name: Event Sources and Streams
