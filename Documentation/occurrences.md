@@ -1,21 +1,55 @@
 ---
 title: Occurrences
-description: Record occurrences, read and observe their delivery state, and look up and record effect receipts from TypeScript with eventStore.occurrences.
+description: Declare triggers, record and retry occurrences, inspect delivery state, and work with effect receipts from TypeScript.
 ---
 
 See [Occurrences](/chronicle/occurrences/) for what an occurrence is, and [Effect receipts](/chronicle/occurrences/effect-receipts/) for how receipts make effects idempotent. Use `eventStore.occurrences` to record occurrences, read their delivery state and look up and record effect receipts in the namespace the event store is bound to.
 
-The TypeScript client records application occurrences and reads them back, but does not deliver them. Declaring and registering triggers, handlers, claiming and leases, lifecycle triggers, and receipts written atomically with appended events are not available yet. A trigger must already be registered with the kernel, for example by a .NET client, before the kernel accepts its occurrences.
+The TypeScript client registers trigger schemas, records application occurrences and reads them back, but does not deliver them. It discovers handler declarations without running them. Claiming and renewing leases, lifecycle triggers, and receipts written atomically with appended events are not available yet.
+
+## Declaring triggers and handlers
+
+Decorate a payload class with `@trigger(id)` and make its module available to artifact discovery. Inline registration sends the schemas to the kernel, including in short-lived processes. A registration refusal throws `TriggerNotValid` with the kernel's errors. For payload fields, use `@field` from `@cratis/fundamentals` with standard decorators, or the SDK's existing legacy schema metadata. Trigger payloads are plaintext; they must not contain secrets or personal data.
+
+A handler declares its target with `@occurrenceHandler(Trigger)` and implements `IOccurrenceHandler<Trigger>`. The target must be a discovered trigger, and there can be at most one handler per trigger. Duplicate and blank trigger identities, and the reserved lifecycle identities `startup` and `shutdown`, are refused before registration. Declaring a handler does not start a worker.
+
+```typescript
+import { field } from '@cratis/fundamentals';
+import { IEventStore, IOccurrenceHandler, Occurrences, occurrenceHandler, trigger } from '@cratis/chronicle';
+
+@trigger('order-placed')
+class OrderPlaced {
+    @field(String)
+    readonly orderId: string;
+
+    constructor(orderId: string) {
+        this.orderId = orderId;
+    }
+}
+
+@occurrenceHandler(OrderPlaced)
+class OrderPlacedHandler implements IOccurrenceHandler<OrderPlaced> {
+    handle(_order: OrderPlaced) { /* Delivery is not yet hosted by this client. */ }
+}
+
+async function recordOrderPlaced(store: IEventStore, orderId: string) {
+    if (!(store.occurrences instanceof Occurrences)) return;
+    return store.occurrences.record(new OrderPlaced(orderId), `order-placed:${orderId}`);
+}
+```
+
+The SDK's `Occurrences` implementation supports `record(payload, idempotencyId)` for instances of trigger classes discovered for that store. `IOccurrences` keeps the three-argument signature so existing implementations do not have to add the typed overload. Use `record(id, payload, idempotencyId)` when the trigger was registered elsewhere or the store does not use inline discovery.
 
 ## Recording and reading occurrences
 
 - `record(trigger, payload, idempotencyId)` records an occurrence of a registered trigger with a JSON payload. It returns the occurrence `id` and an `OccurrenceRecordStatus`: `recorded`, `alreadyRecorded` when the same identity and payload were recorded before, `occurrenceIdConflict` when the identity was used with another payload, or `occurrencePayloadInvalid` when the kernel refuses the trigger or payload. The call is sent once and never resent automatically, not even when the kernel rejects an expired token. In that case the token is refreshed and the call fails. Retrying it yourself with the same idempotency identity and payload is safe.
+- `retryQuarantined(trigger, occurrenceId)` asks the kernel to return a quarantined occurrence to delivery. Pass a trigger identity or a discovered trigger class. The result is `true` if the kernel retried the occurrence, otherwise `false`. The kernel authorizes the operation and records the authenticated operator and time. On custom `IOccurrences` implementations the method is optional.
 - `getOccurrence(id)` returns the delivery state of an occurrence, or `undefined` when there is none.
 - `observeOccurrences(trigger, options?)` yields the occurrences of a trigger as a list. The kernel reads them about once a second and sends each read, even when nothing changed. A state that begins and ends between two reads is never seen, so treat each list as the current state, not as a log of transitions. Pass `options.limit` to keep only the newest completed, quarantined and skipped occurrences in each snapshot; pending and leased occurrences are always included. Stop observing by leaving the `for await` loop or aborting `options.signal`. Either closes the stream, and aborting ends iteration without an error.
 
 An `OccurrenceSnapshot` has the `id`, `trigger`, `kind` (`OccurrenceKind`), parsed `payload`, `schemaRevision`, `recordedAt`, `due`, `state` (`OccurrenceState`: `pending`, `leased`, `completed`, `quarantined` or `skipped`), `attempts`, lease `epoch` and `leaseExpiry`, `lastError` and `nextAttempt`. It leaves out the worker that holds the lease, the operator who last retried the occurrence, and the occurrence's effect receipts. Use `getEffectReceipt` to read a receipt.
 
-Occurrences are always recorded and read in the event store's namespace, never in application scope.
+Occurrences are always recorded, read and retried in the event store's namespace, never in application scope.
 
 ```typescript
 import { IEventStore, OccurrenceRecordStatus, OccurrencesNotSupported, OccurrenceState } from '@cratis/chronicle';
@@ -68,7 +102,7 @@ async function refuseReservation(store: IEventStore, occurrence: string, epoch: 
 
 ### Occurrences
 
-- `record`, `getOccurrence` and iterating `observeOccurrences` throw `OccurrencesNotSupported`, without sending anything, when the kernel has not advertised the `occurrences` capability, including when the compatibility check is skipped. They also throw it when the kernel does not implement the call.
+- `record`, `getOccurrence`, `retryQuarantined` and iterating `observeOccurrences` throw `OccurrencesNotSupported`, without sending anything, when the kernel has not advertised the `occurrences` capability, including when the compatibility check is skipped. They also throw it when the kernel does not implement the call.
 - `record` throws `TriggerNotValid`, before anything is sent, for a blank trigger or idempotency identity, for the `startup` and `shutdown` lifecycle triggers, and for a payload `JSON.stringify` cannot serialize, such as `undefined`, a circular object or a `BigInt`. Blank means empty or only the characters .NET counts as whitespace. The payload is stored as plaintext JSON. Keep personal data and secrets out of it.
 - `observeOccurrences` throws `TriggerNotValid` for a blank trigger and `RangeError` for a limit that is not a non-negative 32-bit integer, before it returns. A limit of 0 means no limit.
 - Aborting `options.signal` while the capability check is still pending ends iteration without an error and opens no stream. If the signal is already aborted, nothing is checked or opened.
@@ -85,7 +119,7 @@ async function refuseReservation(store: IEventStore, occurrence: string, epoch: 
 
 ## Known gaps
 
-- The .NET client records a discovered trigger type: `Record(trigger, idempotencyId)` takes the trigger object and refuses a type that trigger discovery has not registered. The TypeScript client takes the trigger identity and the payload, cannot check registration itself, and relies on the kernel answering `occurrencePayloadInvalid`.
+- The TypeScript client does not deliver occurrences yet. The three-argument `record` form relies on the kernel to refuse unregistered trigger identities with `occurrencePayloadInvalid`; the typed form refuses types that were not discovered for the store.
 - The .NET client reads and observes occurrences only inside its delivery worker and its testing package. `getOccurrence` and `observeOccurrences` are TypeScript additions over the same kernel calls.
 - The generated TypeScript decoder reads a missing first or last position as 0, which is a valid position. The TypeScript client accepts the decoded bounds; the .NET client rejects null bounds.
 - The decoder cannot distinguish an absent response string from an empty one. TypeScript treats both as no response (`undefined`).

@@ -4,7 +4,7 @@
 import { RegistrationArtifactKind as Artifact } from './RegistrationArtifactKind.js';
 import { RegistrationMode } from './RegistrationMode.js';
 
-const inline = [Artifact.EventType, Artifact.EventSource, Artifact.ReadModel, Artifact.Constraint, Artifact.Projection,
+const inline = [Artifact.EventType, Artifact.Trigger, Artifact.EventSource, Artifact.ReadModel, Artifact.Constraint, Artifact.Projection,
     Artifact.Graph, Artifact.Webhook, Artifact.ExternalSubscription, Artifact.SeedData];
 const hosted = [Artifact.Reactor, Artifact.Reducer, Artifact.ReadModelReactor];
 

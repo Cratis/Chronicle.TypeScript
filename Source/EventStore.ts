@@ -144,6 +144,7 @@ export class EventStore implements IEventStore {
     private _isShortLivedProcess = false;
     private readonly _graphs: Graphs;
     private readonly _decisionReads: DecisionReads;
+    private readonly _occurrences: Occurrences;
 
     /** Gets a snapshot of the latest registration attempt, not observer readiness. */
     get registrationResult(): ArtifactRegistrationResult {
@@ -201,7 +202,7 @@ export class EventStore implements IEventStore {
                 this.unitOfWorkManager, resolveConstraintMessage, _telemetry, this.eventSources, _eventEnrichmentProviders, _concurrencyScopeStrategy, this._resolveEventTags),
             readModelReactorActivator, readModelReactorResultHandler, readModelReactorOnError, _connection.logger);
         this.jobs = new Jobs(name.value, namespace.value, _connection);
-        this.occurrences = new Occurrences(name.value, namespace.value, _connection);
+        this.occurrences = this._occurrences = new Occurrences(name.value, namespace.value, _connection, _artifacts);
         this.patterns = new Patterns(name.value, namespace.value, _connection);
         this.webhooks = new Webhooks(name.value, _connection, this.eventTypes, artifacts);
         this.subscriptions = new EventStoreSubscriptions(this.eventTypes, name.value, _connection);
@@ -317,6 +318,7 @@ export class EventStore implements IEventStore {
         });
 
         await stage(Artifact.EventType, () => this.eventTypes.register());
+        await stage(Artifact.Trigger, () => this._occurrences.register());
         await stage(Artifact.EventSource, () => this.eventSources.register());
         await stage(Artifact.ExternalSubscription, () => this._implicitSubscriptions.replace(`pass:${this.namespace.value}`, implicitSubscriptions));
         await Promise.all([
@@ -348,6 +350,7 @@ export class EventStore implements IEventStore {
             namespace: this.namespace.value
         });
 
+        this._occurrences.discover();
         await this.eventTypes.discover();
         await this.eventSources.discover();
         await Promise.all([

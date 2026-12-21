@@ -4,6 +4,7 @@
 /** The kinds of artifacts registered by the TypeScript client during startup. */
 export enum RegistrationArtifactKind {
     EventType = 'eventType',
+    Trigger = 'trigger',
     EventSource = 'eventSource',
     ReadModel = 'readModel',
     Constraint = 'constraint',
