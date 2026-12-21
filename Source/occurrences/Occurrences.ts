@@ -9,7 +9,10 @@ import {
     type EffectReceiptRecordResponse,
     type OccurrencesClient
 } from '@cratis/chronicle.contracts';
+import type { Constructor } from '@cratis/fundamentals';
 import { ClientError, Status } from 'nice-grpc-common';
+import { DefaultClientArtifactsProvider } from '../artifacts/DefaultClientArtifactsProvider.js';
+import type { IClientArtifactsProvider } from '../artifacts/IClientArtifactsProvider.js';
 import { ensureCommandResponse, ensureQuerySuccess } from '../connection/callResults.js';
 import { Appended } from './Appended.js';
 import { EffectKey } from './EffectKey.js';
@@ -30,6 +33,7 @@ import type { OccurrenceSnapshot } from './OccurrenceSnapshot.js';
 import { OccurrencesNotSupported } from './OccurrencesNotSupported.js';
 import { Refused } from './Refused.js';
 import { TriggerNotValid } from './TriggerNotValid.js';
+import { TriggerRegistry } from './TriggerRegistry.js';
 import { abandoned, unlessAborted } from './unlessAborted.js';
 
 /** The kernel capability that advertises effect receipts. */
@@ -47,26 +51,63 @@ const dotNetWhiteSpace = /^[\t\n\v\f\r\u0085\p{Zs}\p{Zl}\p{Zp}]*$/u;
 
 /** The part of a Chronicle connection the occurrences service uses. */
 export interface OccurrencesConnection {
-    readonly occurrences: Pick<OccurrencesClient, 'getEffectReceipt' | 'recordEffectReceipt' | 'recordOccurrence' | 'getOccurrence' | 'observeOccurrences'>;
+    readonly occurrences: Pick<OccurrencesClient,
+        'getEffectReceipt' | 'recordEffectReceipt' | 'recordOccurrence' | 'getOccurrence' | 'observeOccurrences' |
+        'registerTriggers' | 'retryQuarantinedOccurrence' | 'claimOccurrences' | 'renewOccurrenceLease' |
+        'completeOccurrence' | 'failOccurrence' | 'recordLifecycleOccurrence'>;
     hasKernelCapability(capability: string): Promise<boolean>;
 }
 
 /** Represents an implementation of {@link IOccurrences} for one event store and namespace. */
 export class Occurrences implements IOccurrences {
+    private readonly _triggers: TriggerRegistry;
+
     /**
      * Creates a new {@link Occurrences}.
      * @param _eventStore - The event store the receipts belong to.
      * @param _namespace - The namespace the receipts belong to.
      * @param _connection - The Chronicle connection.
+     * @param artifacts - Provides the trigger contracts and handler declarations.
      */
     constructor(
         private readonly _eventStore: string,
         private readonly _namespace: string,
-        private readonly _connection: OccurrencesConnection
-    ) {}
+        private readonly _connection: OccurrencesConnection,
+        artifacts: IClientArtifactsProvider = DefaultClientArtifactsProvider.default
+    ) {
+        this._triggers = new TriggerRegistry(_eventStore, artifacts);
+    }
+
+    /** @internal Validates the trigger declarations for inline artifact registration. */
+    discover(): void {
+        this._triggers.discover();
+    }
+
+    /** @internal Registers the discovered trigger contracts. */
+    async register(): Promise<void> {
+        await this._triggers.register(async request => {
+            await this.requireCapability(occurrencesCapability, OccurrencesNotSupported);
+            return this.call(OccurrencesNotSupported, () => this._connection.occurrences.registerTriggers(request));
+        });
+    }
 
     /** @inheritdoc */
-    async record(trigger: string, payload: unknown, idempotencyId: string): Promise<OccurrenceRecordResult> {
+    record(trigger: string, payload: unknown, idempotencyId: string): Promise<OccurrenceRecordResult>;
+    /**
+     * Records an instance of a discovered trigger class using its declared identity.
+     * @param trigger - The payload to serialize as JSON, without personal data or secrets.
+     * @param idempotencyId - The stable ingress identity, reused on retries.
+     * @returns The durable ingress outcome.
+     * @throws {@link TriggerNotValid} when the trigger type was not discovered or the payload or identity is invalid.
+     */
+    record(trigger: object, idempotencyId: string): Promise<OccurrenceRecordResult>;
+    async record(trigger: string | object, payloadOrIdempotencyId: unknown, idempotencyId?: string): Promise<OccurrenceRecordResult> {
+        if (typeof trigger === 'string') return this.recordTrigger(trigger, payloadOrIdempotencyId, idempotencyId!);
+        const { Id } = this._triggers.get(Object.getPrototypeOf(trigger)?.constructor);
+        return this.recordTrigger(Id, trigger, payloadOrIdempotencyId as string);
+    }
+
+    private async recordTrigger(trigger: string, payload: unknown, idempotencyId: string): Promise<OccurrenceRecordResult> {
         const serialized = toRecordedTrigger(trigger, payload, idempotencyId);
         await this.requireCapability(occurrencesCapability, OccurrencesNotSupported);
         const result = ensureCommandResponse('Occurrences.RecordOccurrence', await this.call(OccurrencesNotSupported, () => this._connection.occurrences.recordOccurrence({
@@ -82,6 +123,21 @@ export class Occurrences implements IOccurrences {
         if (dotNetWhiteSpace.test(result.Id)) throw new TriggerNotValid('The kernel did not return the identity of the occurrence.');
 
         return { id: result.Id, status: toRecordStatus(result.Status) };
+    }
+
+    /** @inheritdoc */
+    async retryQuarantined(trigger: string | Constructor, occurrenceId: string): Promise<boolean> {
+        const id = typeof trigger === 'string' ? trigger : this._triggers.get(trigger).Id;
+        requireTrigger(id);
+        await this.requireCapability(occurrencesCapability, OccurrencesNotSupported);
+        return ensureCommandResponse('Occurrences.RetryQuarantinedOccurrence', await this.call(OccurrencesNotSupported,
+            () => this._connection.occurrences.retryQuarantinedOccurrence({
+                EventStore: this._eventStore,
+                Namespace: this._namespace,
+                Trigger: id,
+                OccurrenceId: occurrenceId,
+                ApplicationScope: false
+            })));
     }
 
     /** @inheritdoc */

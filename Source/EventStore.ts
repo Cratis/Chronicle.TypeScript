@@ -65,7 +65,6 @@ import { IUnitOfWorkManager } from './transactions/IUnitOfWorkManager.js';
 import { UnitOfWorkManager } from './transactions/UnitOfWorkManager.js';
 import { IJobs } from './jobs/IJobs.js';
 import { Jobs } from './jobs/Jobs.js';
-import type { IOccurrences } from './occurrences/IOccurrences.js';
 import { Occurrences } from './occurrences/Occurrences.js';
 import { Patterns, type IPatterns } from './patterns/index.js';
 import { IWebhooks } from './webhooks/IWebhooks.js';
@@ -120,7 +119,7 @@ export class EventStore implements IEventStore {
     readonly readModelReactors: ReadModelReactors;
     readonly unitOfWorkManager: IUnitOfWorkManager;
     readonly jobs: IJobs;
-    readonly occurrences: IOccurrences;
+    readonly occurrences: Occurrences;
     readonly patterns: IPatterns;
     readonly webhooks: IWebhooks;
     readonly subscriptions: IEventStoreSubscriptions;
@@ -201,7 +200,7 @@ export class EventStore implements IEventStore {
                 this.unitOfWorkManager, resolveConstraintMessage, _telemetry, this.eventSources, _eventEnrichmentProviders, _concurrencyScopeStrategy, this._resolveEventTags),
             readModelReactorActivator, readModelReactorResultHandler, readModelReactorOnError, _connection.logger);
         this.jobs = new Jobs(name.value, namespace.value, _connection);
-        this.occurrences = new Occurrences(name.value, namespace.value, _connection);
+        this.occurrences = new Occurrences(name.value, namespace.value, _connection, _artifacts);
         this.patterns = new Patterns(name.value, namespace.value, _connection);
         this.webhooks = new Webhooks(name.value, _connection, this.eventTypes, artifacts);
         this.subscriptions = new EventStoreSubscriptions(this.eventTypes, name.value, _connection);
@@ -316,6 +315,7 @@ export class EventStore implements IEventStore {
         });
 
         await stage(Artifact.EventType, () => this.eventTypes.register());
+        await stage(Artifact.Trigger, () => this.occurrences.register());
         await stage(Artifact.EventSource, () => this.eventSources.register());
         await stage(Artifact.ExternalSubscription, () => this._implicitSubscriptions.replace(`pass:${this.namespace.value}`, implicitSubscriptions));
         await Promise.all([
@@ -347,6 +347,7 @@ export class EventStore implements IEventStore {
             namespace: this.namespace.value
         });
 
+        this.occurrences.discover();
         await this.eventTypes.discover();
         await this.eventSources.discover();
         await Promise.all([

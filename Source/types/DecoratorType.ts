@@ -48,5 +48,11 @@ export enum DecoratorType {
     GraphProjection = 'graphProjection',
 
     /** View artifacts over a property graph discovered through the viewOf decorator. */
-    GraphView = 'graphView'
+    GraphView = 'graphView',
+
+    /** Application trigger contracts. */
+    Trigger = 'trigger',
+
+    /** Handlers for occurrence deliveries. */
+    OccurrenceHandler = 'occurrenceHandler'
 }

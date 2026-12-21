@@ -9,6 +9,8 @@ import {
     OccurrenceState,
     type EffectReceiptRecordResponse,
     type OccurrenceSnapshotResponse,
+    type OccurrencesClient,
+    type RegisterTriggersResponse,
     type QueryResultIEnumerableOccurrenceSnapshotResponse
 } from '@cratis/chronicle.contracts';
 import { ClientError, Status } from 'nice-grpc-common';
@@ -19,6 +21,18 @@ export const key = new EffectKey('occurrence-1', 'reserve-stock', { occurrenceId
 export const recordedAt = '2026-01-02T03:04:05.000Z';
 
 const succeeded = { IsAuthorized: true, ValidationResults: [], ExceptionMessages: [], ExceptionStackTrace: '', AuthorizationFailureReason: '', CorrelationId: undefined };
+
+function unexpectedDeliveryCall(): Promise<never> {
+    return Promise.reject(new Error('The test did not expect occurrence delivery or lifecycle calls.'));
+}
+
+const unusedOccurrenceDeliveryCalls = {
+    claimOccurrences: unexpectedDeliveryCall,
+    renewOccurrenceLease: unexpectedDeliveryCall,
+    completeOccurrence: unexpectedDeliveryCall,
+    failOccurrence: unexpectedDeliveryCall,
+    recordLifecycleOccurrence: unexpectedDeliveryCall
+};
 
 /** A receipt as the generated client decodes it. */
 export function aReceipt(overrides: Partial<EffectReceiptRecordResponse> = {}): EffectReceiptRecordResponse {
@@ -113,8 +127,10 @@ export class a_kernel_occurrences_service {
     omitCommandResponse = false;
     status = ContractEffectReceiptStatus.EFFECT_RECEIPT_STATUS_Recorded;
     exceptionMessages: string[] = [];
+    registration: RegisterTriggersResponse = { Registered: true, Errors: [] };
+    retried = true;
 
-    readonly connection: OccurrencesConnection = {
+    readonly connection = {
         hasKernelCapability: capability => this.capabilityCheck ?? Promise.resolve(this.capabilities.includes(capability)),
         occurrences: {
             getEffectReceipt: async request => this.answer('get', request, { ...succeeded, ExceptionMessages: this.exceptionMessages, Data: this.receipt }),
@@ -128,12 +144,21 @@ export class a_kernel_occurrences_service {
                 Response: { Id: this.ingressId, Status: this.ingressStatus }
             }),
             getOccurrence: async request => this.answer('getOccurrence', request, { ...succeeded, Data: this.occurrence }),
+            registerTriggers: async request => this.answer('registerTriggers', request, {
+                ...succeeded, Response: this.registration
+            }),
+            retryQuarantinedOccurrence: async request => this.answer('retryQuarantinedOccurrence', request, {
+                ...succeeded, ExceptionMessages: this.exceptionMessages, Response: this.retried
+            }),
+            ...unusedOccurrenceDeliveryCalls,
             observeOccurrences: (request, options) => {
                 this.calls.push({ operation: 'observeOccurrences', request });
                 return this.stream.open(options?.signal);
             }
         }
-    };
+    } satisfies Omit<OccurrencesConnection, 'occurrences'> & { occurrences: Pick<OccurrencesClient,
+        'getEffectReceipt' | 'recordEffectReceipt' | 'recordOccurrence' | 'getOccurrence' | 'observeOccurrences' |
+        'registerTriggers' | 'retryQuarantinedOccurrence'> };
 
     readonly occurrences = new Occurrences('store', 'tenant-a', this.connection);
 
