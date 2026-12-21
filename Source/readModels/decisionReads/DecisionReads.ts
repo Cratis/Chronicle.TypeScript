@@ -84,8 +84,12 @@ export class DecisionReads implements IDecisionReads {
     }
 
     /** @inheritdoc */
-    appendMany(sequence: IEventSequence, events: EventForEventSourceId[], guardedBy: readonly IDecisionRead[]): Promise<GuardedAppendResult> {
-        return appendManyGuardedBy(sequence, events, guardedBy);
+    async appendMany(sequence: IEventSequence, events: EventForEventSourceId[], guardedBy: readonly IDecisionRead[]): Promise<GuardedAppendResult> {
+        const result = await appendManyGuardedBy(sequence, events, guardedBy);
+        return {
+            ...result,
+            conflicts: this.getConflicts(result, guardedBy)
+        };
     }
 
     /** @inheritdoc */
