@@ -63,11 +63,21 @@ describe('when recording an effect receipt that cannot be recorded', () => {
     it.each([
         ['an appended outcome', () => new Appended('event-log', 1n, 1n), undefined, EffectReceiptNotValid],
         ['a response over 64 KiB of UTF-8', () => new NoEvents(), 'ø'.repeat(32 * 1024), EffectReceiptResponseTooLarge],
-        ['a response that is not JSON', () => new NoEvents(), () => undefined, EffectReceiptNotValid]
+        ['a response that is not JSON', () => new NoEvents(), () => undefined, EffectReceiptNotValid],
+        ['a circular response', () => new NoEvents(), circular(), EffectReceiptNotValid],
+        ['a response with a BigInt value', () => new NoEvents(), { id: 1n }, EffectReceiptNotValid],
+        ['a response whose toJSON throws', () => new NoEvents(), { toJSON: () => { throw new Error('no'); } }, EffectReceiptNotValid],
+        ['a refusal whose reasons are not strings', () => new Refused([1] as unknown as string[]), undefined, EffectReceiptNotValid]
     ])('should refuse %s without calling the kernel', async (_, outcome, response, expected) => {
         const kernel = new a_kernel_occurrences_service();
         (await kernel.occurrences.recordEffectReceipt(key, outcome(), response).catch(caught => caught)).should.be.instanceOf(expected);
         kernel.calls.should.be.empty;
+    });
+
+    it('should refuse a successful reply without the recorded receipt', async () => {
+        const kernel = new a_kernel_occurrences_service();
+        kernel.omitCommandResponse = true;
+        (await kernel.occurrences.recordEffectReceipt(key, new NoEvents()).catch(caught => caught)).should.be.instanceOf(EffectReceiptNotValid);
     });
 
     it('should refuse an unknown status from the kernel', async () => {
@@ -91,3 +101,9 @@ describe('when recording an effect receipt on a kernel without receipt support',
         (await kernel.occurrences.recordEffectReceipt(key, new NoEvents()).catch(caught => caught)).should.be.instanceOf(EffectReceiptsNotSupported);
     });
 });
+
+function circular(): object {
+    const value: { self?: object } = {};
+    value.self = value;
+    return value;
+}

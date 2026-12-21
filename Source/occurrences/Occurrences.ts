@@ -4,13 +4,12 @@
 import {
     EffectOutcome as ContractEffectOutcome,
     EffectReceiptStatus as ContractEffectReceiptStatus,
-    type EffectReceipt as ContractEffectReceipt,
-    type EffectReceiptRecordResponse,
-    type OccurrencesClient
+    type EffectReceipt as ContractEffectReceipt
 } from '@cratis/chronicle.contracts';
 import { ClientError, Status } from 'nice-grpc-common';
 import { ensureCommandResponse, ensureQuerySuccess } from '../connection/callResults.js';
 import { Appended } from './Appended.js';
+import type { EffectReceiptWire, OccurrencesWithReceiptPresenceClient } from './contracts.js';
 import { EffectKey } from './EffectKey.js';
 import type { EffectOutcome } from './EffectOutcome.js';
 import type { EffectReceipt } from './EffectReceipt.js';
@@ -27,10 +26,14 @@ import { Refused } from './Refused.js';
 export const effectReceiptsCapability = 'effect-receipts';
 
 const maximumResponseBytes = 64 * 1024;
+const maximumEpoch = 2n ** 63n - 1n;
+
+// The characters .NET char.IsWhiteSpace accepts, so a key the .NET client calls blank is blank here too.
+const dotNetWhiteSpace = /^[\t\n\v\f\r\u0085\p{Zs}\p{Zl}\p{Zp}]*$/u;
 
 /** The part of a Chronicle connection the occurrences service uses. */
 export interface OccurrencesConnection {
-    readonly occurrences: Pick<OccurrencesClient, 'getEffectReceipt' | 'recordEffectReceipt'>;
+    readonly occurrences: Pick<OccurrencesWithReceiptPresenceClient, 'getEffectReceipt' | 'recordEffectReceipt'>;
     hasKernelCapability(capability: string): Promise<boolean>;
 }
 
@@ -66,17 +69,16 @@ export class Occurrences implements IOccurrences {
     /** @inheritdoc */
     async recordEffectReceipt(key: EffectKey, outcome: EffectOutcome, response?: unknown): Promise<EffectReceiptResult> {
         const receipt = toContract(key, response);
-        if (!(outcome instanceof NoEvents) && !(outcome instanceof Refused)) {
-            throw new EffectReceiptNotValid('Receipt-only recording accepts NoEvents or Refused, never Appended.');
-        }
+        const recorded = toRecordedOutcome(outcome);
         await this.requireSupport();
         const result = ensureCommandResponse('Occurrences.RecordEffectReceipt', await this.call(() => this._connection.occurrences.recordEffectReceipt({
             EventStore: this._eventStore,
             Namespace: this._namespace,
             EffectReceipt: receipt,
-            Outcome: outcome instanceof Refused ? ContractEffectOutcome.Refused : ContractEffectOutcome.NoEvents,
-            Reasons: outcome instanceof Refused ? [...outcome.reasons] : []
+            ...recorded
         })));
+        // A successful command always carries its response; a reply without one cannot be a receipt.
+        if (result === undefined) throw new EffectReceiptNotValid('The kernel did not return the recorded receipt.');
 
         return { status: toStatus(result.Status), receipt: toClient(key, result.Receipt) };
     }
@@ -101,19 +103,54 @@ function toContract(key: EffectKey, response?: unknown): ContractEffectReceipt {
 }
 
 function requireValidKey(key: EffectKey): void {
-    const named = key.occurrence.trim() !== '' && key.name.trim() !== '';
+    const named = !dotNetWhiteSpace.test(key.occurrence) && !dotNetWhiteSpace.test(key.name);
     if (!named || key.writtenBy.occurrenceId !== key.occurrence) {
         throw new EffectReceiptNotValid('The occurrence and effect name must be specified and the writing lease must identify that occurrence.');
     }
-    if (key.writtenBy.epoch < 0n) throw new EffectReceiptNotValid('The lease epoch must not be negative.');
+    requireValidEpoch(key.writtenBy.epoch);
+}
+
+function requireValidEpoch(epoch: bigint): void {
+    if (epoch < 0n) throw new EffectReceiptNotValid('The lease epoch must not be negative.');
+    if (epoch > maximumEpoch) throw new EffectReceiptNotValid('The lease epoch must fit in a signed 64-bit integer.');
+}
+
+function toRecordedOutcome(outcome: unknown): { Outcome: ContractEffectOutcome; Reasons: string[] } {
+    if (NoEvents.is(outcome)) return { Outcome: ContractEffectOutcome.NoEvents, Reasons: [] };
+    if (Refused.is(outcome)) {
+        const reasons: unknown = outcome.reasons;
+        if (!Array.isArray(reasons) || !reasons.every(reason => typeof reason === 'string')) {
+            throw new EffectReceiptNotValid('The refusal reasons must be a list of strings.');
+        }
+        return { Outcome: ContractEffectOutcome.Refused, Reasons: [...reasons] };
+    }
+    throw new EffectReceiptNotValid('Receipt-only recording accepts NoEvents or Refused, never Appended.');
 }
 
 function serializeResponse(response: unknown): string {
     if (response === undefined) return '';
-    const json = JSON.stringify(response);
+    const json = stringify(response);
     if (json === undefined) throw new EffectReceiptNotValid('The response must be serializable as JSON.');
     if (Buffer.byteLength(json, 'utf8') > maximumResponseBytes) throw new EffectReceiptResponseTooLarge();
     return json;
+}
+
+// Circular values, BigInt values and throwing toJSON methods make JSON.stringify throw.
+function stringify(response: unknown): string | undefined {
+    try {
+        return JSON.stringify(response);
+    } catch {
+        throw new EffectReceiptNotValid('The response must be serializable as JSON.');
+    }
+}
+
+function parseResponse(response: string | undefined): unknown {
+    if (response === undefined || response === '') return undefined;
+    try {
+        return JSON.parse(response);
+    } catch {
+        throw new EffectReceiptNotValid('The kernel returned a response that is not JSON.');
+    }
 }
 
 function toStatus(status: ContractEffectReceiptStatus): EffectReceiptStatus {
@@ -124,7 +161,7 @@ function toStatus(status: ContractEffectReceiptStatus): EffectReceiptStatus {
     }
 }
 
-function toClient(key: EffectKey, receipt: EffectReceiptRecordResponse | undefined): EffectReceipt {
+function toClient(key: EffectKey, receipt: EffectReceiptWire | undefined): EffectReceipt {
     if (!identifies(key, receipt)) {
         throw new EffectReceiptNotValid('The returned receipt does not identify the requested effect.');
     }
@@ -133,23 +170,31 @@ function toClient(key: EffectKey, receipt: EffectReceiptRecordResponse | undefin
     return {
         key: new EffectKey(key.occurrence, key.name, writtenBy),
         outcome: toOutcome(receipt),
-        response: receipt.Response === '' ? undefined : JSON.parse(receipt.Response),
+        response: parseResponse(receipt.Response),
         writtenBy,
         recordedAt: new Date(receipt.RecordedAt?.Value ?? 0)
     };
 }
 
-function identifies(key: EffectKey, receipt: EffectReceiptRecordResponse | undefined): receipt is EffectReceiptRecordResponse {
+function identifies(key: EffectKey, receipt: EffectReceiptWire | undefined): receipt is EffectReceiptWire {
     return receipt !== undefined && receipt.Id === key.value && receipt.OccurrenceId === key.occurrence && receipt.Epoch >= 0n;
 }
 
-function toOutcome(receipt: EffectReceiptRecordResponse): EffectOutcome {
+function toOutcome(receipt: EffectReceiptWire): EffectOutcome {
     switch (receipt.Outcome) {
-        case ContractEffectOutcome.Appended:
-            if (receipt.EventSequenceId === '') break;
-            return new Appended(receipt.EventSequenceId, receipt.FirstSequenceNumber, receipt.LastSequenceNumber);
+        case ContractEffectOutcome.Appended: return toAppended(receipt);
         case ContractEffectOutcome.NoEvents: return new NoEvents();
         case ContractEffectOutcome.Refused: return new Refused([...receipt.Reasons]);
+        default: throw unknownOutcome();
     }
-    throw new EffectReceiptNotValid('The kernel returned an unknown or incomplete outcome.');
+}
+
+// A zero position is valid; only a sequence or position the kernel did not send makes the outcome incomplete.
+function toAppended({ EventSequenceId: sequence, FirstSequenceNumber: first, LastSequenceNumber: last }: EffectReceiptWire): Appended {
+    if (sequence === undefined || first === undefined || last === undefined) throw unknownOutcome();
+    return new Appended(sequence, first, last);
+}
+
+function unknownOutcome(): EffectReceiptNotValid {
+    return new EffectReceiptNotValid('The kernel returned an unknown or incomplete outcome.');
 }

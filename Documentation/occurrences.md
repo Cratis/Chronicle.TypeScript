@@ -40,8 +40,9 @@ async function refuseReservation(store: IEventStore, occurrence: string, epoch: 
 
 ## Limits and failures
 
-- Both methods throw `EffectReceiptsNotSupported`, without sending anything, when the kernel has not advertised the `effect-receipts` capability, including when the compatibility check is skipped. They also throw it when the kernel does not implement the call.
+- Both methods throw `EffectReceiptsNotSupported`, without sending the receipt RPC, when the kernel has not advertised the `effect-receipts` capability, including when the compatibility check is skipped. Checking the capability may contact the kernel. They also throw it when the kernel does not implement the call.
 - An `Appended` outcome can only be recorded together with the events it appended. `recordEffectReceipt` refuses it with `EffectReceiptNotValid`.
-- A blank occurrence or effect name, a lease for another occurrence, or a negative epoch throws `EffectReceiptNotValid` before anything is sent.
-- The response is stored as plaintext JSON. Keep personal data and secrets out of it. A response over 64 KiB of UTF-8 JSON throws `EffectReceiptResponseTooLarge`, and a value `JSON.stringify` cannot serialize throws `EffectReceiptNotValid`. Nothing is sent in either case.
-- A receipt the kernel returns for another effect, or with an unknown outcome or status, throws `EffectReceiptNotValid`.
+- A blank occurrence or effect name, a lease for another occurrence, or an epoch that is negative or does not fit in a signed 64-bit integer throws `EffectReceiptNotValid` before anything is sent. Blank means empty or only the characters .NET counts as whitespace, so a key is blank in TypeScript exactly when the .NET client treats it as blank.
+- An outcome must be a `NoEvents` or `Refused` created with `new`. A plain object with the same shape does not compile, and is refused at runtime with `EffectReceiptNotValid`. So are refusal reasons that are not strings.
+- The response is stored as plaintext JSON. Keep personal data and secrets out of it. A response over 64 KiB of UTF-8 JSON throws `EffectReceiptResponseTooLarge`, and a value `JSON.stringify` cannot serialize, such as a circular object or a `BigInt`, throws `EffectReceiptNotValid`. Nothing is sent in either case.
+- A reply that is missing the recorded receipt, a receipt for another effect, a receipt whose response is not JSON, an appended outcome without its sequence or positions, and an unknown outcome or status all throw `EffectReceiptNotValid`. Position 0 is a valid position.

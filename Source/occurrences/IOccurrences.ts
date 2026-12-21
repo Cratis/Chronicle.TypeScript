@@ -12,7 +12,7 @@ export interface IOccurrences {
      * Looks up the first durable outcome of an effect, without executing the effect again.
      * @param key - The effect key.
      * @returns The stored receipt, or undefined when none exists.
-     * @throws {@link EffectReceiptsNotSupported} when the kernel has not advertised effect receipt support. Nothing was sent.
+     * @throws {@link EffectReceiptsNotSupported} when the kernel has not advertised effect receipt support. The receipt was not sent.
      * @throws {@link EffectReceiptNotValid} when the key is invalid or the kernel answers with a receipt for another effect.
      */
     getEffectReceipt(key: EffectKey): Promise<EffectReceipt | undefined>;
@@ -23,7 +23,7 @@ export interface IOccurrences {
      * @param outcome - A {@link NoEvents} or {@link Refused} outcome. An {@link Appended} outcome is only written through a unit of work.
      * @param response - Optional plaintext JSON response, without personal data or secrets.
      * @returns The first durable receipt, including its winning response.
-     * @throws {@link EffectReceiptsNotSupported} when the kernel has not advertised effect receipt support. Nothing was sent.
+     * @throws {@link EffectReceiptsNotSupported} when the kernel has not advertised effect receipt support. The receipt was not sent.
      * @throws {@link EffectReceiptResponseTooLarge} when the response exceeds 64 KiB of UTF-8 JSON. Nothing was sent.
      * @throws {@link EffectReceiptNotValid} when the key, outcome or response is invalid.
      */

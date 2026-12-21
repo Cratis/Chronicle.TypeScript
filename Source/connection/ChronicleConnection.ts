@@ -24,7 +24,6 @@ import {
     MaterializedReadModelsDefinition,
     MultiplexedObservationDefinition,
     NamespacesDefinition,
-    OccurrencesDefinition,
     ObserversDefinition,
     PatternsDefinition,
     ProjectionsDefinition,
@@ -42,6 +41,7 @@ import { createChannel, createClientFactory } from 'nice-grpc';
 import type { CallOptions, ClientMiddleware, ClientMiddlewareCall } from 'nice-grpc-common';
 import { ClientError, Metadata } from 'nice-grpc-common';
 import { EventStoreSubscriptionsDefinition } from '../eventStoreSubscriptions/contracts.js';
+import { OccurrencesWithReceiptPresenceDefinition, type OccurrencesWithReceiptPresenceClient } from '../occurrences/contracts.js';
 import { ChronicleConnectionString, type ChronicleServerAddress } from './ChronicleConnectionString.js';
 import { ChronicleServerAddressResolver } from './ChronicleServerAddressResolver.js';
 import { ChronicleServices } from './ChronicleServices.js';
@@ -464,7 +464,7 @@ export class ChronicleConnection implements ChronicleServices {
             jobs: factory.create(JobsDefinition, this._channel),
             patterns: factory.create(PatternsDefinition, this._channel),
             webhooks: factory.create(WebhooksDefinition, this._channel),
-            occurrences: factory.create(OccurrencesDefinition, this._channel),
+            occurrences: factory.create(OccurrencesWithReceiptPresenceDefinition, this._channel) as unknown as OccurrencesWithReceiptPresenceClient,
             eventSeeding: factory.create(EventSeedingDefinition, this._channel),
             server: factory.create(ServerDefinition, this._channel),
             compliance: factory.create(ComplianceDefinition as any, this._channel) as any,

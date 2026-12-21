@@ -1,8 +1,9 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { EffectOutcome as ContractEffectOutcome, EffectReceiptStatus as ContractEffectReceiptStatus, type EffectReceiptDetails } from '@cratis/chronicle.contracts';
+import { EffectOutcome as ContractEffectOutcome, EffectReceiptStatus as ContractEffectReceiptStatus } from '@cratis/chronicle.contracts';
 import { ClientError, Status } from 'nice-grpc-common';
+import type { EffectReceiptWire } from '../../contracts.js';
 import { EffectKey } from '../../EffectKey.js';
 import { Occurrences, type OccurrencesConnection } from '../../Occurrences.js';
 
@@ -11,17 +12,14 @@ export const recordedAt = '2026-01-02T03:04:05.000Z';
 
 const succeeded = { IsAuthorized: true, ValidationResults: [], ExceptionMessages: [], ExceptionStackTrace: '', AuthorizationFailureReason: '', CorrelationId: undefined };
 
-export function aReceipt(overrides: Partial<EffectReceiptDetails> = {}): EffectReceiptDetails {
+/** A receipt as the kernel sends it; the nullable event sequence, bounds and response are absent unless given. */
+export function aReceipt(overrides: Partial<EffectReceiptWire> = {}): EffectReceiptWire {
     return {
         Id: key.value,
         OccurrenceId: 'occurrence-1',
         Epoch: 2n,
         Outcome: ContractEffectOutcome.NoEvents,
-        EventSequenceId: '',
-        FirstSequenceNumber: 0n,
-        LastSequenceNumber: 0n,
         Reasons: [],
-        Response: '',
         RecordedAt: { Value: recordedAt },
         ...overrides
     };
@@ -32,7 +30,8 @@ export class a_kernel_occurrences_service {
     readonly calls: { operation: string; request: unknown }[] = [];
     capabilities = ['effect-receipts'];
     unimplemented = false;
-    receipt: EffectReceiptDetails | undefined = aReceipt();
+    receipt: EffectReceiptWire | undefined = aReceipt();
+    omitCommandResponse = false;
     status = ContractEffectReceiptStatus.EFFECT_RECEIPT_STATUS_Recorded;
     exceptionMessages: string[] = [];
 
@@ -43,7 +42,7 @@ export class a_kernel_occurrences_service {
             recordEffectReceipt: async request => this.answer('record', request, {
                 ...succeeded,
                 ExceptionMessages: this.exceptionMessages,
-                Response: { Status: this.status, Receipt: this.receipt }
+                Response: this.omitCommandResponse ? undefined : { Status: this.status, Receipt: this.receipt }
             })
         } as OccurrencesConnection['occurrences']
     };

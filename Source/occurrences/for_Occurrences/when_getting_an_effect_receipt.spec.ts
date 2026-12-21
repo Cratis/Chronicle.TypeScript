@@ -41,6 +41,13 @@ describe('when getting an effect receipt of each outcome', () => {
         outcome.should.deep.equal(new Appended('event-log', 4n, 6n));
     });
 
+    it('should return appended events at the first position of a sequence', async () => {
+        const kernel = new a_kernel_occurrences_service();
+        kernel.receipt = aReceipt({ Outcome: ContractEffectOutcome.Appended, EventSequenceId: 'event-log', FirstSequenceNumber: 0n, LastSequenceNumber: 0n });
+        const outcome = (await kernel.occurrences.getEffectReceipt(key))!.outcome as Appended;
+        outcome.should.deep.equal(new Appended('event-log', 0n, 0n));
+    });
+
     it('should return the refusal reasons', async () => {
         const kernel = new a_kernel_occurrences_service();
         kernel.receipt = aReceipt({ Outcome: ContractEffectOutcome.Refused, Reasons: ['out of stock'] });
@@ -66,6 +73,9 @@ describe('when the kernel answers with a receipt it cannot have recorded for the
         ['another occurrence', aReceipt({ OccurrenceId: 'occurrence-2' })],
         ['a negative epoch', aReceipt({ Epoch: -1n })],
         ['an appended outcome without its events', aReceipt({ Outcome: ContractEffectOutcome.Appended })],
+        ['an appended outcome without its first position', aReceipt({ Outcome: ContractEffectOutcome.Appended, EventSequenceId: 'event-log', LastSequenceNumber: 2n })],
+        ['an appended outcome without its last position', aReceipt({ Outcome: ContractEffectOutcome.Appended, EventSequenceId: 'event-log', FirstSequenceNumber: 2n })],
+        ['a response that is not JSON', aReceipt({ Response: '{not json' })],
         ['an unknown outcome', aReceipt({ Outcome: 99 as ContractEffectOutcome })]
     ])('should refuse %s', async (_, answer) => {
         const kernel = new a_kernel_occurrences_service();
@@ -94,10 +104,22 @@ describe('when getting the receipt of an invalid effect key', () => {
         ['a blank occurrence', new EffectKey(' ', 'reserve-stock', { occurrenceId: ' ', epoch: 0n })],
         ['a blank effect name', new EffectKey('occurrence-1', '', { occurrenceId: 'occurrence-1', epoch: 0n })],
         ['a lease of another occurrence', new EffectKey('occurrence-1', 'reserve-stock', { occurrenceId: 'occurrence-2', epoch: 0n })],
-        ['a negative lease epoch', new EffectKey('occurrence-1', 'reserve-stock', { occurrenceId: 'occurrence-1', epoch: -1n })]
+        ['a negative lease epoch', new EffectKey('occurrence-1', 'reserve-stock', { occurrenceId: 'occurrence-1', epoch: -1n })],
+        ['a lease epoch beyond a signed 64-bit integer', new EffectKey('occurrence-1', 'reserve-stock', { occurrenceId: 'occurrence-1', epoch: 2n ** 63n })],
+        ['an occurrence of .NET-only whitespace', new EffectKey('\u0085', 'reserve-stock', { occurrenceId: '\u0085', epoch: 0n })],
+        ['an effect name of line and paragraph separators', new EffectKey('occurrence-1', '\u2028\u2029', { occurrenceId: 'occurrence-1', epoch: 0n })]
     ])('should refuse %s without calling the kernel', async (_, invalid) => {
         const kernel = new a_kernel_occurrences_service();
         (await kernel.occurrences.getEffectReceipt(invalid).catch(caught => caught)).should.be.instanceOf(EffectReceiptNotValid);
         kernel.calls.should.be.empty;
+    });
+});
+
+describe('when getting the receipt of an effect named by a character .NET does not count as whitespace', () => {
+    it('should ask the kernel', async () => {
+        const kernel = new a_kernel_occurrences_service();
+        kernel.receipt = undefined;
+        await kernel.occurrences.getEffectReceipt(new EffectKey('occurrence-1', '\uFEFF', { occurrenceId: 'occurrence-1', epoch: 0n }));
+        kernel.calls.should.have.length(1);
     });
 });
