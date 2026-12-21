@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { Constructor } from '@cratis/fundamentals';
 import type { EffectKey } from './EffectKey.js';
 import type { EffectOutcome } from './EffectOutcome.js';
 import type { EffectReceipt } from './EffectReceipt.js';
@@ -43,6 +44,16 @@ export interface IOccurrences {
      * @throws {@link OccurrencesNotSupported} during iteration when the kernel has not advertised occurrence support. Nothing was sent.
      */
     observeOccurrences(trigger: string, options?: ObserveOccurrencesOptions): AsyncIterable<OccurrenceSnapshot[]>;
+
+    /**
+     * Requests a retry of a quarantined occurrence in this namespace. The kernel authorizes and audits the retry.
+     * @param trigger - The trigger identity or its discovered payload class.
+     * @param occurrenceId - The identity of the quarantined occurrence.
+     * @returns True when the kernel moved the occurrence back into delivery.
+     * @throws {@link OccurrencesNotSupported} when the kernel does not advertise or implement occurrences.
+     * @throws {@link TriggerNotValid} when the trigger is blank or its payload class was not discovered.
+     */
+    retryQuarantined?(trigger: string | Constructor, occurrenceId: string): Promise<boolean>;
 
     /**
      * Looks up the first durable outcome of an effect, without executing the effect again.
