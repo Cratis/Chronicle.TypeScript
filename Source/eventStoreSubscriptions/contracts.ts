@@ -500,14 +500,14 @@ export const WaitForEventStoreSubscriptionsMessage: MessageFns<WaitForEventStore
         const message = WaitForEventStoreSubscriptionsMessage.fromPartial({});
         while (reader.pos < end) {
             const tag = reader.uint32();
-            switch (tag >>> 3) {
-                case 1:
+            switch (tag) {
+                case 10:
                     message.TargetEventStore = reader.string();
                     continue;
-                case 2:
+                case 18:
                     message.SubscriptionIds.push(reader.string());
                     continue;
-                case 3:
+                case 24:
                     message.TimeoutMilliseconds = reader.int32();
                     continue;
             }
@@ -554,7 +554,7 @@ export const EventStoreSubscriptionsReadinessMessage: MessageFns<EventStoreSubsc
         const message: EventStoreSubscriptionsReadiness = { NotReady: [] };
         while (reader.pos < end) {
             const tag = reader.uint32();
-            if (tag >>> 3 === 1) {
+            if (tag === 10) {
                 message.NotReady.push(reader.string());
                 continue;
             }
