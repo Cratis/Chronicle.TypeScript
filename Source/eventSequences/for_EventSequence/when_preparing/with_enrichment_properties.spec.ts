@@ -15,10 +15,18 @@ class OrderPrepared {
 }
 eventType('order-prepared')(OrderPrepared);
 
-class FrozenOrderPrepared {
-    constructor(readonly reference = 'default') { Object.freeze(this); }
+class OrderReference {
+    constructor(readonly value: string) {}
+    format() { return `order:${this.value}`; }
 }
-eventType('frozen-order-prepared')(FrozenOrderPrepared);
+
+class OrderWithLockedReference {
+    readonly details = new OrderReference('details');
+    constructor(readonly reference = 'default') {
+        Object.defineProperty(this, 'reference', { writable: false, configurable: false });
+    }
+}
+eventType('order-with-locked-reference')(OrderWithLockedReference);
 
 describe('when a provider reads the prepared event after awaiting', () => {
     let observed: OrderPrepared;
@@ -45,13 +53,24 @@ describe('when a provider reads the prepared event after awaiting', () => {
     it('should see the declared date rehydrated as a Date', () => observed.recordedAt.should.deep.equal(new Date('2026-10-05T00:00:00Z')));
 });
 
-describe('when the event constructor freezes the rehydrated instance', () => {
-    let observed: FrozenOrderPrepared;
+describe('when a provider compares prepare and append for a locked property and nested class', () => {
+    let views: { reference: string; formatted: string | undefined }[];
 
     beforeEach(async () => {
-        const { sequence } = a_prepared_sequence([(_, { event }) => { observed = event as FrozenOrderPrepared; }]);
-        await sequence.prepare(new FrozenOrderPrepared('prepared'));
+        views = [];
+        const { sequence } = a_prepared_sequence([(_, { event }) => {
+            const { reference, details } = event as OrderWithLockedReference;
+            views.push({ reference, formatted: details instanceof OrderReference ? details.format() : undefined });
+        }]);
+        const event = new OrderWithLockedReference('captured');
+        await sequence.append('source', event);
+        await sequence.prepare(event);
     });
 
-    it('should keep the constructor default for a property that cannot be restored', () => observed.reference.should.equal('default'));
+    it('should expose the live event on append and the detached snapshot on prepare', () => {
+        views.should.deep.equal([
+            { reference: 'captured', formatted: 'order:details' },
+            { reference: 'default', formatted: undefined }
+        ]);
+    });
 });

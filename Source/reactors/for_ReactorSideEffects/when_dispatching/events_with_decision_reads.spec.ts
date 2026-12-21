@@ -111,6 +111,24 @@ describe('when the kernel lacks idempotent appends', () => {
     it('should warn once for the reactor', () => logger.warn.mock.calls.length.should.equal(1));
 });
 
+describe('when the kernel has idempotent appends but does not keep decision guards on keyed appends', () => {
+    let logger: { warn: ReturnType<typeof vi.fn> };
+    let context: Context;
+    beforeEach(async () => {
+        context = decisionReadsContext();
+        context.hasKernelCapability.mockImplementation(async (capability: string) => capability === 'idempotent-appends');
+        logger = { warn: vi.fn() };
+        const deliveredTo = new ReactorDelivery(crypto.randomUUID(), 'store', 'ns', 'event-log', 'trigger', 7n);
+        const read = await readAccount(context);
+        context.append.mockResolvedValue({ Response: { SequenceNumbers: [9n, 10n], IsSuccess: true } });
+        await dispatch(context, new EventsWithDecisionReads(toLedger(), [read]), logger, deliveredTo);
+        await dispatch(context, new EventsWithDecisionReads(toLedger(), [read]), logger, deliveredTo);
+    });
+    it('should not send a keyed append', () => context.appendOnce.mock.calls.length.should.equal(0));
+    it('should append unkeyed, guarded by the read', () => context.append.mock.calls.map(([request]) => request.ConcurrencyScopes.some(scope => chai.util.eql(scope, guardOnAccount))).should.deep.equal([true, true]));
+    it('should warn once for the reactor', () => logger.warn.mock.calls.length.should.equal(1));
+});
+
 describe('when a reactor returns no events guarded by a decision read', () => {
     let context: Context;
     beforeEach(async () => {

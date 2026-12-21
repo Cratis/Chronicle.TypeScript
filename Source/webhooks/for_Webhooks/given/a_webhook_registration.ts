@@ -11,8 +11,12 @@ export class a_webhook_registration {
     sent = AddWebhooksRequest.fromPartial({});
     readonly webhooks: Webhooks;
 
-    constructor() {
+    constructor(
+        schema = 'message WebhookDefinition {\n   WebhookSigningMode Signing = 10;\n}',
+        webhooks: IClientArtifactsProvider['webhooks'] = []
+    ) {
         const connection = {
+            connections: { getDescriptorSet: async () => ({ SchemaDefinition: schema }) },
             webhooks: {
                 addWebhooks: async (request: AddWebhooksRequest) => {
                     this.sent = request;
@@ -20,6 +24,6 @@ export class a_webhook_registration {
                 }
             }
         } as unknown as ChronicleConnection;
-        this.webhooks = new Webhooks('store', connection, { all: [] } as unknown as IEventTypes, {} as IClientArtifactsProvider);
+        this.webhooks = new Webhooks('store', connection, { all: [] } as unknown as IEventTypes, { webhooks } as IClientArtifactsProvider);
     }
 }

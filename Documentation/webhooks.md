@@ -88,7 +88,7 @@ class EmployeeWebhook implements IWebhook {
 
 ## Sign and verify deliveries
 
-To authenticate requests at the receiver, add `builder.withSigning!(WebhookSigningMode.Ed25519)` to the registration callback or the discoverable class's `define` method. Import `WebhookSigningMode` from `@cratis/chronicle`. New webhooks are unsigned unless you opt in. Omitting the option leaves an existing webhook's signing setting unchanged; pass `WebhookSigningMode.None` to turn it off explicitly. Use a kernel that supports Ed25519 webhook signing, and confirm that the receiver rejects unsigned requests before relying on it.
+To authenticate requests at the receiver, add `builder.withSigning!(WebhookSigningMode.Ed25519)` to the registration callback or the discoverable class's `define` method. Import `WebhookSigningMode` from `@cratis/chronicle`. New webhooks are unsigned unless you opt in. Omitting the option leaves an existing webhook's signing setting unchanged; pass `WebhookSigningMode.None` to turn it off explicitly. Direct and discovered registration both reject signed definitions before writing them if the kernel does not support webhook signing. Confirm that the receiver rejects unsigned requests before relying on signing.
 
 Load the event store's public keys over a trusted connection. Verify the original request bytes before parsing the payload; parsing and re-encoding JSON can change the bytes and invalidate its signature.
 

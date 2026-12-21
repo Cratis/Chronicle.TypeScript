@@ -10,7 +10,7 @@ import type { FederationCallOptions } from './FederationCallOptions.js';
 /** The federation RPCs used by the SDK. */
 export type FederationService = Pick<FederationClient,
     'createFederationEnrollment' | 'revokeFederationEnrollment' | 'redeemFederationEnrollment' |
-    'allEnrollments' | 'allIssuedCertificates' | 'currentEnrollmentStatus' |
+    'configureFederationDial' | 'allEnrollments' | 'allIssuedCertificates' | 'currentEnrollmentStatus' |
     'setFederationPolicy' | 'suspendFederationPolicy' | 'resumeFederationPolicy' |
     'revokeFederationPolicy' | 'revokeFederationPolicyDirection' | 'allPolicies' | 'allSubjectLinks'>;
 

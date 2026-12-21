@@ -1,18 +1,78 @@
 ---
 title: Occurrences
-description: Look up and record occurrence effect receipts from TypeScript with eventStore.occurrences, so a retried effect returns its first durable outcome instead of running again.
+description: Declare triggers, record and retry occurrences, inspect delivery state, and work with effect receipts from TypeScript.
 ---
 
-See [Occurrences](/chronicle/occurrences/) for what an occurrence is, and [Effect receipts](/chronicle/occurrences/effect-receipts/) for how receipts make effects idempotent. Use `eventStore.occurrences` to look up and record effect receipts in the namespace the event store is bound to.
+See [Occurrences](/chronicle/occurrences/) for what an occurrence is, and [Effect receipts](/chronicle/occurrences/effect-receipts/) for how receipts make effects idempotent. Use `eventStore.occurrences` to record occurrences, read their delivery state and look up and record effect receipts in the namespace the event store is bound to.
 
-The TypeScript client covers effect receipts only. Recording occurrences, triggers and handlers, leases, lifecycle triggers, and receipts written atomically with appended events are not available yet.
+The TypeScript client registers trigger schemas, records application occurrences and reads them back, but does not deliver them. It discovers handler declarations without running them. Claiming and renewing leases, lifecycle triggers, and receipts written atomically with appended events are not available yet.
 
-## API
+## Declaring triggers and handlers
+
+Decorate a payload class with `@trigger(id)` and make its module available to artifact discovery. Inline registration sends the schemas to the kernel, including in short-lived processes. A registration refusal throws `TriggerNotValid` with the kernel's errors. For payload fields, use `@field` from `@cratis/fundamentals` with standard decorators, or the SDK's existing legacy schema metadata. Trigger payloads are plaintext; they must not contain secrets or personal data.
+
+A handler declares its target with `@occurrenceHandler(Trigger)` and implements `IOccurrenceHandler<Trigger>`. The target must be a discovered trigger, and there can be at most one handler per trigger. Duplicate and blank trigger identities, and the reserved lifecycle identities `startup` and `shutdown`, are refused before registration. Declaring a handler does not start a worker.
+
+```typescript
+import { field } from '@cratis/fundamentals';
+import { IEventStore, IOccurrenceHandler, Occurrences, occurrenceHandler, trigger } from '@cratis/chronicle';
+
+@trigger('order-placed')
+class OrderPlaced {
+    @field(String)
+    readonly orderId: string;
+
+    constructor(orderId: string) {
+        this.orderId = orderId;
+    }
+}
+
+@occurrenceHandler(OrderPlaced)
+class OrderPlacedHandler implements IOccurrenceHandler<OrderPlaced> {
+    handle(_order: OrderPlaced) { /* Delivery is not yet hosted by this client. */ }
+}
+
+async function recordOrderPlaced(store: IEventStore, orderId: string) {
+    if (!(store.occurrences instanceof Occurrences)) return;
+    return store.occurrences.record(new OrderPlaced(orderId), `order-placed:${orderId}`);
+}
+```
+
+The SDK's `Occurrences` implementation supports `record(payload, idempotencyId)` for instances of trigger classes discovered for that store. `IOccurrences` keeps the three-argument signature so existing implementations do not have to add the typed overload. Use `record(id, payload, idempotencyId)` when the trigger was registered elsewhere or the store does not use inline discovery.
+
+## Recording and reading occurrences
+
+- `record(trigger, payload, idempotencyId)` records an occurrence of a registered trigger with a JSON payload. It returns the occurrence `id` and an `OccurrenceRecordStatus`: `recorded`, `alreadyRecorded` when the same identity and payload were recorded before, `occurrenceIdConflict` when the identity was used with another payload, or `occurrencePayloadInvalid` when the kernel refuses the trigger or payload. The call is sent once and never resent automatically, not even when the kernel rejects an expired token. In that case the token is refreshed and the call fails. Retrying it yourself with the same idempotency identity and payload is safe.
+- `retryQuarantined(trigger, occurrenceId)` asks the kernel to return a quarantined occurrence to delivery. Pass a trigger identity or a discovered trigger class. The result is `true` if the kernel retried the occurrence, otherwise `false`. The kernel authorizes the operation and records the authenticated operator and time. On custom `IOccurrences` implementations the method is optional.
+- `getOccurrence(id)` returns the delivery state of an occurrence, or `undefined` when there is none.
+- `observeOccurrences(trigger, options?)` yields the occurrences of a trigger as a list. The kernel reads them about once a second and sends each read, even when nothing changed. A state that begins and ends between two reads is never seen, so treat each list as the current state, not as a log of transitions. Pass `options.limit` to keep only the newest completed, quarantined and skipped occurrences in each snapshot; pending and leased occurrences are always included. Stop observing by leaving the `for await` loop or aborting `options.signal`. Either closes the stream, and aborting ends iteration without an error.
+
+An `OccurrenceSnapshot` has the `id`, `trigger`, `kind` (`OccurrenceKind`), parsed `payload`, `schemaRevision`, `recordedAt`, `due`, `state` (`OccurrenceState`: `pending`, `leased`, `completed`, `quarantined` or `skipped`), `attempts`, lease `epoch` and `leaseExpiry`, `lastError` and `nextAttempt`. It leaves out the worker that holds the lease, the operator who last retried the occurrence, and the occurrence's effect receipts. Use `getEffectReceipt` to read a receipt.
+
+Occurrences are always recorded, read and retried in the event store's namespace, never in application scope.
+
+```typescript
+import { IEventStore, OccurrenceRecordStatus, OccurrencesNotSupported, OccurrenceState } from '@cratis/chronicle';
+
+async function placeOrder(store: IEventStore, orderId: string, signal: AbortSignal) {
+    const occurrences = store.occurrences;
+    if (!occurrences) throw new OccurrencesNotSupported();
+
+    const { id, status } = await occurrences.record('order-placed', { orderId }, `order-placed:${orderId}`);
+    if (status !== OccurrenceRecordStatus.recorded && status !== OccurrenceRecordStatus.alreadyRecorded) return;
+
+    for await (const snapshots of occurrences.observeOccurrences('order-placed', { signal })) {
+        if (snapshots.some(snapshot => snapshot.id === id && snapshot.state === OccurrenceState.completed)) return;
+    }
+}
+```
+
+## Effect receipts
 
 `eventStore.occurrences` exposes:
 
 - `getEffectReceipt(key)` returns the first durable receipt of an effect, or `undefined` when none has been recorded. It never runs the effect.
-- `recordEffectReceipt(key, outcome, response?)` records a `Refused` or `NoEvents` outcome with an optional JSON response. It returns the receipt that won and whether this attempt recorded it (`EffectReceiptStatus.recorded`) or another attempt already had (`EffectReceiptStatus.alreadyRecorded`). When another attempt won, its outcome and response are returned, not yours.
+- `recordEffectReceipt(key, outcome, response?)` records a `Refused` or `NoEvents` outcome with an optional JSON response. It returns the receipt that won and whether this attempt recorded it (`EffectReceiptStatus.recorded`) or another attempt already had (`EffectReceiptStatus.alreadyRecorded`). When another attempt won, its outcome and response are returned, not yours. Like `record`, the call is sent once and is not resent when the kernel rejects an expired token, so `alreadyRecorded` always means another call recorded the receipt first.
 
 An `EffectKey` names an effect within an occurrence, such as `reserve-stock`, together with the lease (`occurrenceId` and `epoch`) that writes the receipt. `key.value` is the stable identity the kernel stores, the same one the .NET client derives. It does not change across delivery attempts or lease epochs, so you can pass it to an external endpoint that honors idempotency keys.
 
@@ -40,6 +100,16 @@ async function refuseReservation(store: IEventStore, occurrence: string, epoch: 
 
 ## Limits and failures
 
+### Occurrences
+
+- `record`, `getOccurrence`, `retryQuarantined` and iterating `observeOccurrences` throw `OccurrencesNotSupported`, without sending anything, when the kernel has not advertised the `occurrences` capability, including when the compatibility check is skipped. They also throw it when the kernel does not implement the call.
+- `record` throws `TriggerNotValid`, before anything is sent, for a blank trigger or idempotency identity, for the `startup` and `shutdown` lifecycle triggers, and for a payload `JSON.stringify` cannot serialize, such as `undefined`, a circular object or a `BigInt`. Blank means empty or only the characters .NET counts as whitespace. The payload is stored as plaintext JSON. Keep personal data and secrets out of it.
+- `observeOccurrences` throws `TriggerNotValid` for a blank trigger and `RangeError` for a limit that is not a non-negative 32-bit integer, before it returns. A limit of 0 means no limit.
+- Aborting `options.signal` while the capability check is still pending ends iteration without an error and opens no stream. If the signal is already aborted, nothing is checked or opened.
+- A reply without an occurrence identity, an unknown ingress status, an occurrence other than the one requested, a payload that is not JSON, an unknown kind or state, a missing recorded time, and a time that is not a valid timestamp throw `TriggerNotValid`. A failed observation result throws `ChronicleCallFailed` and closes the stream.
+
+### Effect receipts
+
 - Both methods throw `EffectReceiptsNotSupported`, without sending the receipt RPC, when the kernel has not advertised the `effect-receipts` capability, including when the compatibility check is skipped. Checking the capability may contact the kernel. They also throw it when the kernel does not implement the call.
 - An `Appended` outcome can only be recorded together with the events it appended. `recordEffectReceipt` refuses it with `EffectReceiptNotValid`.
 - A blank occurrence or effect name, a lease for another occurrence, or an epoch that is negative or does not fit in a signed 64-bit integer throws `EffectReceiptNotValid` before anything is sent. Blank means empty or only the characters .NET counts as whitespace, so a key is blank in TypeScript exactly when the .NET client treats it as blank.
@@ -49,5 +119,7 @@ async function refuseReservation(store: IEventStore, occurrence: string, epoch: 
 
 ## Known gaps
 
+- The TypeScript client does not deliver occurrences yet. The three-argument `record` form relies on the kernel to refuse unregistered trigger identities with `occurrencePayloadInvalid`; the typed form refuses types that were not discovered for the store.
+- The .NET client reads and observes occurrences only inside its delivery worker and its testing package. `getOccurrence` and `observeOccurrences` are TypeScript additions over the same kernel calls.
 - The generated TypeScript decoder reads a missing first or last position as 0, which is a valid position. The TypeScript client accepts the decoded bounds; the .NET client rejects null bounds.
 - The decoder cannot distinguish an absent response string from an empty one. TypeScript treats both as no response (`undefined`).

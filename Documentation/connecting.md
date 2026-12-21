@@ -141,7 +141,7 @@ Do not keep a mutable current tenant on the shared client or in a global variabl
 
 With a handler wrapped in [`withRequestCausation`](./auditing.md#node-http-request-causation), set `namespaceResolver` to one of these exports from `@cratis/chronicle`:
 
-- `createHeaderNamespaceResolver()` reads the current `request.headers` value for `x-cratis-tenant-id` by default. Pass a custom header name as the argument. The resolver splits comma-separated or repeated values, trims them, and ignores blanks. Values are case-sensitive. One distinct namespace is accepted; multiple distinct values reject `getEventStore` with `TypeError`. No request or no nonblank value selects `Default`.
+- `createHeaderNamespaceResolver()` reads the current `request.headers` value for `x-cratis-tenant-id` by default. Pass a custom header name as the argument; an invalid HTTP field name throws `TypeError` when you create the resolver. The resolver splits comma-separated or repeated values, trims them, and ignores blanks. Values are case-sensitive. One distinct namespace is accepted; multiple distinct values reject `getEventStore` with `TypeError`. No request or no nonblank value selects `Default`.
 - `subdomainNamespaceResolver` reads the request's `Host` header, not forwarding headers. It strips the port and follows the .NET client's label-count rule: `North.region.example.com` selects `North`, and `example.com` selects `Default`. A missing request or malformed host also selects `Default`. This is not a public-suffix lookup: an IPv4 host such as `10.0.0.1` selects `10`, as in .NET.
 
 Both resolvers select a namespace; they do not authorize a tenant. The tenant header is caller-controlled. Authenticate the caller and authorize the supplied namespace, or rewrite the header before resolution using a namespace authorized for that caller. Do not trust a client-supplied host as proof of access. Verify access even when resolution would select `Default`; if a tenant is required, reject requests without a usable tenant rather than relying on the fallback.
@@ -265,6 +265,17 @@ When projections, reactors or reducers read events from another event store, the
 - A subscription with that name reads another store: `ImplicitSubscriptionIdentifierInUse`.
 - The subscription is constrained by named tags, source namespaces or pinned generation delivery, which the client cannot express: `ImplicitSubscriptionIsConstrained`.
 
+A subscription is added even when it does not listen to its event types yet; the kernel logs a warning instead of failing the registration. When you must know a subscription listens before you publish events it has to forward, wait for it:
+
+```typescript
+const readiness = await eventStore.subscriptions.waitUntilReady!('orders-from-fulfillment', 5_000);
+if (readiness !== EventStoreSubscriptionReadiness.Ready) {
+    // Wait again or retry later.
+}
+```
+
+The timeout is in milliseconds, and the kernel caps it at its configured subscription readiness timeout. A timeout of zero answers `NotReady` without checking. The answer is `Ready`, `NotReady`, or `Unknown` when the kernel is older than 19.255.0 and cannot check; `Unknown` does not mean the subscription is ready. `waitUntilReady` is optional on `IEventStoreSubscriptions` so that existing implementations keep compiling; the client's own implementation always has it.
+
 When a runtime projection registration fails, the client stops asking for its event types. Event types it already added stay on the subscription, and later registrations keep them, until the kernel tracks which client needs which event types ([Cratis/Chronicle#6547](https://github.com/Cratis/Chronicle/issues/6547)).
 
 ## Short-lived processes
@@ -294,6 +305,8 @@ Choose the registration mode with any options factory, or override it with the t
 | `Inline` (default) | Ensures the store exists and registers discovered artifacts. With the short-lived preset, only artifacts that don't require a client-hosted observer are registered. |
 | `EventTypesOnly` | Ensures the store exists and registers event types only. Provision any other artifacts separately. |
 | `AtDeployment` | Skips provisioning and artifact registration. The store and artifacts must already have been registered at deployment. |
+
+All modes discover event types and event sources locally, so appends can use declared event sources even when the kernel registration happens separately.
 
 Existing callers using `skipKeepAlive: true` or `skipKeepAlive=true` directly still get `ClientObserversRequireKeepAlive` for discovered reactors or reducers. The preset opts into omitting those observers instead. Direct registration of client-hosted reactors or reducers still requires keep-alive; host them on a separate client.
 

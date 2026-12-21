@@ -53,6 +53,10 @@ export class a_branches {
     readonly openedStore = {} as IEventStore;
     branch: BranchInformationResponse | undefined = branchInformation();
     open: BranchInformationResponse[] = [];
+    discardRehearsal: () => unknown = () => ({
+        ...succeeded,
+        Response: { ScopedNamespace: 'Default~staging', EventStoreDatabase: '', ReadModelContainers: ['accounts', 'orders'] }
+    });
     readonly branches: Branches;
 
     constructor() {
@@ -68,6 +72,7 @@ export class a_branches {
                 discardBranch: record('discardBranch', () => succeeded),
                 mergeBranch: record('mergeBranch', () => succeeded),
                 mergeRehearsal: record('mergeRehearsal', () => succeeded),
+                discardRehearsal: record('discardRehearsal', () => this.discardRehearsal()),
                 getBranch: record('getBranch', () => ({ ...succeeded, Data: this.branch })),
                 getOpenBranches: record('getOpenBranches', () => ({ ...succeeded, Data: this.open }))
             }

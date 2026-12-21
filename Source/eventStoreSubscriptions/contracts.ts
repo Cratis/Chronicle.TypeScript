@@ -47,6 +47,17 @@ export interface IEnumerableEventStoreSubscriptionDefinitionContract {
     items: EventStoreSubscriptionDefinitionContract[];
 }
 
+export interface WaitForEventStoreSubscriptions {
+    TargetEventStore: string;
+    SubscriptionIds: string[];
+    TimeoutMilliseconds: number;
+}
+
+export interface EventStoreSubscriptionsReadiness {
+    /** The subscriptions that did not listen to their event types within the wait. */
+    NotReady: string[];
+}
+
 function createBaseEmpty(): Empty {
     return {};
 }
@@ -470,6 +481,105 @@ export const IEnumerableEventStoreSubscriptionDefinitionMessage: MessageFns<IEnu
     }
 };
 
+export const WaitForEventStoreSubscriptionsMessage: MessageFns<WaitForEventStoreSubscriptions> = {
+    encode(message: WaitForEventStoreSubscriptions, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+        if (message.TargetEventStore !== '') {
+            writer.uint32(10).string(message.TargetEventStore);
+        }
+        for (const subscriptionId of message.SubscriptionIds) {
+            writer.uint32(18).string(subscriptionId);
+        }
+        if (message.TimeoutMilliseconds !== 0) {
+            writer.uint32(24).int32(message.TimeoutMilliseconds);
+        }
+        return writer;
+    },
+    decode(input: BinaryReader | Uint8Array, length?: number): WaitForEventStoreSubscriptions {
+        const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+        const end = length === undefined ? reader.len : reader.pos + length;
+        const message = WaitForEventStoreSubscriptionsMessage.fromPartial({});
+        while (reader.pos < end) {
+            const tag = reader.uint32();
+            switch (tag) {
+                case 10:
+                    message.TargetEventStore = reader.string();
+                    continue;
+                case 18:
+                    message.SubscriptionIds.push(reader.string());
+                    continue;
+                case 24:
+                    message.TimeoutMilliseconds = reader.int32();
+                    continue;
+            }
+            if ((tag & 7) === 4 || tag === 0) {
+                break;
+            }
+            reader.skip(tag & 7);
+        }
+        return message;
+    },
+    fromJSON(object: unknown): WaitForEventStoreSubscriptions {
+        const value = object as { TargetEventStore?: unknown; SubscriptionIds?: unknown[]; TimeoutMilliseconds?: unknown };
+        return {
+            TargetEventStore: typeof value.TargetEventStore === 'string' ? value.TargetEventStore : '',
+            SubscriptionIds: Array.isArray(value.SubscriptionIds) ? value.SubscriptionIds.map(_ => String(_)) : [],
+            TimeoutMilliseconds: typeof value.TimeoutMilliseconds === 'number' ? value.TimeoutMilliseconds : 0
+        };
+    },
+    toJSON(message: WaitForEventStoreSubscriptions): unknown {
+        return { ...message };
+    },
+    create(base?: DeepPartial<WaitForEventStoreSubscriptions>): WaitForEventStoreSubscriptions {
+        return WaitForEventStoreSubscriptionsMessage.fromPartial(base ?? {});
+    },
+    fromPartial(object: DeepPartial<WaitForEventStoreSubscriptions>): WaitForEventStoreSubscriptions {
+        return {
+            TargetEventStore: object.TargetEventStore ?? '',
+            SubscriptionIds: object.SubscriptionIds?.map(_ => _) ?? [],
+            TimeoutMilliseconds: object.TimeoutMilliseconds ?? 0
+        };
+    }
+};
+
+export const EventStoreSubscriptionsReadinessMessage: MessageFns<EventStoreSubscriptionsReadiness> = {
+    encode(message: EventStoreSubscriptionsReadiness, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+        for (const subscriptionId of message.NotReady) {
+            writer.uint32(10).string(subscriptionId);
+        }
+        return writer;
+    },
+    decode(input: BinaryReader | Uint8Array, length?: number): EventStoreSubscriptionsReadiness {
+        const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+        const end = length === undefined ? reader.len : reader.pos + length;
+        const message: EventStoreSubscriptionsReadiness = { NotReady: [] };
+        while (reader.pos < end) {
+            const tag = reader.uint32();
+            if (tag === 10) {
+                message.NotReady.push(reader.string());
+                continue;
+            }
+            if ((tag & 7) === 4 || tag === 0) {
+                break;
+            }
+            reader.skip(tag & 7);
+        }
+        return message;
+    },
+    fromJSON(object: unknown): EventStoreSubscriptionsReadiness {
+        const value = object as { NotReady?: unknown[] };
+        return { NotReady: Array.isArray(value.NotReady) ? value.NotReady.map(_ => String(_)) : [] };
+    },
+    toJSON(message: EventStoreSubscriptionsReadiness): unknown {
+        return { NotReady: message.NotReady };
+    },
+    create(base?: DeepPartial<EventStoreSubscriptionsReadiness>): EventStoreSubscriptionsReadiness {
+        return EventStoreSubscriptionsReadinessMessage.fromPartial(base ?? {});
+    },
+    fromPartial(object: DeepPartial<EventStoreSubscriptionsReadiness>): EventStoreSubscriptionsReadiness {
+        return { NotReady: object.NotReady?.map(_ => _) ?? [] };
+    }
+};
+
 export const EventStoreSubscriptionsDefinition = {
     name: 'EventStoreSubscriptions',
     fullName: 'Cratis.Chronicle.Contracts.Observation.EventStoreSubscriptions.EventStoreSubscriptions',
@@ -497,6 +607,14 @@ export const EventStoreSubscriptionsDefinition = {
             responseType: EmptyMessage,
             responseStream: false,
             options: {}
+        },
+        waitUntilReady: {
+            name: 'WaitUntilReady',
+            requestType: WaitForEventStoreSubscriptionsMessage,
+            requestStream: false,
+            responseType: EventStoreSubscriptionsReadinessMessage,
+            responseStream: false,
+            options: {}
         }
     }
 } as const;
@@ -508,6 +626,10 @@ export interface EventStoreSubscriptionsClient<CallOptionsExt = {}> {
         options?: CallOptions & CallOptionsExt
     ): Promise<IEnumerableEventStoreSubscriptionDefinitionContract>;
     remove(request: DeepPartial<RemoveEventStoreSubscriptions>, options?: CallOptions & CallOptionsExt): Promise<Empty>;
+    waitUntilReady(
+        request: DeepPartial<WaitForEventStoreSubscriptions>,
+        options?: CallOptions & CallOptionsExt
+    ): Promise<EventStoreSubscriptionsReadiness>;
 }
 
 export interface EventStoreSubscriptionsServiceImplementation<CallContextExt = {}> {
@@ -517,6 +639,10 @@ export interface EventStoreSubscriptionsServiceImplementation<CallContextExt = {
         context: CallContext & CallContextExt
     ): Promise<DeepPartial<IEnumerableEventStoreSubscriptionDefinitionContract>>;
     remove(request: RemoveEventStoreSubscriptions, context: CallContext & CallContextExt): Promise<DeepPartial<Empty>>;
+    waitUntilReady(
+        request: WaitForEventStoreSubscriptions,
+        context: CallContext & CallContextExt
+    ): Promise<DeepPartial<EventStoreSubscriptionsReadiness>>;
 }
 
 type Builtin = Date | Function | Uint8Array | string | number | boolean | bigint | undefined;

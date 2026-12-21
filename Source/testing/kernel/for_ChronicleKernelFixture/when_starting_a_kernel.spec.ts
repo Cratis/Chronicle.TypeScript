@@ -2,7 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { describe, expect, it } from 'vitest';
-import { DefaultKernelImage, startChronicleKernelFixture } from '../ChronicleKernelFixture.js';
+import { startChronicleKernelFixture } from '../ChronicleKernelFixture.js';
 import { a_fixture_environment, startedConnectionString } from './given/a_fixture_environment.fixture.js';
 
 describe('when starting a kernel', () => {
@@ -16,11 +16,12 @@ describe('when starting a kernel', () => {
         await fixture.stop();
         await fixture.stop();
 
-        expect(given.launcher).toHaveBeenCalledWith({ image: DefaultKernelImage, startupTimeoutMs: 120_000 });
+        const image = 'cratis/chronicle:19.251.0-development';
+        expect(given.launcher).toHaveBeenCalledWith({ image, startupTimeoutMs: 120_000 });
         expect(given.createClient).toHaveBeenCalledWith(startedConnectionString, clientOptions);
         expect(given.getEventStore).toHaveBeenCalledWith('Orders', 'tenant');
         expect(fixture.eventStore).toBe(given.eventStore);
-        expect(given.steps).toEqual([`start ${DefaultKernelImage}`, `connect ${startedConnectionString}`, 'open Orders', 'dispose client', 'stop kernel']);
+        expect(given.steps).toEqual([`start ${image}`, `connect ${startedConnectionString}`, 'open Orders', 'dispose client', 'stop kernel']);
     });
 
     it('should stop the kernel even when disposing the client fails', async () => {

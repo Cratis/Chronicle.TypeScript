@@ -4,6 +4,7 @@
 import { ensureCommandResponse, ensureQuerySuccess } from '../connection/callResults.js';
 import type { FederationCallOptions } from './FederationCallOptions.js';
 import type { FederationCertificateInformation } from './FederationCertificateInformation.js';
+import type { FederationDialOptions } from './FederationDialOptions.js';
 import { FederationEnrollmentCode } from './FederationEnrollmentCode.js';
 import type { FederationEnrollmentInformation } from './FederationEnrollmentInformation.js';
 import type { FederationEnrollmentStatus } from './FederationEnrollmentStatus.js';
@@ -44,6 +45,19 @@ export class FederationEnrollments implements IFederationEnrollments {
             endpoint: redemption.Endpoint,
             alreadyEnrolled: redemption.AlreadyEnrolled
         };
+    }
+
+    /** @inheritdoc */
+    async configureDial(eventStore: string, logicalSource: string, options?: FederationDialOptions): Promise<void> {
+        const { namespace = 'Default', serve = true, serveEventTypes = [] } = options ?? {};
+        await callFederation('configure federation dial', this._service, options, (service, callOptions) =>
+            service.configureFederationDial({
+                EventStore: eventStore,
+                Namespace: namespace,
+                LogicalSource: logicalSource,
+                Serve: serve,
+                ServeEventTypes: [...serveEventTypes]
+            }, callOptions));
     }
 
     /** @inheritdoc */

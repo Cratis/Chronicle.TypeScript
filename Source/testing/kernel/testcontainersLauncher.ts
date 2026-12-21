@@ -31,12 +31,30 @@ declare class ContainerBuilder {
     withExtraHosts(hosts: { host: string; ipAddress: string }[]): ContainerBuilder;
     withWaitStrategy(strategy: unknown): ContainerBuilder;
     withStartupTimeout(ms: number): ContainerBuilder;
+    protected containerCreated?(id: string): Promise<void>;
     start(): Promise<StartedContainer>;
 }
 
 interface Testcontainers {
     GenericContainer: typeof ContainerBuilder;
     Wait: { forHttp(path: string, port: number): { usingTls(): { allowInsecure(): unknown } } };
+    getContainerRuntimeClient?(): Promise<{
+        container: { getById(id: string): { remove(options: { force: boolean; v: boolean }): Promise<unknown> } };
+    }>;
+}
+
+async function removeFailedContainer(id: string, testcontainers: Testcontainers, load: ModuleLoader): Promise<void> {
+    // Early Testcontainers 10 releases only export the runtime client from this submodule.
+    const runtime = testcontainers.getContainerRuntimeClient ?? (
+        await load('testcontainers/build/container-runtime/index.js') as Required<Pick<Testcontainers, 'getContainerRuntimeClient'>>
+    ).getContainerRuntimeClient;
+    const { container } = await runtime();
+    try {
+        await container.getById(id).remove({ force: true, v: true });
+    } catch (error) {
+        // Testcontainers already tries to remove the container when its health wait fails.
+        if ((error as { statusCode?: unknown } | undefined)?.statusCode !== 404) throw error;
+    }
 }
 
 function isMissingModule(error: unknown): boolean {
@@ -62,6 +80,8 @@ export function testcontainersLauncher(environmentVariable: string, load: Module
 
         const { GenericContainer, Wait } = testcontainers;
         class LoopbackKernelContainer extends GenericContainer {
+            #containerId?: string;
+
             constructor(image: string) {
                 super(image);
                 this.withExposedPorts(KernelPort);
@@ -70,6 +90,25 @@ export function testcontainersLauncher(environmentVariable: string, load: Module
                 this.hostConfig.PortBindings = {
                     [`${KernelPort}/tcp`]: [{ HostIp: '127.0.0.1', HostPort: '0' }]
                 };
+            }
+
+            protected override async containerCreated(id: string): Promise<void> {
+                this.#containerId = id;
+            }
+
+            override async start(): Promise<StartedContainer> {
+                try {
+                    return await super.start();
+                } catch (error) {
+                    if (this.#containerId) {
+                        try {
+                            await removeFailedContainer(this.#containerId, testcontainers, load);
+                        } catch {
+                            throw new Error('Failed to start and remove the Chronicle kernel container', { cause: error });
+                        }
+                    }
+                    throw error;
+                }
             }
         }
 

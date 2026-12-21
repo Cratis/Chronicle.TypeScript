@@ -15,10 +15,10 @@ export interface ChronicleKernelFixtureOptions {
     /** The environment variable holding an already-running kernel's connection string. Defaults to `CHRONICLE_INTEGRATION_CONNECTION_STRING`. */
     readonly connectionStringEnvironmentVariable?: string;
 
-    /** The kernel image started when no connection string is given. Defaults to `cratis/chronicle:latest-development`. */
+    /** The kernel image started when no connection string is given. Defaults to {@link DefaultKernelImage}. */
     readonly image?: string;
 
-    /** How long a started kernel may take to report healthy. Defaults to 120 seconds. */
+    /** Timeout for opening the event store, and a separate timeout for a started kernel's health check. Defaults to 120 seconds per phase. */
     readonly startupTimeoutMs?: number;
 
     /** Starts the kernel when no connection string is given. Defaults to a launcher using the optional `testcontainers` package. */

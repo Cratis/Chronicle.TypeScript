@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { ClientError, Status } from 'nice-grpc-common';
 import { createLogger } from '../logging/createLogger.js';
 import { ChronicleConnection } from '../connection/index.js';
 import { mergeNamedTags } from '../events/mergeNamedTags.js';
@@ -11,8 +12,12 @@ import { EventStoreSubscriptionBuilder } from './EventStoreSubscriptionBuilder.j
 import type { EventStoreSubscriptionDefinitionContract } from './contracts.js';
 import { EventStoreSubscriptionDefinition, type EventStoreSubscriptionConstraint } from './EventStoreSubscriptionDefinition.js';
 import { EventStoreSubscriptionId } from './EventStoreSubscriptionId.js';
+import { EventStoreSubscriptionReadiness } from './EventStoreSubscriptionReadiness.js';
 import { IEventStoreSubscriptionBuilder } from './IEventStoreSubscriptionBuilder.js';
 import { prepareFilteredSubscription, type IEventStoreSubscriptions } from './IEventStoreSubscriptions.js';
+
+/** The longest readiness wait the wire carries: a signed 32-bit number of milliseconds. */
+const maxTimeoutMilliseconds = 2_147_483_647;
 
 /**
  * Represents an implementation of {@link IEventStoreSubscriptions}.
@@ -102,6 +107,19 @@ export class EventStoreSubscriptions implements IEventStoreSubscriptions {
     }
 
     /** @inheritdoc */
+    async waitUntilReady(subscriptionId: EventStoreSubscriptionId | string, timeoutMs: number): Promise<EventStoreSubscriptionReadiness> {
+        const id = typeof subscriptionId === 'string' ? subscriptionId : subscriptionId.value;
+        const request = { TargetEventStore: this._targetEventStore, SubscriptionIds: [id], TimeoutMilliseconds: readinessTimeout(timeoutMs) };
+        try {
+            const readiness = await this._connection.eventStoreSubscriptions.waitUntilReady(request);
+            return readiness.NotReady.includes(id) ? EventStoreSubscriptionReadiness.NotReady : EventStoreSubscriptionReadiness.Ready;
+        } catch (error) {
+            if (error instanceof ClientError && error.code === Status.UNIMPLEMENTED) return EventStoreSubscriptionReadiness.Unknown;
+            throw error;
+        }
+    }
+
+    /** @inheritdoc */
     async getAll(): Promise<EventStoreSubscriptionDefinition[]> {
         const response = await this._connection.eventStoreSubscriptions.getSubscriptions({
             TargetEventStore: this._targetEventStore
@@ -123,6 +141,11 @@ export class EventStoreSubscriptions implements IEventStoreSubscriptions {
             );
         });
     }
+}
+
+function readinessTimeout(timeoutMs: number): number {
+    if (Number.isNaN(timeoutMs)) throw new RangeError('The timeout to wait for a subscription to be ready must be a number of milliseconds.');
+    return Math.trunc(Math.min(Math.max(timeoutMs, 0), maxTimeoutMilliseconds));
 }
 
 function supportsSubscriptionFilters(kernelVersion?: string): boolean {

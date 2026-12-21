@@ -15,8 +15,8 @@ import { testcontainersLauncher, type ModuleLoader } from './testcontainersLaunc
 /** The environment variable the integration specifications of this repository already use. */
 export const DefaultConnectionStringEnvironmentVariable = 'CHRONICLE_INTEGRATION_CONNECTION_STRING';
 
-/** The image started when no kernel is given, matching the Chronicle .NET integration fixture. */
-export const DefaultKernelImage = 'cratis/chronicle:latest-development';
+/** The image started when no kernel is given, matching the primary Chronicle integration CI service. */
+export const DefaultKernelImage = 'cratis/chronicle:19.251.0-development';
 
 const defaultStartupTimeoutMs = 120_000;
 
@@ -118,19 +118,32 @@ async function settle(step: () => Promise<unknown>): Promise<PromiseSettledResul
     return outcome;
 }
 
+async function openEventStoreWithin(startup: Promise<IEventStore>, timeoutMs: number): Promise<IEventStore> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Timed out opening the Chronicle kernel fixture event store after ${timeoutMs} ms`)), timeoutMs);
+    });
+    try {
+        return await Promise.race([startup, timeout]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 /** @internal Starts a fixture with explicit dependencies; {@link ChronicleKernelFixture.start} supplies the real ones. */
 export async function startChronicleKernelFixture(
     options: ChronicleKernelFixtureOptions,
     dependencies: ChronicleKernelFixtureDependencies): Promise<ChronicleKernelFixture> {
     const environmentVariable = options.connectionStringEnvironmentVariable ?? DefaultConnectionStringEnvironmentVariable;
     const configured = options.connectionString || dependencies.environment[environmentVariable] || undefined;
+    const startupTimeoutMs = options.startupTimeoutMs ?? defaultStartupTimeoutMs;
 
     let container: KernelContainer | undefined;
     if (!configured) {
         const launch = options.launcher ?? testcontainersLauncher(environmentVariable, dependencies.loadModule);
         container = await launch({
             image: options.image ?? DefaultKernelImage,
-            startupTimeoutMs: options.startupTimeoutMs ?? defaultStartupTimeoutMs
+            startupTimeoutMs
         });
     }
 
@@ -139,7 +152,7 @@ export async function startChronicleKernelFixture(
         const connectionString = configured ?? container!.connectionString;
         client = dependencies.createClient(connectionString, options.client);
         const storeName = options.eventStore ?? `IntegrationSpecs${randomUUID().replaceAll('-', '').slice(0, 12)}`;
-        const eventStore = await client.getEventStore(storeName, options.namespace);
+        const eventStore = await openEventStoreWithin(client.getEventStore(storeName, options.namespace), startupTimeoutMs);
         return new ChronicleKernelFixture(connectionString, client, eventStore, container);
     } catch (error) {
         try {

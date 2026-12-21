@@ -24,6 +24,16 @@ export class DefaultClientArtifactsProvider implements IClientArtifactsProvider 
     constructor(private readonly discoverer: TypeDiscoverer) {}
 
     /** @inheritdoc */
+    get triggers(): Constructor[] {
+        return this.discoverer.getTypesByDecoratorType(DecoratorType.Trigger);
+    }
+
+    /** @inheritdoc */
+    get occurrenceHandlers(): Constructor[] {
+        return this.discoverer.getTypesByDecoratorType(DecoratorType.OccurrenceHandler);
+    }
+
+    /** @inheritdoc */
     get eventTypes(): Constructor[] {
         return this.discoverer.getTypesByDecoratorType(DecoratorType.EventType);
     }
