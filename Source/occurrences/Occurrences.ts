@@ -1,0 +1,155 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import {
+    EffectOutcome as ContractEffectOutcome,
+    EffectReceiptStatus as ContractEffectReceiptStatus,
+    type EffectReceipt as ContractEffectReceipt,
+    type EffectReceiptRecordResponse,
+    type OccurrencesClient
+} from '@cratis/chronicle.contracts';
+import { ClientError, Status } from 'nice-grpc-common';
+import { ensureCommandResponse, ensureQuerySuccess } from '../connection/callResults.js';
+import { Appended } from './Appended.js';
+import { EffectKey } from './EffectKey.js';
+import type { EffectOutcome } from './EffectOutcome.js';
+import type { EffectReceipt } from './EffectReceipt.js';
+import { EffectReceiptNotValid } from './EffectReceiptNotValid.js';
+import { EffectReceiptResponseTooLarge } from './EffectReceiptResponseTooLarge.js';
+import type { EffectReceiptResult } from './EffectReceiptResult.js';
+import { EffectReceiptsNotSupported } from './EffectReceiptsNotSupported.js';
+import { EffectReceiptStatus } from './EffectReceiptStatus.js';
+import type { IOccurrences } from './IOccurrences.js';
+import { NoEvents } from './NoEvents.js';
+import { Refused } from './Refused.js';
+
+/** The kernel capability that advertises effect receipts. */
+export const effectReceiptsCapability = 'effect-receipts';
+
+const maximumResponseBytes = 64 * 1024;
+
+/** The part of a Chronicle connection the occurrences service uses. */
+export interface OccurrencesConnection {
+    readonly occurrences: Pick<OccurrencesClient, 'getEffectReceipt' | 'recordEffectReceipt'>;
+    hasKernelCapability(capability: string): Promise<boolean>;
+}
+
+/** Represents an implementation of {@link IOccurrences} for one event store and namespace. */
+export class Occurrences implements IOccurrences {
+    /**
+     * Creates a new {@link Occurrences}.
+     * @param _eventStore - The event store the receipts belong to.
+     * @param _namespace - The namespace the receipts belong to.
+     * @param _connection - The Chronicle connection.
+     */
+    constructor(
+        private readonly _eventStore: string,
+        private readonly _namespace: string,
+        private readonly _connection: OccurrencesConnection
+    ) {}
+
+    /** @inheritdoc */
+    async getEffectReceipt(key: EffectKey): Promise<EffectReceipt | undefined> {
+        toContract(key);
+        await this.requireSupport();
+        const receipt = ensureQuerySuccess('Occurrences.GetEffectReceipt', await this.call(() => this._connection.occurrences.getEffectReceipt({
+            EventStore: this._eventStore,
+            Namespace: this._namespace,
+            OccurrenceId: key.occurrence,
+            EffectKey: key.name
+        })));
+
+        // Query envelopes normalize an absent receipt to its empty wire shape.
+        return receipt === undefined || receipt.Id === '' ? undefined : toClient(key, receipt);
+    }
+
+    /** @inheritdoc */
+    async recordEffectReceipt(key: EffectKey, outcome: EffectOutcome, response?: unknown): Promise<EffectReceiptResult> {
+        const receipt = toContract(key, response);
+        if (!(outcome instanceof NoEvents) && !(outcome instanceof Refused)) {
+            throw new EffectReceiptNotValid('Receipt-only recording accepts NoEvents or Refused, never Appended.');
+        }
+        await this.requireSupport();
+        const result = ensureCommandResponse('Occurrences.RecordEffectReceipt', await this.call(() => this._connection.occurrences.recordEffectReceipt({
+            EventStore: this._eventStore,
+            Namespace: this._namespace,
+            EffectReceipt: receipt,
+            Outcome: outcome instanceof Refused ? ContractEffectOutcome.Refused : ContractEffectOutcome.NoEvents,
+            Reasons: outcome instanceof Refused ? [...outcome.reasons] : []
+        })));
+
+        return { status: toStatus(result.Status), receipt: toClient(key, result.Receipt) };
+    }
+
+    private async requireSupport(): Promise<void> {
+        if (!await this._connection.hasKernelCapability(effectReceiptsCapability)) throw new EffectReceiptsNotSupported();
+    }
+
+    private async call<T>(action: () => Promise<T>): Promise<T> {
+        try {
+            return await action();
+        } catch (error) {
+            if (error instanceof ClientError && error.code === Status.UNIMPLEMENTED) throw new EffectReceiptsNotSupported();
+            throw error;
+        }
+    }
+}
+
+function toContract(key: EffectKey, response?: unknown): ContractEffectReceipt {
+    requireValidKey(key);
+    return { OccurrenceId: key.occurrence, EffectKey: key.name, Epoch: key.writtenBy.epoch, Response: serializeResponse(response) };
+}
+
+function requireValidKey(key: EffectKey): void {
+    const named = key.occurrence.trim() !== '' && key.name.trim() !== '';
+    if (!named || key.writtenBy.occurrenceId !== key.occurrence) {
+        throw new EffectReceiptNotValid('The occurrence and effect name must be specified and the writing lease must identify that occurrence.');
+    }
+    if (key.writtenBy.epoch < 0n) throw new EffectReceiptNotValid('The lease epoch must not be negative.');
+}
+
+function serializeResponse(response: unknown): string {
+    if (response === undefined) return '';
+    const json = JSON.stringify(response);
+    if (json === undefined) throw new EffectReceiptNotValid('The response must be serializable as JSON.');
+    if (Buffer.byteLength(json, 'utf8') > maximumResponseBytes) throw new EffectReceiptResponseTooLarge();
+    return json;
+}
+
+function toStatus(status: ContractEffectReceiptStatus): EffectReceiptStatus {
+    switch (status) {
+        case ContractEffectReceiptStatus.EFFECT_RECEIPT_STATUS_Recorded: return EffectReceiptStatus.recorded;
+        case ContractEffectReceiptStatus.EFFECT_RECEIPT_STATUS_AlreadyRecorded: return EffectReceiptStatus.alreadyRecorded;
+        default: throw new EffectReceiptNotValid('The kernel returned an unknown receipt status.');
+    }
+}
+
+function toClient(key: EffectKey, receipt: EffectReceiptRecordResponse | undefined): EffectReceipt {
+    if (!identifies(key, receipt)) {
+        throw new EffectReceiptNotValid('The returned receipt does not identify the requested effect.');
+    }
+    const writtenBy = { occurrenceId: receipt.OccurrenceId, epoch: receipt.Epoch };
+
+    return {
+        key: new EffectKey(key.occurrence, key.name, writtenBy),
+        outcome: toOutcome(receipt),
+        response: receipt.Response === '' ? undefined : JSON.parse(receipt.Response),
+        writtenBy,
+        recordedAt: new Date(receipt.RecordedAt?.Value ?? 0)
+    };
+}
+
+function identifies(key: EffectKey, receipt: EffectReceiptRecordResponse | undefined): receipt is EffectReceiptRecordResponse {
+    return receipt !== undefined && receipt.Id === key.value && receipt.OccurrenceId === key.occurrence && receipt.Epoch >= 0n;
+}
+
+function toOutcome(receipt: EffectReceiptRecordResponse): EffectOutcome {
+    switch (receipt.Outcome) {
+        case ContractEffectOutcome.Appended:
+            if (receipt.EventSequenceId === '') break;
+            return new Appended(receipt.EventSequenceId, receipt.FirstSequenceNumber, receipt.LastSequenceNumber);
+        case ContractEffectOutcome.NoEvents: return new NoEvents();
+        case ContractEffectOutcome.Refused: return new Refused([...receipt.Reasons]);
+    }
+    throw new EffectReceiptNotValid('The kernel returned an unknown or incomplete outcome.');
+}

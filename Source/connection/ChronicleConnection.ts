@@ -24,6 +24,7 @@ import {
     MaterializedReadModelsDefinition,
     MultiplexedObservationDefinition,
     NamespacesDefinition,
+    OccurrencesDefinition,
     ObserversDefinition,
     PatternsDefinition,
     ProjectionsDefinition,
@@ -277,6 +278,10 @@ export class ChronicleConnection implements ChronicleServices {
         return this._services.webhooks;
     }
 
+    get occurrences() {
+        return this._services.occurrences;
+    }
+
     get eventSeeding() {
         return this._services.eventSeeding;
     }
@@ -459,6 +464,7 @@ export class ChronicleConnection implements ChronicleServices {
             jobs: factory.create(JobsDefinition, this._channel),
             patterns: factory.create(PatternsDefinition, this._channel),
             webhooks: factory.create(WebhooksDefinition, this._channel),
+            occurrences: factory.create(OccurrencesDefinition, this._channel),
             eventSeeding: factory.create(EventSeedingDefinition, this._channel),
             server: factory.create(ServerDefinition, this._channel),
             compliance: factory.create(ComplianceDefinition as any, this._channel) as any,

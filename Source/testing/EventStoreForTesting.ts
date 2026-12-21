@@ -16,6 +16,7 @@ import type { IReadModels } from '../readModels/IReadModels.js';
 import type { IUnitOfWorkManager } from '../transactions/IUnitOfWorkManager.js';
 import type { IPatterns } from '../patterns/index.js';
 import type { IJobs } from '../jobs/IJobs.js';
+import type { IOccurrences } from '../occurrences/IOccurrences.js';
 import type { IWebhooks } from '../webhooks/IWebhooks.js';
 import type { IEventStoreSubscriptions } from '../eventStoreSubscriptions/IEventStoreSubscriptions.js';
 import type { IEventSeeding } from '../seeding/IEventSeeding.js';
@@ -85,6 +86,7 @@ export class EventStoreForTesting implements IEventStore {
     get unitOfWorkManager(): IUnitOfWorkManager { throw new UnsupportedEventStoreOperation('unitOfWorkManager', 'Transactions require a kernel.'); }
     get patterns(): IPatterns { throw new UnsupportedEventStoreOperation('patterns', kernelOnly); }
     get jobs(): IJobs { throw new UnsupportedEventStoreOperation('jobs', kernelOnly); }
+    get occurrences(): IOccurrences { throw new UnsupportedEventStoreOperation('occurrences', kernelOnly); }
     get webhooks(): IWebhooks { throw new UnsupportedEventStoreOperation('webhooks', kernelOnly); }
     get subscriptions(): IEventStoreSubscriptions { throw new UnsupportedEventStoreOperation('subscriptions', kernelOnly); }
     get seeding(): IEventSeeding { throw new UnsupportedEventStoreOperation('seeding', kernelOnly); }

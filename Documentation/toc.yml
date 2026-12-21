@@ -24,6 +24,8 @@
       href: sinks.md
     - name: Jobs
       href: jobs.md
+    - name: Occurrences
+      href: occurrences.md
     - name: Behavior Patterns
       href: patterns.md
     - name: Webhooks

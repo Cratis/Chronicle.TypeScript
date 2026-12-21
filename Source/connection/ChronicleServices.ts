@@ -16,6 +16,7 @@ import type {
     JobsClient,
     MaterializedReadModelsClient,
     NamespacesClient,
+    OccurrencesClient,
     ObserversClient,
     PatternsClient,
     ProjectionsClient,
@@ -55,6 +56,7 @@ export interface ChronicleServices {
     jobs: JobsClient;
     patterns: PatternsClient;
     webhooks: WebhooksClient;
+    occurrences: OccurrencesClient;
     eventSeeding: EventSeedingClient;
     server: ServerClient;
     compliance: ComplianceClient;
