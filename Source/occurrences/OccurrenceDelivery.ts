@@ -83,7 +83,7 @@ export class OccurrenceDelivery {
             .map(([triggerType, handler]) => ({ trigger: this._triggers.get(triggerType).Id, triggerType, handler }));
     }
 
-    /** Stops the workers permanently, including workers that registration has not started yet. */
+    /** Stops ordinary workers permanently; shared lifecycle workers belong to the activation. */
     dispose(): void {
         this._disposed = true;
         this._workers?.dispose();

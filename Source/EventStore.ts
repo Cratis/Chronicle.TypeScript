@@ -387,6 +387,11 @@ export class EventStore implements IEventStore {
         }
     }
 
+    /** @internal Stops ordinary occurrence delivery when this handle is evicted. */
+    stopOccurrenceDelivery(): void {
+        this._occurrences.stopDelivery();
+    }
+
     /** Stops the store's long-lived observations when the client is disposed. */
     disposeObservations(): void {
         (this.reactors as Reactors).dispose();

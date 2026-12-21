@@ -151,10 +151,15 @@ export class Occurrences implements IOccurrences {
         return this._delivery.start();
     }
 
+    /** @internal Stops this handle's ordinary delivery without ending the shared activation. */
+    stopDelivery(): void {
+        this._delivery.dispose();
+    }
+
     /** @internal Stops delivering to handlers permanently. */
     dispose(): void {
         this._disposal.abort();
-        this._delivery.dispose();
+        this.stopDelivery();
     }
 
     /** @inheritdoc */
