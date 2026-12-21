@@ -39,6 +39,72 @@ RUNTIME_INVALID_ERRORS = {
 
 BODY_SNIPPETS = {
     "get-started/client-flow": "",
+    # The site-concepts snippets reuse the page's event names, so each is checked inside its own function scope.
+    "site-concepts/event-store/lending-service": "",
+    "site-concepts/event-store/book-history-reader": """
+        @eventType()
+        class BookBorrowed {
+            @field(String) member = '';
+        }
+    """,
+    "site-concepts/event-sourcing/events": "",
+    "site-concepts/event-sourcing/account-service": """
+        @eventType()
+        class WithdrawalMade {
+            @field(Number) amount: number;
+            constructor(amount: number) { this.amount = amount; }
+        }
+    """,
+    "site-concepts/projections-and-read-models/events": "",
+    "site-concepts/projections-and-read-models/model-bound": """
+        @eventType()
+        class BookRegistered {
+            @field(String) title = '';
+            @field(String) isbn = '';
+        }
+
+        @eventType()
+        class BookBorrowed {
+            @field(String) memberName = '';
+        }
+
+        @eventType()
+        class BookReturned {
+        }
+    """,
+    "site-concepts/projections-and-read-models/fluent-projection": """
+        @eventType()
+        class BookRegistered {
+            @field(String) title = '';
+            @field(String) isbn = '';
+        }
+
+        @eventType()
+        class BookBorrowed {
+            @field(String) memberName = '';
+        }
+
+        @eventType()
+        class BookReturned {
+        }
+
+        class BookStatus {
+            id = '';
+            @field(String) title: string | null = null;
+            @field(String) isbn: string | null = null;
+            isBorrowed = false;
+            @field(String) borrowedBy: string | null = null;
+        }
+    """,
+    "site-concepts/projections-and-read-models/reducer": "",
+    "site-concepts/projections-and-read-models/get-instance": """
+        class BookStatus {
+            title = '';
+            isBorrowed = false;
+            borrowedBy: string | null = null;
+        }
+        const bookId = 'book-42';
+    """,
     "concepts/observers/remove": "",
     "patterns/querying/now": "",
     "patterns/querying/at-a-moment": "",
