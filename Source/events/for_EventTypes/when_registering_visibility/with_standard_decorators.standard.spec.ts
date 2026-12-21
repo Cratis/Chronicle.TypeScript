@@ -9,7 +9,7 @@ import { publishTo } from '../../../sinks/index.js';
 import * as events from '../../index.js';
 
 describe('when registering event types with and without public visibility', () => {
-    it('should send public visibility for public declarations, foreign events and opted-in events owned by the publishing store', async () => {
+    it('should send public visibility for public declarations and events declared for an event store', async () => {
         @events.eventType()
         @events.publicEvent
         class OrderShipped {}
@@ -41,7 +41,7 @@ describe('when registering event types with and without public visibility', () =
         expect(registerEventTypes.mock.calls[0][0].Types.map(type => [type.Type?.Id, type.Visibility])).toEqual([
             ['OrderShipped', EventTypeVisibility.Public],
             ['OrderDelivered', EventTypeVisibility.Public],
-            ['OrderPlaced', EventTypeVisibility.Private],
+            ['OrderPlaced', EventTypeVisibility.Public],
             ['OrderReshipped', EventTypeVisibility.Private],
             ['OrderImported', EventTypeVisibility.Public]
         ]);

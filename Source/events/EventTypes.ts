@@ -192,10 +192,8 @@ export class EventTypes implements IEventTypes {
 }
 
 function registrationVisibility(type: Constructor, eventStore: string): EventTypeVisibility {
-    const declaredStore = getEventStoreFor(type);
-    if (declaredStore !== undefined && declaredStore !== eventStore) {
-        return EventTypeVisibility.Public;
-    }
+    // Like .NET EventTypeDescriptor: a type declared for an event store, this one or another, is shared across stores.
+    if (getEventStoreFor(type) !== undefined) return EventTypeVisibility.Public;
 
     const publishingStore = getPublishingSequenceFor(type) === undefined ? undefined : eventStore;
     return isPublicEventType(type, publishingStore) ? EventTypeVisibility.Public : EventTypeVisibility.Private;

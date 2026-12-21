@@ -71,7 +71,9 @@ describe.skipIf(!connectionString && !process.env.CI)('when appending to event s
     const storeName = `Sequenced${randomUUID().replaceAll('-', '').slice(0, 12)}`;
     let client: ChronicleClient;
     let store: IEventStore;
-    let outbox: IEventSequence;
+    // Not the outbox: the kernel refuses private event types there and public ones on the event log, and these
+    // cases append the same event types to both sequences.
+    let otherSequence: IEventSequence;
 
     beforeAll(async () => {
         client = new ChronicleClient(ChronicleOptions.fromConnectionString(connectionString!, {
@@ -79,7 +81,7 @@ describe.skipIf(!connectionString && !process.env.CI)('when appending to event s
             clientArtifactsProvider: artifacts
         }));
         store = await client.getEventStore(storeName);
-        outbox = store.getEventSequence(new EventSequenceId('outbox'));
+        otherSequence = store.getEventSequence(new EventSequenceId('constraint-scope'));
     });
 
     afterAll(() => client?.dispose());
@@ -91,14 +93,14 @@ describe.skipIf(!connectionString && !process.env.CI)('when appending to event s
         rejected.constraintViolations[0].constraintId.should.equal('UniqueHandleOnEventLog');
     });
 
-    it('neither validates nor claims an event-log constraint in the outbox', async () => {
+    it('neither validates nor claims an event-log constraint in another sequence', async () => {
         (await store.eventLog.append(randomUUID(), handle('grace'))).isSuccess.should.be.true;
-        (await outbox.append(randomUUID(), handle('grace'))).isSuccess.should.be.true;
-        (await outbox.append(randomUUID(), handle('grace'))).isSuccess.should.be.true;
+        (await otherSequence.append(randomUUID(), handle('grace'))).isSuccess.should.be.true;
+        (await otherSequence.append(randomUUID(), handle('grace'))).isSuccess.should.be.true;
     });
 
     it('keeps a forwarded value from claiming the event-log value', async () => {
-        (await outbox.append(randomUUID(), handle('linus'))).isSuccess.should.be.true;
+        (await otherSequence.append(randomUUID(), handle('linus'))).isSuccess.should.be.true;
         (await store.eventLog.append(randomUUID(), handle('linus'))).isSuccess.should.be.true;
     });
 
@@ -106,13 +108,13 @@ describe.skipIf(!connectionString && !process.env.CI)('when appending to event s
         const source = randomUUID();
         (await store.eventLog.append(source, new ProfileCreated())).isSuccess.should.be.true;
         (await store.eventLog.append(source, new ProfileCreated())).isSuccess.should.be.false;
-        (await outbox.append(source, new ProfileCreated())).isSuccess.should.be.true;
-        (await outbox.append(source, new ProfileCreated())).isSuccess.should.be.true;
+        (await otherSequence.append(source, new ProfileCreated())).isSuccess.should.be.true;
+        (await otherSequence.append(source, new ProfileCreated())).isSuccess.should.be.true;
     });
 
-    it('validates an unscoped constraint in the outbox against its own index', async () => {
+    it('validates an unscoped constraint in another sequence against its own index', async () => {
         (await store.eventLog.append(randomUUID(), nickname('margaret'))).isSuccess.should.be.true;
-        (await outbox.append(randomUUID(), nickname('margaret'))).isSuccess.should.be.true;
-        (await outbox.append(randomUUID(), nickname('margaret'))).isSuccess.should.be.false;
+        (await otherSequence.append(randomUUID(), nickname('margaret'))).isSuccess.should.be.true;
+        (await otherSequence.append(randomUUID(), nickname('margaret'))).isSuccess.should.be.false;
     });
 });
