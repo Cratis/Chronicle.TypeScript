@@ -25,9 +25,14 @@ describe('when creating an enrollment without an instance', () => {
         operation: 'createFederationEnrollment', request: { Subject: 'acme', Instance: '' }
     }]));
 
-    it('should return the enrollment identifier, handoff code and expiry', () => {
-        result.should.include({ id: 'first', code });
-        result.expiresAt.should.deep.equal(new Date(expiresAt));
+    it('should let callers read the handoff code explicitly', () => result.code.should.equal(code));
+
+    it('should serialize only the enrollment identifier and expiry', () => {
+        JSON.parse(JSON.stringify(result)).should.deep.equal({ id: 'first', expiresAt: new Date(expiresAt).toISOString() });
+    });
+
+    it('should spread only the enrollment identifier and expiry', () => {
+        ({ ...result }).should.deep.equal({ id: 'first', expiresAt: new Date(expiresAt) });
     });
 
     it.each([String, inspect])('should redact the code in %p output', format => {

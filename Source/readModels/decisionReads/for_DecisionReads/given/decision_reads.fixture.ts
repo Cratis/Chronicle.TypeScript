@@ -2,7 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { field, Guid, type Constructor } from '@cratis/fundamentals';
-import type { AppendManyResponse, ProjectionDefinition, ReadModelDefinition } from '@cratis/chronicle.contracts';
+import type { AppendManyOnce, AppendManyResponse, ProjectionDefinition, ReadModelDefinition } from '@cratis/chronicle.contracts';
 import { vi } from 'vitest';
 import type { IClientArtifactsProvider } from '../../../../artifacts/IClientArtifactsProvider.js';
 import type { ChronicleConnection } from '../../../../connection/ChronicleConnection.js';
@@ -59,9 +59,8 @@ export function decisionReadsContext() {
         Response: Pick<AppendManyResponse, 'SequenceNumbers' | 'IsSuccess'> & { ConcurrencyViolations?: Partial<AppendManyResponse['ConcurrencyViolations'][number]>[] };
     }> => ({ Response: { SequenceNumbers: [], IsSuccess: true } }));
     const appendAfterReconnect = vi.fn(async (_request: object) => ({ Response: { SequenceNumbers: [], IsSuccess: true } }));
-    const appendOnce = vi.fn(async (_request: {
-        Events: { IdempotencyKey: string }[]; ConcurrencyScopes: object[];
-    }): Promise<{ Response: object }> => ({ Response: { SequenceNumbers: [], Outcomes: [], IsSuccess: true } }));
+    const appendOnce = vi.fn(async (_request: AppendManyOnce): Promise<{ Response: object }> =>
+        ({ Response: { SequenceNumbers: [], Outcomes: [], IsSuccess: true } }));
     const hasKernelCapability = vi.fn(async (_capability: string) => true);
     const connection = {
         transportGeneration: 1,

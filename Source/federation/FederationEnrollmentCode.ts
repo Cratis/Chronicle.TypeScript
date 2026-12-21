@@ -3,13 +3,22 @@
 
 /** A newly issued federation enrollment code. Treat the code as a one-time credential. */
 export class FederationEnrollmentCode {
+    readonly #code: string;
+
     /**
      * Creates an enrollment code result.
      * @param id - The enrollment identifier.
      * @param code - The one-time credential. Do not log or persist it.
      * @param expiresAt - When the code expires if not redeemed.
      */
-    constructor(readonly id: string, readonly code: string, readonly expiresAt: Date) {}
+    constructor(readonly id: string, code: string, readonly expiresAt: Date) {
+        this.#code = code;
+    }
+
+    /** The one-time credential. Do not log or persist it. */
+    get code(): string {
+        return this.#code;
+    }
 
     /** Returns a representation with the credential hidden. */
     toString(): string {
