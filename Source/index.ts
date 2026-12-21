@@ -29,6 +29,7 @@ import * as compliance from './compliance/index.js';
 import * as confidentiality from './confidentiality/index.js';
 import * as imports from './imports/index.js';
 import * as branches from './branches/index.js';
+import * as federation from './federation/index.js';
 
 export { ChronicleClient } from './ChronicleClient.js';
 export { CallDeadlineExceeded } from './connection/CallDeadlineExceeded.js';
@@ -89,6 +90,7 @@ export * from './compliance/index.js';
 export * from './confidentiality/index.js';
 export * from './imports/index.js';
 export * from './branches/index.js';
+export * from './federation/index.js';
 
 export {
     events,
@@ -119,4 +121,5 @@ export {
     confidentiality,
     imports,
     branches,
+    federation,
 };
