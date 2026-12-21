@@ -99,7 +99,7 @@ export async function fetchExternalOAuthAccessToken(endpoint: ExternalTokenEndpo
     if (endpoint.scope?.trim()) params.append('scope', endpoint.scope);
     const authorization = useBasic ? basicAuthorization(clientId, clientSecret) : undefined;
     const { statusCode, data } = await requestExternalOAuth(url, TOKEN_TIMEOUT_MS, params.toString(), authorization);
-    if (!isSuccess(statusCode)) throw new OAuthTokenHttpError(statusCode, data, true);
+    if (!isSuccess(statusCode)) throw new OAuthTokenHttpError(statusCode, data);
     return parseTokenResponse(data);
 }
 

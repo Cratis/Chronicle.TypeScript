@@ -5,20 +5,23 @@ import * as http from 'http';
 import * as https from 'https';
 import { ChronicleTlsMaterial } from './ChronicleTlsMaterial.js';
 
-const externalOAuthErrorCodes = new Set([
+const standardOAuthErrorCodes = new Set([
     'invalid_request', 'invalid_client', 'invalid_grant', 'unauthorized_client', 'unsupported_grant_type', 'invalid_scope'
 ]);
 
 export class OAuthTokenHttpError extends Error {
     readonly errorCode?: string;
 
-    constructor(readonly statusCode: number, body: string, redactBody = false) {
+    /**
+     * Keeps only the status and a standard OAuth error code: a token endpoint, proxy or gateway can echo
+     * request values or internal details in the body, and this error reaches application errors and logs.
+     */
+    constructor(readonly statusCode: number, body: string) {
         const errorCode = readOAuthErrorCode(body);
-        const safeCode = externalOAuthErrorCodes.has(errorCode ?? '') ? errorCode : undefined;
-        const details = redactBody ? safeCode : body;
-        super(`Token request failed with status ${statusCode}${details !== undefined ? `: ${details}` : ''}`);
+        const safeCode = standardOAuthErrorCodes.has(errorCode ?? '') ? errorCode : undefined;
+        super(`Token request failed with status ${statusCode}${safeCode !== undefined ? `: ${safeCode}` : ''}`);
         this.name = 'OAuthTokenHttpError';
-        this.errorCode = redactBody ? safeCode : errorCode;
+        this.errorCode = safeCode;
     }
 }
 
@@ -94,8 +97,9 @@ export function fetchOAuthAccessToken(
                     }
 
                     resolve(tokenResponse);
-                } catch (error) {
-                    reject(new Error(`Failed to parse token response: ${error instanceof Error ? error.message : String(error)}`));
+                } catch {
+                    // JSON parser errors quote the response, which can include a token.
+                    reject(new Error('Token response was not valid JSON'));
                 }
             });
         });
