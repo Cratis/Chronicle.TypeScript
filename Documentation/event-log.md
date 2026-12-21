@@ -70,6 +70,8 @@ A provider receives a mutable serialized JSON object and read-only `EventEnrichm
 
 Providers may return `void` or `Promise<void>`. They run and are awaited in configured order, each seeing the preceding provider's mutations. Batch events are enriched sequentially in input order, with the complete provider list applied to each event before moving to the next. All enrichment finishes before the append request is sent. A provider that throws or rejects (or content that fails JSON serialization) rejects the append; later providers are not invoked and no append request is sent, including when a later event in a batch fails. Providers' own external side effects are not rolled back.
 
+Unlike `append()`, `prepare()` gives providers a detached `context.event` snapshot taken before any provider runs. A property locked by the constructor (both non-writable and non-configurable) can retain its constructor default in that snapshot. Nested class instances cloned outside the serializer's field metadata can lose their prototype and methods. These differences affect `context.event`, not the captured JSON. For a provider that runs in both paths, read event data from the serialized content instead of relying on those properties or methods.
+
 With no providers, content and append behavior are unchanged. Configuration copies the provider list when options are created; configure it before constructing the client. These callbacks are not run by the synchronous in-process testing client, compensation, or event import.
 
 ## TypeScript client notes
