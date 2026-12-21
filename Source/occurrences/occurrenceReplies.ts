@@ -5,6 +5,7 @@ import {
     OccurrenceIngressStatus,
     OccurrenceKind as ContractOccurrenceKind,
     OccurrenceState as ContractOccurrenceState,
+    type OccurrenceClaimDetails,
     type OccurrenceSnapshotResponse,
     type SerializableDateTimeOffset
 } from '@cratis/chronicle.contracts';
@@ -65,6 +66,23 @@ export function toSnapshot(snapshot: OccurrenceSnapshotResponse): OccurrenceSnap
         leaseExpiry: toDate(snapshot.LeaseExpiry),
         lastError: snapshot.LastError === '' ? undefined : snapshot.LastError,
         nextAttempt: toDate(snapshot.NextAttempt)
+    };
+}
+
+/**
+ * Converts a claim into the parts of a handler's context that come from the kernel.
+ * @param claim - The decoded claim.
+ * @returns The claim as client values.
+ */
+export function toClaim(claim: OccurrenceClaimDetails) {
+    return {
+        id: claim.Id,
+        trigger: claim.Trigger,
+        kind: known(kinds, claim.Kind, 'The kernel returned an unknown occurrence kind.'),
+        dueAt: toDate(claim.Due),
+        recordedAt: toDate(claim.RecordedAt) ?? refuse('The kernel returned an occurrence without the time it was recorded.'),
+        attempt: claim.Attempts,
+        lease: { occurrenceId: claim.Id, epoch: claim.Epoch }
     };
 }
 

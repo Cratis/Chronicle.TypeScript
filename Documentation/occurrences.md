@@ -5,13 +5,15 @@ description: Declare triggers, record and retry occurrences, inspect delivery st
 
 See [Occurrences](/chronicle/occurrences/) for what an occurrence is, and [Effect receipts](/chronicle/occurrences/effect-receipts/) for how receipts make effects idempotent. Use `eventStore.occurrences` to record occurrences, read their delivery state and look up and record effect receipts in the namespace the event store is bound to.
 
-The TypeScript client registers trigger schemas, records application occurrences and reads them back, but does not deliver them. It discovers handler declarations without running them. Claiming and renewing leases, lifecycle triggers, and receipts written atomically with appended events are not available yet.
+The TypeScript client registers trigger schemas, records application occurrences and reads them back, and delivers claimed occurrences to discovered handlers. Lifecycle triggers and receipts written atomically with appended events are not available yet.
 
 ## Declaring triggers and handlers
 
 Decorate a payload class with `@trigger(id)` and make its module available to artifact discovery. Inline registration sends the schemas to the kernel, including in short-lived processes. A registration refusal throws `TriggerNotValid` with the kernel's errors. For payload fields, use `@field` from `@cratis/fundamentals` with standard decorators, or the SDK's existing legacy schema metadata. Trigger payloads are plaintext; they must not contain secrets or personal data.
 
-A handler declares its target with `@occurrenceHandler(Trigger)` and implements `IOccurrenceHandler<Trigger>`. The target must be a discovered trigger, and there can be at most one handler per trigger. Duplicate and blank trigger identities, and the reserved lifecycle identities `startup` and `shutdown`, are refused before registration. Declaring a handler does not start a worker.
+A handler declares its target with `@occurrenceHandler(Trigger)` and implements `IOccurrenceHandler<Trigger>`. The target must be a discovered trigger, and there can be at most one handler per trigger. Duplicate and blank trigger identities, and the reserved lifecycle identities `startup` and `shutdown`, are refused before registration. A discovered handler receives its occurrences once the event store registers its artifacts: one worker per trigger observes the kernel for wake signals, claims one occurrence at a time with a 60-second lease, runs the handler, then completes the occurrence, or fails it when the handler throws. Handlers deliver in the namespace the event store is bound to, except in a short-lived process, which registers triggers and delivers nothing.
+
+While a handler runs the client renews the lease every 20 seconds and retries a renewal the kernel could not be reached for twice, one second apart. The `signal` of the handler's context aborts when the kernel refuses a renewal, when 55 seconds pass without a confirmed one (measured on a monotonic clock, five seconds before the 60-second lease expires), or when the connection is lost or fails for good; the client then neither completes nor fails the occurrence, and the kernel redelivers it after the lease expires, so handlers can run more than once for one occurrence. The headroom narrows the window but does not remove it: a stalled event loop, a paused process or a lease the kernel revokes remotely can still let a handler outlive its lease, so there is no absolute timing guarantee and handlers must be idempotent. After a reconnect the old workers stop before the new session claims, under a new worker identity and through the client of the new connection. A client that does not host observers (no keep-alive connection) is refused with `ClientObserversRequireKeepAlive`, and a kernel that does not advertise occurrences or a connection that lacks any delivery operation is refused with `OccurrencesNotSupported`, both before the first registration is sent, and only when the application has handlers. An application that declares triggers without handlers registers them as before and needs only the occurrences capability, as in the .NET client.
 
 ```typescript
 import { field } from '@cratis/fundamentals';
@@ -29,7 +31,7 @@ class OrderPlaced {
 
 @occurrenceHandler(OrderPlaced)
 class OrderPlacedHandler implements IOccurrenceHandler<OrderPlaced> {
-    handle(_order: OrderPlaced) { /* Delivery is not yet hosted by this client. */ }
+    handle(_order: OrderPlaced) { /* Runs once per delivery attempt; make it idempotent. */ }
 }
 
 async function recordOrderPlaced(store: IEventStore, orderId: string) {
@@ -119,7 +121,7 @@ async function refuseReservation(store: IEventStore, occurrence: string, epoch: 
 
 ## Known gaps
 
-- The TypeScript client does not deliver occurrences yet. The three-argument `record` form relies on the kernel to refuse unregistered trigger identities with `occurrencePayloadInvalid`; the typed form refuses types that were not discovered for the store.
+- The three-argument `record` form relies on the kernel to refuse unregistered trigger identities with `occurrencePayloadInvalid`; the typed form refuses types that were not discovered for the store.
 - The .NET client reads and observes occurrences only inside its delivery worker and its testing package. `getOccurrence` and `observeOccurrences` are TypeScript additions over the same kernel calls.
 - The generated TypeScript decoder reads a missing first or last position as 0, which is a valid position. The TypeScript client accepts the decoded bounds; the .NET client rejects null bounds.
 - The decoder cannot distinguish an absent response string from an empty one. TypeScript treats both as no response (`undefined`).

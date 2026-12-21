@@ -4,5 +4,6 @@
 /** The type of observed client artifact being activated. */
 export enum ArtifactKind {
     Reactor = 'reactor',
-    Reducer = 'reducer'
+    Reducer = 'reducer',
+    OccurrenceHandler = 'occurrenceHandler'
 }
