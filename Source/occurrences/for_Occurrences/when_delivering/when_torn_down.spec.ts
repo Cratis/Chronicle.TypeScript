@@ -49,6 +49,7 @@ describe('when delivery is torn down', () => {
 
         occurrences.dispose();
         await occurrences.register();
+        await occurrences.startDelivery();
         await vi.advanceTimersByTimeAsync(5_000);
 
         expect(kernel.operationsNamed('observeOccurrences')).toEqual([]);

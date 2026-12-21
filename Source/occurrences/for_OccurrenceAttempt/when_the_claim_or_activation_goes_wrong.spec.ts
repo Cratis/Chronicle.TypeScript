@@ -7,7 +7,7 @@ import type { ActivatedArtifact } from '../../artifacts/ActivatedArtifact.js';
 import { OccurrenceAttempt } from '../OccurrenceAttempt.js';
 import { TriggerNotValid } from '../TriggerNotValid.js';
 import { a_delivery_kernel, aClaim } from '../for_OccurrenceWorkers/given/a_delivery_kernel.js';
-import { aHandler, anEnvironment, scope } from '../for_OccurrenceWorkers/given/deliveries.js';
+import { OrderPlaced, aHandler, anEnvironment, scope } from '../for_OccurrenceWorkers/given/deliveries.js';
 
 describe('when a claim or an activation goes wrong', () => {
     beforeEach(() => vi.useFakeTimers());
@@ -17,7 +17,7 @@ describe('when a claim or an activation goes wrong', () => {
         const kernel = new a_delivery_kernel();
         const session = new AbortController();
 
-        await expect(new OccurrenceAttempt(anEnvironment(kernel), scope, aHandler().type)
+        await expect(new OccurrenceAttempt(anEnvironment(kernel), scope, OrderPlaced, aHandler().type)
             .run(aClaim({ Kind: 99 }), performance.now(), session.signal)).rejects.toBeInstanceOf(TriggerNotValid);
 
         expect(vi.getTimerCount()).toBe(0);
@@ -36,7 +36,7 @@ describe('when a claim or an activation goes wrong', () => {
             contextFor: () => ({}) as never
         };
 
-        const run = new OccurrenceAttempt(anEnvironment(kernel), scope, handler.type, activation).run(aClaim(), performance.now(), session.signal);
+        const run = new OccurrenceAttempt(anEnvironment(kernel), scope, OrderPlaced, handler.type, activation).run(aClaim(), performance.now(), session.signal);
         await vi.advanceTimersByTimeAsync(0);
         session.abort();
         await run;
@@ -69,7 +69,7 @@ describe('when a claim or an activation goes wrong', () => {
         };
         const activation = { activator: async () => artifact, contextFor: () => ({}) as never };
 
-        const run = new OccurrenceAttempt(anEnvironment(kernel), scope, handler.type, activation).run(aClaim(), performance.now(), session.signal);
+        const run = new OccurrenceAttempt(anEnvironment(kernel), scope, OrderPlaced, handler.type, activation).run(aClaim(), performance.now(), session.signal);
         await vi.advanceTimersByTimeAsync(0);
         session.abort();
         await run;

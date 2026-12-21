@@ -342,6 +342,7 @@ export class EventStore implements IEventStore {
         await stage(Artifact.SeedData, () => this.seeding.register());
         if (!this._isShortLivedProcess) await stage(Artifact.ReadModelReactor, () => this.readModelReactors.start());
         await this._occurrences.startActivation();
+        await this._occurrences.startDelivery();
 
         this._logger.info('Artifact registration completed', {
             eventStore: this.name.value,
@@ -384,6 +385,11 @@ export class EventStore implements IEventStore {
         for (const type of this._artifacts.reducers) {
             new ReducerEventDispatcher(type, this._artifacts.eventTypes);
         }
+    }
+
+    /** @internal Stops ordinary occurrence delivery when this handle is evicted. */
+    stopOccurrenceDelivery(): void {
+        this._occurrences.stopDelivery();
     }
 
     /** Stops the store's long-lived observations when the client is disposed. */

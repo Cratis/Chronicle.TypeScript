@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OccurrenceAttempt } from '../OccurrenceAttempt.js';
 import { a_delivery_kernel, aClaim } from '../for_OccurrenceWorkers/given/a_delivery_kernel.js';
-import { aBlockedHandler, anEnvironment, scope } from '../for_OccurrenceWorkers/given/deliveries.js';
+import { OrderPlaced, aBlockedHandler, anEnvironment, scope } from '../for_OccurrenceWorkers/given/deliveries.js';
 
 describe('when disconnected in the middle of a handler', () => {
     beforeEach(() => vi.useFakeTimers());
@@ -14,7 +14,7 @@ describe('when disconnected in the middle of a handler', () => {
         const kernel = new a_delivery_kernel();
         const handler = aBlockedHandler(failure);
         const session = new AbortController();
-        const run = new OccurrenceAttempt(anEnvironment(kernel), scope, handler.type).run(aClaim(), performance.now(), session.signal);
+        const run = new OccurrenceAttempt(anEnvironment(kernel), scope, OrderPlaced, handler.type).run(aClaim(), performance.now(), session.signal);
         await vi.advanceTimersByTimeAsync(0);
 
         session.abort();
