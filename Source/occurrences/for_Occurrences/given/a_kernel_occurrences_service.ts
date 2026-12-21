@@ -73,6 +73,8 @@ export class a_kernel_stream {
     opened = false;
     closed = false;
     private _wake: () => void = () => {};
+    private _onReading!: (signal: AbortSignal | undefined) => void;
+    readonly reading = new Promise<AbortSignal | undefined>(resolve => { this._onReading = resolve; });
 
     push(result: QueryResultIEnumerableOccurrenceSnapshotResponse): void {
         this.results.push(result);
@@ -81,6 +83,7 @@ export class a_kernel_stream {
 
     async *open(signal: AbortSignal | undefined): AsyncIterable<QueryResultIEnumerableOccurrenceSnapshotResponse> {
         this.opened = true;
+        this._onReading(signal);
         try {
             while (true) {
                 if (signal?.aborted) throw new Error('aborted');
