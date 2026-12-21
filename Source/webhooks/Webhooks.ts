@@ -24,6 +24,9 @@ import { type WebhookSigningPublicKey, WebhookSigningKeyStatus } from './Webhook
 import { WebhookTargetUrl } from './WebhookTargetUrl.js';
 import { getWebhookMetadata } from './webhook.js';
 
+/** A reconnect during the signing check repeats it on the new transport; a connection that keeps changing is refused. */
+const maxSigningCheckAttempts = 3;
+
 /**
  * Implements {@link IWebhooks}.
  */
@@ -139,19 +142,31 @@ export class Webhooks implements IWebhooks {
     }
 
     private async addWebhooks(operation: string, definitions: WebhookDefinition[]): Promise<void> {
-        if (definitions.some(definition => definition.Signing === WebhookSigningMode.WEBHOOK_SIGNING_MODE_Ed25519)) {
-            // The kernel does not advertise signing in CheckCompatibility; check the input message it actually decodes.
+        const signed = definitions.some(definition => definition.Signing === WebhookSigningMode.WEBHOOK_SIGNING_MODE_Ed25519);
+        const webhooks = signed ? await this.webhooksClientSupportingSigning() : this._connection.webhooks;
+        ensureCommandSuccess(operation, await webhooks.addWebhooks({
+            EventStore: this._eventStore,
+            Webhooks: definitions
+        }));
+    }
+
+    /**
+     * The kernel does not advertise signing in CheckCompatibility, so the input message it actually decodes is checked.
+     * The write client is taken from the same transport the check answered on: a kernel reached after a reconnect may
+     * ignore the signing mode, so a check is repeated on the new transport rather than trusted across it.
+     */
+    private async webhooksClientSupportingSigning(): Promise<ChronicleConnection['webhooks']> {
+        for (let attempt = 0; attempt < maxSigningCheckAttempts; attempt++) {
+            const transportGeneration = this._connection.transportGeneration;
             const { SchemaDefinition } = await this._connection.connections.getDescriptorSet({});
+            if (this._connection.transportGeneration !== transportGeneration) continue;
             const definition = /\bmessage\s+WebhookDefinition\s*\{([^}]*)\}/.exec(SchemaDefinition)?.[1] ?? '';
             if (!/\bWebhookSigningMode\s+Signing\s*=\s*10\s*;/.test(definition)) {
                 throw new IncompatibleChronicleServer('The Chronicle kernel does not support signed webhook registration.');
             }
+            return this._connection.webhooks;
         }
-
-        ensureCommandSuccess(operation, await this._connection.webhooks.addWebhooks({
-            EventStore: this._eventStore,
-            Webhooks: definitions
-        }));
+        throw new IncompatibleChronicleServer('The Chronicle connection changed while checking signed webhook registration support.');
     }
 
     private buildDefinition(
