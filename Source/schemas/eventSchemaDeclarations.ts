@@ -14,16 +14,24 @@ interface EventSchemaDeclarations {
     propertyDefaults: Record<string, string>;
 }
 
-const registeredSchemas = new WeakMap<JsonSchema, EventSchemaDeclarations>();
+const validatedSchemas = new WeakSet<JsonSchema>();
 
-/** Builds the event wire schema without marking the SDK's structural schema. */
+/** Rejects invalid event declarations the first time a schema is resolved. */
+export function validateEventSchema(schema: JsonSchema): JsonSchema {
+    if (!validatedSchemas.has(schema)) {
+        eventSchemaDeclarations(schema);
+        validatedSchemas.add(schema);
+    }
+    return schema;
+}
+
+/**
+ * Builds the event wire schema without marking the SDK's structural schema.
+ * The result is not kept: the structural schema is public and can be adjusted until it is registered.
+ */
 export function eventSchemaDeclarations(schema: JsonSchema): EventSchemaDeclarations {
-    const cached = registeredSchemas.get(schema);
-    if (cached) return cached;
-
     const result = { schema: structuredClone(schema), propertyDefaults: {} };
     applyDeclarations(schema, result.schema, '', result.propertyDefaults);
-    registeredSchemas.set(schema, result);
     return result;
 }
 

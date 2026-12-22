@@ -11,7 +11,7 @@ import { DecoratorType, TypeDiscoverer, TypeIntrospector } from '../types/index.
 import { JsonSchema, JsonSchemaGenerator } from '../schemas/index.js';
 import { ChronicleClassDecorator } from '../types/standardDecoratorMetadata.js';
 import { createDeferredSchema } from '../schemas/createDeferredSchema.js';
-import { eventSchemaDeclarations } from '../schemas/eventSchemaDeclarations.js';
+import { eventSchemaDeclarations, validateEventSchema } from '../schemas/eventSchemaDeclarations.js';
 
 /** Metadata key used to store event type information on a class. */
 const EVENT_TYPE_METADATA_KEY = 'chronicle:eventType';
@@ -185,9 +185,4 @@ export function getEventTypeSchemaRegistration(target: Function) {
     const { schema: wire, propertyDefaults } = eventSchemaDeclarations(schema);
     const compensation = getCompensatedEventTypeIdFor(target);
     return { schema: JSON.stringify(compensation ? { ...wire, compensationFor: compensation.value } : wire), propertyDefaults };
-}
-
-function validateEventSchema(schema: JsonSchema): JsonSchema {
-    eventSchemaDeclarations(schema);
-    return schema;
 }

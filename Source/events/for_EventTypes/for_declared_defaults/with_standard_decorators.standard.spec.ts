@@ -57,6 +57,20 @@ describe('when registering declared event defaults', () => {
         expect(Generations).toEqual([{ Generation: 1, Schema: expected }]);
     });
 
+    it('should send an adjustment made to the public schema after the class was decorated', async () => {
+        @eventType()
+        class Counted {
+            @field(Object) values: object = {};
+        }
+        const values = { type: 'object', additionalProperties: false, properties: { note: { type: 'string' } } };
+        getEventTypeJsonSchemaFor(Counted).properties!.values = values;
+
+        const { Schema, Generations } = await registrationFor(Counted).send();
+
+        expect(JSON.parse(Schema!).properties.values).toEqual(values);
+        expect(Generations[0].Schema).toBe(Schema);
+    });
+
     it('should send markers on the wire only and encoded defaults at their generation and schema paths', async () => {
         const { Schema, Generations } = await registrationFor(OldOrder, Order).send();
         const original = getEventTypeJsonSchemaFor(Order);
