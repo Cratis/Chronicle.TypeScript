@@ -13,13 +13,19 @@ import { resolveEventSubject } from '../compliance/resolveEventSubject.js';
 import type { AppendOptions } from './AppendOptions.js';
 import type { EventForEventSourceId } from './EventForEventSourceId.js';
 import type { ConcurrencyScope } from './ConcurrencyScope.js';
+import { skipSubclassMemberCheck, type CheckSubclassMembers } from './subclassMemberWarning.js';
+
+interface BatchPreparation {
+    readonly allowScopeOnly?: boolean;
+    readonly checkSubclassMembers?: CheckSubclassMembers;
+}
 
 /** Shared production batch argument validation and wire-event preparation. */
 export function prepareBatchAppend(
     eventSourceIdOrEvents: string | EventForEventSourceId[],
     eventsOrOptions?: object[] | AppendOptions,
     options?: AppendOptions,
-    allowScopeOnly = false
+    { allowScopeOnly, checkSubclassMembers = skipSubclassMemberCheck }: BatchPreparation = {}
 ) {
     if (typeof eventSourceIdOrEvents !== 'string' && !Array.isArray(eventSourceIdOrEvents)) {
         throw new Error('Invalid arguments: first parameter must be an eventSourceId string or an array of { eventSourceId, event }.');
@@ -48,10 +54,11 @@ export function prepareBatchAppend(
     // Validate every event's named tags before anything is sent; the order of entries is preserved.
     const namedTags = eventsForEventSourceIds.map(({ namedTags: instanceNamedTags }) => mergeNamedTags(instanceNamedTags, appendOptions?.namedTags));
     const eventsToAppend = eventsForEventSourceIds.map(({ eventSourceId, event, eventStreamType, eventStreamId, eventSourceType, subject, occurred, tags: instanceTags }) => {
-        const eventType = getEventTypeFor(event.constructor as Function);
+        const eventConstructor = event.constructor;
+        const eventType = getEventTypeFor(eventConstructor);
         const tags = mergeTags(getTagsFor(event.constructor as Function), instanceTags, appendOptions?.tags);
         const occurrenceTime = occurred ?? appendOptions?.occurred;
-        return {
+        const wire = {
             EventSourceType: eventSourceType ?? appendOptions?.sourceType,
             EventSourceId: eventSourceId,
             EventStreamType: eventStreamType ?? appendOptions?.streamType,
@@ -61,11 +68,13 @@ export function prepareBatchAppend(
             Occurred: occurrenceTime === undefined ? undefined : { Value: occurrenceTime.toISOString() },
             Subject: subject ?? appendOptions?.subject ?? resolveEventSubject(event) ?? eventSourceId
         };
+        checkSubclassMembers(event, eventConstructor);
+        return wire;
     });
     return { eventsForEventSourceIds, appendOptions, correlationId, batchCausationChain, identity, concurrencyScopes, eventsToAppend, namedTags };
 }
 
-function validateBatchScope(eventCount: number, options: AppendOptions | undefined, allowScopeOnly: boolean): void {
+function validateBatchScope(eventCount: number, options: AppendOptions | undefined, allowScopeOnly: boolean | undefined): void {
     if (allowScopeOnly || eventCount > 0) return;
     if (Object.keys(options?.concurrencyScopes ?? {}).length > 0) {
         throw new Error('Chronicle requires at least one event to validate concurrency scopes.');

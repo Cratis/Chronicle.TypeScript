@@ -14,6 +14,8 @@ If you need to distinguish an event from an arbitrary command response, call `is
 
 Once the type is registered, [append an instance to the event log](./event-log.md) and check the append result. Registration describes what Chronicle can store; it is not evidence that an event was accepted. [Events and event logs](/chronicle/events/) explains where those instances live. When the event's shape needs to change, follow [Event evolution](/chronicle/understanding-event-evolution/) for naming, generations, and schema changes rather than treating a new class definition as a migration.
 
+When an event property is declared with a class type, Chronicle stores the fields in that class's schema, not fields that exist only on a subclass. The TypeScript client warns once per event type and property path when a subclass instance has fields that won't be stored. To store those fields, declare the property with the subclass itself using `@field(Subclass)`, or `genericArguments: [Subclass]` for a list.
+
 ## Add a member without a new generation
 
 Starting with Chronicle **19.268.0**, when you add a non-nullable text, object, or list member to an existing event generation, declare a default or use a new generation. A nullable member can be added without a default. Use `@jsonSchemaProperty({ nullable: true })` to declare nullability; TypeScript's `?` and `| null` are not available to the kernel at runtime. Declaring both `nullable` and `default` is allowed.
