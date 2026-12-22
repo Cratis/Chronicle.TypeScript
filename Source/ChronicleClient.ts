@@ -16,7 +16,7 @@ import { OAuthTokenHttpError } from './connection/fetchOAuthAccessToken.js';
 import { RejectedChronicleCredentials } from './connection/RejectedChronicleCredentials.js';
 import { ensureCommandSuccess, ensureQuerySuccess } from './connection/callResults.js';
 import { ConnectionLifecycle } from './connection/ConnectionLifecycle.js';
-import { isPermanentTlsFailure } from './connection/isPermanentTlsFailure.js';
+import { permanentTlsFailureIn, type TlsFailure } from './connection/permanentTlsFailureIn.js';
 import { clientVersion } from './connection/clientVersion.js';
 import { KernelKeepAlive } from './connection/KernelKeepAlive.js';
 import { EventStore } from './EventStore.js';
@@ -473,10 +473,11 @@ export class ChronicleClient implements IChronicleClient {
     }
 
     private async connectWithRetry(): Promise<void> {
-        const startedAt = this._timing.now();
         let attempt = 0;
+        let tls: { failure: TlsFailure; deadline: number } | undefined;
 
         while (!this._isDisposed) {
+            const limit = tls && this.limitAttempt(tls.deadline);
             try {
                 // Resolve (DNS SRV, when applicable) and select (load balancer strategy) a
                 // server address and rebuild the gRPC channel from scratch on every attempt,
@@ -520,23 +521,49 @@ export class ChronicleClient implements IChronicleClient {
                     throw terminal;
                 }
                 attempt++;
-                if (this.isOutOfTimeForFirstConnection(startedAt, attempt, error)) throw new ChronicleTlsConnectionFailed(error);
-                const delayMs = await this.backOff(attempt, 'Connection attempt failed, retrying', error);
+                limit?.release();
+                const failure = this.firstConnectionTlsFailure(error);
+                if (failure) tls = { failure, deadline: tls?.deadline ?? this._timing.now() + this.options.connectTimeout };
+                else if (!limit?.reached) tls = undefined;
+                this.assertTimeForFirstConnection(tls);
+                const delayMs = await this.backOff(attempt, 'Connection attempt failed, retrying', error, tls?.deadline);
                 this._logger.verbose('Backed off before next connection attempt', { attempt, delayMs });
+            } finally {
+                limit?.release();
             }
+            this.assertTimeForFirstConnection(tls);
         }
 
         throw new Error('ChronicleClient was disposed during connection attempt.');
     }
 
     /**
-     * A TLS setup that does not work is retried only until `connectTimeout`, and only while the client has never been
-     * connected: a proxy in front of a starting kernel can present another certificate for a moment, and a client that
-     * has worked before recovers once the certificate does.
+     * Finds the TLS failure that ended an attempt of a client that has never been connected. Such a client retries only
+     * for `connectTimeout`: long enough for a proxy in front of a starting kernel to present the right certificate. A
+     * client that has worked before keeps retrying, and recovers once the certificate does.
      */
-    private isOutOfTimeForFirstConnection(startedAt: number, attempt: number, error: unknown): boolean {
-        if (this._sessionEstablishedAt !== undefined || !isPermanentTlsFailure(error)) return false;
-        return this._timing.now() - startedAt + ChronicleClient.longestBackOff(attempt) >= this.options.connectTimeout;
+    private firstConnectionTlsFailure(error: unknown): TlsFailure | undefined {
+        if (this._sessionEstablishedAt !== undefined) return undefined;
+        return permanentTlsFailureIn(this._connection.tlsHandshake?.failure) ?? permanentTlsFailureIn(error);
+    }
+
+    /** Gives up on a first connection whose TLS setup still does not work at the deadline. */
+    private assertTimeForFirstConnection(tls: { failure: TlsFailure; deadline: number } | undefined): void {
+        if (!tls || this._isDisposed || this._timing.now() < tls.deadline) return;
+        // gRPC keeps connecting on an open channel. The next call opens a new one.
+        this._connection.disconnect();
+        throw new ChronicleTlsConnectionFailed(tls.failure);
+    }
+
+    /** Ends the running attempt at the deadline by closing its channel, unless its TLS handshake has completed by then. */
+    private limitAttempt(deadline: number): { reached: boolean; release: () => void } {
+        const limit = { reached: false, release: () => clearTimeout(timer) };
+        const timer = setTimeout(() => {
+            if (this._isDisposed || this._connection.tlsHandshake?.established) return;
+            limit.reached = true;
+            this._connection.disconnect();
+        }, Math.max(0, deadline - this._timing.now()));
+        return limit;
     }
 
     private async validateClientObservers(): Promise<void> {
@@ -697,18 +724,16 @@ export class ChronicleClient implements IChronicleClient {
         throw this._connectionFailure;
     }
 
-    private static longestBackOff(attempt: number): number {
-        return Math.min(1000 * Math.pow(2, attempt - 1), ChronicleClient._maxBackoffMs);
-    }
-
     /**
      * Waits out the exponential backoff for a failed attempt and reports why.
      * The delay is jittered so a fleet of clients that lost the same kernel does
-     * not come back in lockstep and knock it over again.
+     * not come back in lockstep and knock it over again. With a deadline, the wait takes at most half of the time
+     * that is left, which leaves time for another attempt.
      */
-    private async backOff(attempt: number, message: string, error: unknown): Promise<number> {
-        const ceiling = ChronicleClient.longestBackOff(attempt);
-        const delayMs = Math.round(ceiling / 2 + this._timing.nextJitter() * (ceiling / 2));
+    private async backOff(attempt: number, message: string, error: unknown, deadline = Infinity): Promise<number> {
+        const ceiling = Math.min(1000 * Math.pow(2, attempt - 1), ChronicleClient._maxBackoffMs);
+        const remaining = Math.max(0, deadline - this._timing.now());
+        const delayMs = Math.round(Math.min(ceiling / 2 + this._timing.nextJitter() * (ceiling / 2), Math.max(remaining / 2, 100), remaining));
 
         this._logger.warn(message, {
             attempt,

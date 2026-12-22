@@ -43,6 +43,7 @@ import { createChannel, createClientFactory } from 'nice-grpc';
 import type { CallOptions, ClientMiddleware, ClientMiddlewareCall } from 'nice-grpc-common';
 import { ClientError, Metadata } from 'nice-grpc-common';
 import { EventStoreSubscriptionsDefinition } from '../eventStoreSubscriptions/contracts.js';
+import { tlsHandshakeOf, type TlsHandshake } from './adaptTlsConnector.js';
 import { ChronicleConnectionString, type ChronicleServerAddress } from './ChronicleConnectionString.js';
 import { ChronicleServerAddressResolver } from './ChronicleServerAddressResolver.js';
 import { ChronicleServices } from './ChronicleServices.js';
@@ -132,6 +133,7 @@ export class ChronicleConnection implements ChronicleServices {
     private _channel!: Channel;
     private readonly _callDeadline: ReturnType<typeof configureCallDeadline>;
     private _closedChannel?: Channel;
+    private _tlsHandshake?: TlsHandshake;
     private _services!: ChronicleServices;
     private _connections!: ConnectionServiceClient;
     private _compatibility!: CompatibilityPreflight;
@@ -382,6 +384,13 @@ export class ChronicleConnection implements ChronicleServices {
         return this._transportGeneration;
     }
 
+    /**
+     * @internal The outcome of the latest TLS handshake on the current channel, when its credentials report it.
+     */
+    get tlsHandshake(): TlsHandshake | undefined {
+        return this._tlsHandshake;
+    }
+
     disconnect(): void {
         this._transportGeneration++;
         this._isConnected = false;
@@ -441,6 +450,7 @@ export class ChronicleConnection implements ChronicleServices {
         const tokenProvider = this.createTokenProvider(selected);
         const credentials = this._options.credentials ?? this._connectionString.createCredentials(this._tlsMaterial);
 
+        this._tlsHandshake = tlsHandshakeOf(credentials);
         this._channel = createChannel(serverAddress, credentials, channelOptions);
 
         // nice-grpc invokes the last middleware first: auth retries re-enter propagation.
