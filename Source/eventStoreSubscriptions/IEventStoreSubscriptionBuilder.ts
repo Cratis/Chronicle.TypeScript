@@ -10,7 +10,8 @@ import { EventStoreSubscriptionDefinition } from './EventStoreSubscriptionDefini
  */
 export interface IEventStoreSubscriptionBuilder {
     /**
-     * Specify the event types to subscribe to. If not specified, all discovered event types are subscribed.
+     * Specify the event types to subscribe to. If not specified, every event type this client knows is subscribed; when it knows none,
+     * the subscription receives no events.
      * @param eventType - The event type identifier or decorated event constructor to include.
      * @returns The builder for continuation.
      */

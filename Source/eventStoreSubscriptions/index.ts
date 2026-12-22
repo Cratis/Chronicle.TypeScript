@@ -10,5 +10,6 @@ export type { IEventStoreSubscriptionBuilder } from './IEventStoreSubscriptionBu
 export type { IEventStoreSubscriptions } from './IEventStoreSubscriptions.js';
 export { EventStoreSubscriptions } from './EventStoreSubscriptions.js';
 export { ImplicitSubscriptionCannotBeVerified } from './ImplicitSubscriptionCannotBeVerified.js';
+export { ImplicitSubscriptionIdentifierInUse } from './ImplicitSubscriptionIdentifierInUse.js';
 export { ImplicitSubscriptionIsConstrained } from './ImplicitSubscriptionIsConstrained.js';
 export { ImplicitSubscriptionWouldBeNarrowed } from './ImplicitSubscriptionWouldBeNarrowed.js';

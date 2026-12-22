@@ -17,6 +17,8 @@ export const prepareFilteredSubscription = Symbol('prepareFilteredSubscription')
 export interface IEventStoreSubscriptions {
     /**
      * Subscribe to events from a source event store.
+     * Without event types from `configure`, every event type this client knows is subscribed. When it knows none, the
+     * subscription receives no events, or keeps the event types it was registered with before, and a warning is logged.
      * @param subscriptionId - The unique identifier for the subscription.
      * @param sourceEventStore - The source event store to subscribe to.
      * @param configure - Optional callback to configure the subscription.
