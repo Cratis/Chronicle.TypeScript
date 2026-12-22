@@ -46,6 +46,28 @@ describe('when handling an HTTP request', () => {
         });
     });
 
+    [
+        { matchedRoute: { routeTemplate: '/orders/{id}', routeValues: { id: '123' } }, expected: { method: 'POST', routeTemplate: '/orders/{id}' } },
+        { matchedRoute: { routeValues: { id: '123' } }, expected: { method: 'POST' } },
+        { matchedRoute: undefined, expected: { method: 'POST' } }
+    ].forEach(({ matchedRoute, expected }) => {
+        it(`should record only ${Object.keys(expected).join(' and ')} with reduced details and ${matchedRoute ? Object.keys(matchedRoute).join(' and ') : 'no matched route'}`, () => {
+            const request = new IncomingMessage(new Socket());
+            request.url = '/orders/123?email=someone';
+            request.method = 'POST';
+            request.headers = { host: 'orders.example.com', origin: 'https://example.com', referer: 'https://example.com/orders/123' };
+
+            const entry = chronicle.withRequestCausation(
+                request,
+                () => chronicle.causationManager.getCurrentChain().at(-1)!,
+                matchedRoute,
+                { causationRequestDetails: 'routeTemplateOnly' }
+            );
+
+            entry.properties.should.deep.equal(expected);
+        });
+    });
+
     it('should record the raw path when it contains a malformed escape', () => {
         const request = new IncomingMessage(new Socket());
         request.url = '/orders/caf%C3%A9%zz?view=summary';

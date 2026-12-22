@@ -12,14 +12,28 @@ type RequestRoute = {
     readonly routeValues?: Readonly<Record<string, string | null | undefined>>;
 };
 
+type RequestCausationOptions = {
+    /**
+     * Which request details to record. `all` is the default. `routeTemplateOnly` records the method and
+     * the route template supplied by the caller, or only the method when there is no template.
+     */
+    readonly causationRequestDetails?: 'all' | 'routeTemplateOnly';
+};
+
 /**
  * Runs a handler with request causation and namespace resolution scoped to its async context.
  * @param request - The Node HTTP request. The request establishes context even for `/.cratis` routes, which are not audited.
  * @param handler - The synchronous or asynchronous handler to run in the request scope.
  * @param matchedRoute - Optional template and route values supplied by the application's router.
+ * @param options - Optional settings that choose which request details to record.
  * @returns The result of the handler.
  */
-export function withRequestCausation<T>(request: IncomingMessage, handler: () => T, matchedRoute?: RequestRoute): T {
+export function withRequestCausation<T>(
+    request: IncomingMessage,
+    handler: () => T,
+    matchedRoute?: RequestRoute,
+    { causationRequestDetails = 'all' }: RequestCausationOptions = {}
+): T {
     return requestContext.run(request, () => {
         // An absolute-form request target includes the authority; only audit its path and query.
         const target = (request.url ?? '').replace(/^https?:\/\/[^/?]+/i, '');
@@ -28,7 +42,10 @@ export function withRequestCausation<T>(request: IncomingMessage, handler: () =>
         if (/^\/\.cratis(?:\/|$)/i.test(route)) return causationManager.run(handler);
 
         const query = queryStart < 0 ? '' : target.slice(queryStart);
-        return causationManager.run(requestCausationType, requestProperties(request, route, query, matchedRoute), handler);
+        const properties = causationRequestDetails === 'all'
+            ? requestProperties(request, route, query, matchedRoute)
+            : reducedRequestProperties(request, matchedRoute);
+        return causationManager.run(requestCausationType, properties, handler);
     });
 }
 
@@ -39,6 +56,10 @@ function decodeRequestPath(path: string): string {
     } catch {
         return path;
     }
+}
+
+function reducedRequestProperties({ method = '' }: IncomingMessage, { routeTemplate }: RequestRoute = {}): Record<string, string> {
+    return routeTemplate ? { method, routeTemplate } : { method };
 }
 
 function requestProperties(request: IncomingMessage, route: string, query: string, matchedRoute: RequestRoute = {}): Record<string, string> {
