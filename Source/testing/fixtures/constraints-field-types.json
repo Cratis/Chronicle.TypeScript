@@ -4,8 +4,8 @@
   "oracle": "eventScenario",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.251.0",
-    "commit": "7be082c"
+    "version": "19.266.0",
+    "commit": "1f80b51"
   },
   "tsContracts": {
     "version": "19.31.10",
@@ -1732,6 +1732,126 @@
           "next": "1"
         },
         {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldDateTime",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldDateTime' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "01/02/2025 03:04:05"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "2025-01-02T03:04:05Z"
+              },
+              "hash": "z7su8P6RePBDrWjFF2CZOvw687dYbH1sSpC+3oEJVfM="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldDateTime",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldDateTime' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "01/02/2025 03:04:05"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "2025-01-02T03:04:05Z"
+              },
+              "hash": "z7su8P6RePBDrWjFF2CZOvw687dYbH1sSpC+3oEJVfM="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldDateTime",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldDateTime' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "01/02/2025 03:04:05"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "2025-01-02T03:04:05Z"
+              },
+              "hash": "z7su8P6RePBDrWjFF2CZOvw687dYbH1sSpC+3oEJVfM="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldDateTime",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldDateTime' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "01/02/2025 03:04:05"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "2025-01-02T03:04:05Z"
+              },
+              "hash": "z7su8P6RePBDrWjFF2CZOvw687dYbH1sSpC+3oEJVfM="
+            }
+          ],
+          "next": "1"
+        },
+        {
           "success": true,
           "sequences": [
             "1"
@@ -1747,12 +1867,12 @@
               "hash": "z7su8P6RePBDrWjFF2CZOvw687dYbH1sSpC+3oEJVfM="
             },
             {
-              "source": "B",
+              "source": "Minimum",
               "sequence": "1",
               "content": {
-                "key": "2025-01-02T04:04:05+01:00"
+                "key": "0001-01-01T00:00:00Z"
               },
-              "hash": "9Bc1We9DdrFSVDomgdN3pS8WNRhmuvfFbXP/rlS9bhc="
+              "hash": "+cjjjxIqnOOJvjcYakJ7LuvvPCtiILx3HEIXooeyHiA="
             }
           ],
           "next": "2"
@@ -1765,13 +1885,13 @@
           "wireViolations": [
             {
               "EventTypeId": "OracleFieldDateTime",
-              "SequenceNumber": "0",
+              "SequenceNumber": "1",
               "ConstraintType": 1,
               "ConstraintName": "OracleFieldKey",
-              "Message": "Event 'OracleFieldDateTime' on member 'key' violated a unique constraint on sequence number 0",
+              "Message": "Event 'OracleFieldDateTime' on member 'key' violated a unique constraint on sequence number 1",
               "Details": {
                 "PropertyName": "key",
-                "PropertyValue": "01/02/2025 03:04:05"
+                "PropertyValue": "01/01/0001 00:00:00"
               }
             }
           ],
@@ -1785,88 +1905,12 @@
               "hash": "z7su8P6RePBDrWjFF2CZOvw687dYbH1sSpC+3oEJVfM="
             },
             {
-              "source": "B",
+              "source": "Minimum",
               "sequence": "1",
               "content": {
-                "key": "2025-01-02T04:04:05+01:00"
+                "key": "0001-01-01T00:00:00Z"
               },
-              "hash": "9Bc1We9DdrFSVDomgdN3pS8WNRhmuvfFbXP/rlS9bhc="
-            }
-          ],
-          "next": "2"
-        },
-        {
-          "success": false,
-          "sequences": [
-            "18446744073709551615"
-          ],
-          "wireViolations": [
-            {
-              "EventTypeId": "OracleFieldDateTime",
-              "SequenceNumber": "0",
-              "ConstraintType": 1,
-              "ConstraintName": "OracleFieldKey",
-              "Message": "Event 'OracleFieldDateTime' on member 'key' violated a unique constraint on sequence number 0",
-              "Details": {
-                "PropertyName": "key",
-                "PropertyValue": "01/02/2025 03:04:05"
-              }
-            }
-          ],
-          "history": [
-            {
-              "source": "A",
-              "sequence": "0",
-              "content": {
-                "key": "2025-01-02T03:04:05Z"
-              },
-              "hash": "z7su8P6RePBDrWjFF2CZOvw687dYbH1sSpC+3oEJVfM="
-            },
-            {
-              "source": "B",
-              "sequence": "1",
-              "content": {
-                "key": "2025-01-02T04:04:05+01:00"
-              },
-              "hash": "9Bc1We9DdrFSVDomgdN3pS8WNRhmuvfFbXP/rlS9bhc="
-            }
-          ],
-          "next": "2"
-        },
-        {
-          "success": false,
-          "sequences": [
-            "18446744073709551615"
-          ],
-          "wireViolations": [
-            {
-              "EventTypeId": "OracleFieldDateTime",
-              "SequenceNumber": "0",
-              "ConstraintType": 1,
-              "ConstraintName": "OracleFieldKey",
-              "Message": "Event 'OracleFieldDateTime' on member 'key' violated a unique constraint on sequence number 0",
-              "Details": {
-                "PropertyName": "key",
-                "PropertyValue": "01/02/2025 03:04:05"
-              }
-            }
-          ],
-          "history": [
-            {
-              "source": "A",
-              "sequence": "0",
-              "content": {
-                "key": "2025-01-02T03:04:05Z"
-              },
-              "hash": "z7su8P6RePBDrWjFF2CZOvw687dYbH1sSpC+3oEJVfM="
-            },
-            {
-              "source": "B",
-              "sequence": "1",
-              "content": {
-                "key": "2025-01-02T04:04:05+01:00"
-              },
-              "hash": "9Bc1We9DdrFSVDomgdN3pS8WNRhmuvfFbXP/rlS9bhc="
+              "hash": "+cjjjxIqnOOJvjcYakJ7LuvvPCtiILx3HEIXooeyHiA="
             }
           ],
           "next": "2"
@@ -1887,20 +1931,20 @@
               "hash": "z7su8P6RePBDrWjFF2CZOvw687dYbH1sSpC+3oEJVfM="
             },
             {
-              "source": "B",
-              "sequence": "1",
-              "content": {
-                "key": "2025-01-02T04:04:05+01:00"
-              },
-              "hash": "9Bc1We9DdrFSVDomgdN3pS8WNRhmuvfFbXP/rlS9bhc="
-            },
-            {
               "source": "Minimum",
-              "sequence": "2",
+              "sequence": "1",
               "content": {
                 "key": "0001-01-01T00:00:00Z"
               },
               "hash": "+cjjjxIqnOOJvjcYakJ7LuvvPCtiILx3HEIXooeyHiA="
+            },
+            {
+              "source": "Maximum",
+              "sequence": "2",
+              "content": {
+                "key": "9999-12-31T23:59:59.999Z"
+              },
+              "hash": "k4/ARbIlBKQaEQdMrq2dZMKio1/T33nuFDp5oT5NRZM="
             }
           ],
           "next": "3"
@@ -1919,94 +1963,6 @@
               "Message": "Event 'OracleFieldDateTime' on member 'key' violated a unique constraint on sequence number 2",
               "Details": {
                 "PropertyName": "key",
-                "PropertyValue": "01/01/0001 00:00:00"
-              }
-            }
-          ],
-          "history": [
-            {
-              "source": "A",
-              "sequence": "0",
-              "content": {
-                "key": "2025-01-02T03:04:05Z"
-              },
-              "hash": "z7su8P6RePBDrWjFF2CZOvw687dYbH1sSpC+3oEJVfM="
-            },
-            {
-              "source": "B",
-              "sequence": "1",
-              "content": {
-                "key": "2025-01-02T04:04:05+01:00"
-              },
-              "hash": "9Bc1We9DdrFSVDomgdN3pS8WNRhmuvfFbXP/rlS9bhc="
-            },
-            {
-              "source": "Minimum",
-              "sequence": "2",
-              "content": {
-                "key": "0001-01-01T00:00:00Z"
-              },
-              "hash": "+cjjjxIqnOOJvjcYakJ7LuvvPCtiILx3HEIXooeyHiA="
-            }
-          ],
-          "next": "3"
-        },
-        {
-          "success": true,
-          "sequences": [
-            "3"
-          ],
-          "wireViolations": [],
-          "history": [
-            {
-              "source": "A",
-              "sequence": "0",
-              "content": {
-                "key": "2025-01-02T03:04:05Z"
-              },
-              "hash": "z7su8P6RePBDrWjFF2CZOvw687dYbH1sSpC+3oEJVfM="
-            },
-            {
-              "source": "B",
-              "sequence": "1",
-              "content": {
-                "key": "2025-01-02T04:04:05+01:00"
-              },
-              "hash": "9Bc1We9DdrFSVDomgdN3pS8WNRhmuvfFbXP/rlS9bhc="
-            },
-            {
-              "source": "Minimum",
-              "sequence": "2",
-              "content": {
-                "key": "0001-01-01T00:00:00Z"
-              },
-              "hash": "+cjjjxIqnOOJvjcYakJ7LuvvPCtiILx3HEIXooeyHiA="
-            },
-            {
-              "source": "Maximum",
-              "sequence": "3",
-              "content": {
-                "key": "9999-12-31T23:59:59.999Z"
-              },
-              "hash": "k4/ARbIlBKQaEQdMrq2dZMKio1/T33nuFDp5oT5NRZM="
-            }
-          ],
-          "next": "4"
-        },
-        {
-          "success": false,
-          "sequences": [
-            "18446744073709551615"
-          ],
-          "wireViolations": [
-            {
-              "EventTypeId": "OracleFieldDateTime",
-              "SequenceNumber": "3",
-              "ConstraintType": 1,
-              "ConstraintName": "OracleFieldKey",
-              "Message": "Event 'OracleFieldDateTime' on member 'key' violated a unique constraint on sequence number 3",
-              "Details": {
-                "PropertyName": "key",
                 "PropertyValue": "12/31/9999 23:59:59"
               }
             }
@@ -2021,16 +1977,8 @@
               "hash": "z7su8P6RePBDrWjFF2CZOvw687dYbH1sSpC+3oEJVfM="
             },
             {
-              "source": "B",
-              "sequence": "1",
-              "content": {
-                "key": "2025-01-02T04:04:05+01:00"
-              },
-              "hash": "9Bc1We9DdrFSVDomgdN3pS8WNRhmuvfFbXP/rlS9bhc="
-            },
-            {
               "source": "Minimum",
-              "sequence": "2",
+              "sequence": "1",
               "content": {
                 "key": "0001-01-01T00:00:00Z"
               },
@@ -2038,14 +1986,14 @@
             },
             {
               "source": "Maximum",
-              "sequence": "3",
+              "sequence": "2",
               "content": {
                 "key": "9999-12-31T23:59:59.999Z"
               },
               "hash": "k4/ARbIlBKQaEQdMrq2dZMKio1/T33nuFDp5oT5NRZM="
             }
           ],
-          "next": "4"
+          "next": "3"
         },
         {
           "success": false,
@@ -2073,16 +2021,8 @@
               "hash": "z7su8P6RePBDrWjFF2CZOvw687dYbH1sSpC+3oEJVfM="
             },
             {
-              "source": "B",
-              "sequence": "1",
-              "content": {
-                "key": "2025-01-02T04:04:05+01:00"
-              },
-              "hash": "9Bc1We9DdrFSVDomgdN3pS8WNRhmuvfFbXP/rlS9bhc="
-            },
-            {
               "source": "Minimum",
-              "sequence": "2",
+              "sequence": "1",
               "content": {
                 "key": "0001-01-01T00:00:00Z"
               },
@@ -2090,14 +2030,14 @@
             },
             {
               "source": "Maximum",
-              "sequence": "3",
+              "sequence": "2",
               "content": {
                 "key": "9999-12-31T23:59:59.999Z"
               },
               "hash": "k4/ARbIlBKQaEQdMrq2dZMKio1/T33nuFDp5oT5NRZM="
             }
           ],
-          "next": "4"
+          "next": "3"
         }
       ]
     },

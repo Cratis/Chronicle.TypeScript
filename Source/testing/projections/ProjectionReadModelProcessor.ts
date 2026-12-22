@@ -90,6 +90,12 @@ interface JoinBinding {
     readonly properties: Record<string, string>;
 }
 
+interface ChildJoinBinding {
+    readonly record: ProjectionJoinRecord;
+    readonly collection: string;
+    readonly items: JsonSchema;
+}
+
 /** Joined source history is looked up per join event type, so sources shared between joins stay apart. */
 function joinedEventKey(eventTypeId: string, sourceId: string): string {
     return JSON.stringify([eventTypeId, sourceId]);
@@ -102,6 +108,7 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
     private readonly _from: ReadonlyMap<string, FromRecord>;
     private readonly _removed: ReadonlySet<string>;
     private readonly _joins: ReadonlyMap<string, JoinBinding>;
+    private readonly _childJoin?: ChildJoinBinding;
     private readonly _children: ReadonlyMap<string, ChildBinding>;
     private readonly _eventSchemas: ReadonlyMap<string, JsonSchema>;
     private readonly _bindings: ReadonlyMap<string, { generation: number; path: string; declaration: string }>;
@@ -129,6 +136,12 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
         }
         const children = new Map<string, ChildBinding>();
         for (const { property, definition: child, path: collectionPath, items, leafCollection, parent } of childCollections(this._schema, wire.Children ?? {})) {
+            const join = child.Join?.[0] as ProjectionJoinRecord | undefined;
+            if (join) {
+                const path = `${collectionPath}.${eventContractPath('Join', join.Key)}`;
+                this._childJoin = { record: join, collection: property, items };
+                bindings.push([join.Key.Id, { generation: join.Key.Generation, path, declaration: declarationFor(collectionPath) ?? 'contract' }]);
+            }
             const value = ProjectionValueChildrenCapabilities.definition(child);
             if (value) {
                 children.set(value.Event.Id, { property, items, valueProperty: value.PropertyExpression, identifiedBy: '', key: '', from: undefined });
@@ -200,7 +213,7 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
         const from = this._from.get(typeId);
         const removed = this._removed.has(typeId);
         const child = this._children.get(typeId);
-        const join = this._joins.get(typeId);
+        const join = this.joinFor(typeId);
         if (![from, removed, child, join].some(Boolean)) {
             this.processAllEvent(event, engine, states);
             return;
@@ -224,7 +237,7 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
         const state = this.stateForEvent(key, event, initializes, engine);
         const input = { event, content, schema };
         if (from) this.applyRoot(from, input, state, joinedEvents);
-        if (child) this.applyChild(child, { input, state, binding });
+        if (child) this.applyChild(child, { input, state, binding }, joinedEvents);
         // InMemorySink.ApplyChanges always restores lowercase id after applying mappings.
         state.id = ProjectionValueConverter.convert(key, this._schema.properties!.id);
         engine[key] = state;
@@ -237,18 +250,40 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
         });
     }
 
-    private processJoin(event: ScenarioEvent, join: JoinBinding, { engine, states, joinedEvents }: ProjectionReplay<TReadModel>): void {
+    private joinFor(typeId: string): JoinBinding | ChildJoinBinding | undefined {
+        if (this._childJoin?.record.Key.Id === typeId) return this._childJoin;
+        return this._joins.get(typeId);
+    }
+
+    private processJoin(event: ScenarioEvent, join: JoinBinding | ChildJoinBinding, replay: ProjectionReplay<TReadModel>): void {
+        const { engine, states, joinedEvents } = replay;
         const typeId = event.context.eventType.id.value;
         const schema = this._eventSchemas.get(typeId)!;
         const content = ProjectionValueConverter.eventContent(event.content, schema);
+        const input = { event, content, schema };
         joinedEvents.set(joinedEventKey(typeId, event.sourceId), { event, content });
+        if ('collection' in join) {
+            this.applyChildJoin(join, input, replay);
+            return;
+        }
         // SetInitialState skips join events: changes are computed against an empty state.
         // Consequently a missing/null string produces no change, even on a populated row.
         const changes: Record<string, unknown> = Object.create(null);
-        this.apply(join.properties, { event, content, schema }, this._schema, changes);
+        this.apply(join.properties, input, this._schema, changes);
         for (const [key, state] of Object.entries(engine)) {
             if (state[join.record.Value.On] !== event.sourceId) continue;
             Object.assign(state, changes);
+            states.set(key, { instance: this.materialize(state), deleted: false });
+        }
+    }
+
+    private applyChildJoin(join: ChildJoinBinding, input: ProjectionInput, { engine, states }: ProjectionReplay<TReadModel>): void {
+        // The join source identifies a child, never a new root. Write every existing holder.
+        for (const [key, state] of Object.entries(engine)) {
+            const children = state[join.collection] as Record<string, unknown>[];
+            const item = children.find(child => child[join.record.Value.On] === input.event.sourceId);
+            if (!item) continue;
+            this.apply(join.record.Value.Properties, input, join.items, item);
             states.set(key, { instance: this.materialize(state), deleted: false });
         }
     }
@@ -324,7 +359,7 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
         return canonical;
     }
 
-    private applyChild(child: ChildBinding, update: ChildUpdate): void {
+    private applyChild(child: ChildBinding, update: ChildUpdate, joinedEvents: ProjectionReplay<TReadModel>['joinedEvents']): void {
         const { input, state, binding } = update;
         const { content, schema: eventSchema } = input;
         if (child.valueProperty) {
@@ -333,6 +368,11 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
         }
         const owner = this.childOwner(child, update);
         const identity = this.childIdentity(child, input, binding);
+        const childJoin = this._childJoin;
+        if (childJoin && (state.__initialized !== true || identity === state.id)) {
+            throw new UnsupportedProjectionOperation(String(this._definition.ReadModel), binding.path, binding.declaration,
+                'joins inside children require an initialized parent and different root and child identifiers; use a kernel-backed test for other histories');
+        }
         const collection = (owner[child.property] ??= []) as Record<string, unknown>[];
         const index = collection.findIndex(item => typeof identity === 'string'
             ? item[child.identifiedBy] === identity
@@ -346,6 +386,13 @@ export class ProjectionReadModelProcessor<TReadModel extends object> implements 
         // Kernel AutoMap is schema-driven: an untyped child item schema maps nothing (children-untyped-items).
         const properties = child.items.properties ? this.withAutoMap({}, eventSchema, child.items, [child.identifiedBy]) : {};
         this.apply(properties, input, child.items, item);
+        if (childJoin && typeof identity === 'string') this.backfillChildJoin(childJoin, identity, item, joinedEvents);
+    }
+
+    private backfillChildJoin(join: ChildJoinBinding, identity: string, item: Record<string, unknown>, joinedEvents: ProjectionReplay<TReadModel>['joinedEvents']): void {
+        const typeId = join.record.Key.Id;
+        const joined = joinedEvents.get(joinedEventKey(typeId, identity));
+        if (joined) this.apply(join.record.Value.Properties, { ...joined, schema: this._eventSchemas.get(typeId)! }, join.items, item);
     }
 
     private addChild(child: ChildBinding, identity: string | CompositeChildIdentity, collection: Record<string, unknown>[]): Record<string, unknown> {

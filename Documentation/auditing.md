@@ -109,6 +109,21 @@ The causation type is `ASP.NET Request`, matching the .NET client. It records `r
 
 Node does not know your matched route. If your router exposes it, pass `routeTemplate` and `routeValues` in the optional third argument. Causation stores the template as `routeTemplate` and each route value as `route-value:<key>`. The `/.cratis` path segment and paths under it still establish request context but do not add a causation entry.
 
+#### Limit the recorded request details
+
+Causation properties stored with an event are not encrypted under a subject's key. Erasing a subject therefore does not remove personal data from URLs already stored in causation. If your URLs can contain personal data, set `causationRequestDetails` to `routeTemplateOnly` in the optional fourth argument:
+
+```typescript
+withRequestCausation(request, handler, { routeTemplate: '/orders/:id' }, { causationRequestDetails: 'routeTemplateOnly' });
+```
+
+| Value | Recorded properties |
+| --- | --- |
+| `all` (default) | All properties described above |
+| `routeTemplateOnly` | `method`, and `routeTemplate` when you supply it |
+
+Because Node does not know the matched route, you must supply the template yourself. Pass the pattern your router matched, never the actual path. Without a template, or when the template is not a string, `routeTemplateOnly` records only the method. The setting applies to each call, so use it for every handler that needs it.
+
 ## How causation flows into events
 
 When you call `eventLog.append()` or `eventLog.appendMany()`, the Chronicle client automatically reads `causationManager.getCurrentChain()` and sends the full chain as the `Causation` field of the gRPC request. You do not need to pass it manually.
