@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { EventTypeId } from '../../events/index.js';
-import { ImplicitSubscriptionIdentifierInUse } from '../ImplicitSubscriptionIdentifierInUse.js';
+import { ImplicitSubscriptionIdentifierInUse } from '../../index.js';
 import { ImplicitSubscriptions } from '../ImplicitSubscriptions.js';
 import { a_kernel_replacing_subscriptions_by_id } from './given/a_kernel_replacing_subscriptions_by_id.js';
 
