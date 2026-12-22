@@ -1,10 +1,12 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { JsonSerializer } from '@cratis/fundamentals';
+import { TypeIntrospector } from '../types/TypeIntrospector.js';
 import type { JsonSchema } from './JsonSchema.js';
 import { encodeEventPropertyDefault } from './eventPropertyDefault.js';
 import { declaredEventPropertyOptions, type JsonSchemaPropertyOptions } from './jsonSchemaProperty.js';
-import { elidedSchemaItems } from './JsonSchemaGenerator.js';
+import { elidedSchemaItems, getArrayElementType } from './JsonSchemaGenerator.js';
 import { schemaDeclaredTypes } from './schemaDeclaredTypes.js';
 
 interface EventSchemaDeclarations {
@@ -33,8 +35,7 @@ export function rejectReadModelEventOptions(type: Function): void {
 
 function applyDeclarations(original: JsonSchema, wire: JsonSchema, path: string, defaults: Record<string, string>): void {
     const elided = elidedSchemaItems.get(original);
-    const hidden = elided && declaredEventPropertyOptions(elided.type)[0];
-    if (hidden) throw new TypeError(`${elided.type.name}.${hidden[0]}: the list item member is not represented in the event schema.`);
+    if (elided) rejectElidedItemOptions(elided.type, new Set());
 
     const type = schemaDeclaredTypes.get(original);
     if (type) {
@@ -49,6 +50,20 @@ function applyDeclarations(original: JsonSchema, wire: JsonSchema, path: string,
         applyDeclarations(property, wire.properties![member], `${path}/properties/${escapePointerToken(member)}`, defaults);
     }
     if (original.items) applyDeclarations(original.items, wire.items!, `${path}/items`, defaults);
+}
+
+function rejectElidedItemOptions(type: Function, visited: Set<Function>): void {
+    if (visited.has(type)) return;
+    visited.add(type);
+
+    const [first] = declaredEventPropertyOptions(type);
+    if (first) throw new TypeError(`${type.name}.${first[0]}: the list item member is not represented in the event schema.`);
+
+    // Follow declared types rather than generating a schema for the elided subtree: it can be recursive.
+    for (const [name, memberType] of TypeIntrospector.getMembers(type)) {
+        const nestedType = !memberType || memberType === Array ? getArrayElementType(type, name) : memberType;
+        if (nestedType) rejectElidedItemOptions(nestedType, visited);
+    }
 }
 
 function applyMemberDeclaration(
@@ -106,8 +121,8 @@ function fitsObjectSchema(value: Record<string, unknown>, schema: JsonSchema): b
 
     const type = schemaDeclaredTypes.get(schema);
     const nullable = new Set(type ? declaredEventPropertyOptions(type).filter(([, option]) => option.nullable).map(([name]) => name) : []);
-    if (schema.required?.some(name => !nullable.has(name) && !Object.hasOwn(value, name))) return false;
     return Object.entries(value).every(([name, entry]) => {
+        if (name === JsonSerializer.DerivedTypeIdProperty) return typeof entry === 'string';
         if (!Object.hasOwn(properties, name)) return schema.additionalProperties !== false;
         return entry === null ? nullable.has(name) : fitsSchema(entry, properties[name]);
     });

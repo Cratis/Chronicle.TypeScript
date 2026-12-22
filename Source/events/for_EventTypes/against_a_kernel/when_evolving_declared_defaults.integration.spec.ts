@@ -26,7 +26,8 @@ class InvoiceIssued {
     @field(String) invoice = '';
     @field(Number) @jsonSchemaProperty({ nullable: true }) quantity?: number | null;
     @field(String) @jsonSchemaProperty({ nullable: true }) note?: string | null;
-    @field(String) @jsonSchemaProperty({ default: 'NOK' }) currency = 'NOK';
+    // Use a different initializer in both new classes so 'NOK' on an older event must come from the kernel.
+    @field(String) @jsonSchemaProperty({ default: 'NOK' }) currency = '';
 }
 
 @eventType(eventTypeId, 1)
@@ -34,7 +35,7 @@ class UnmarkedInvoiceIssued {
     @field(String) invoice = '';
     @field(Number) quantity?: number | null;
     @field(String) note?: string | null;
-    @field(String) currency = 'NOK';
+    @field(String) currency = '';
 }
 
 function clientFor(type: Constructor): ChronicleClient {
@@ -70,7 +71,8 @@ describe.skipIf(!enabled)('when evolving declared event defaults against a kerne
 
             expect((await eventLog.append(newSource, Object.assign(new InvoiceIssued(), { invoice: 'newer' }))).isSuccess).toBe(true);
             const [newer] = await eventLog.getForEventSourceIdAndEventTypes(newSource, [InvoiceIssued]);
-            expect((newer.content as InvoiceIssued).quantity ?? null).toBeNull();
+            // Event-log reads expose the parsed kernel payload, without constructing InvoiceIssued.
+            expect([null, undefined]).toContain(newer.content.quantity);
         } finally {
             await markedClient.dispose();
         }

@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { ConceptAs, field, Guid, type Constructor } from '@cratis/fundamentals';
+import { ConceptAs, derivedType, field, Guid, type Constructor } from '@cratis/fundamentals';
 import { describe, expect, it } from 'vitest';
 import { pii } from '../../../compliance/index.js';
 import { encrypted } from '../../../confidentiality/index.js';
@@ -16,6 +16,16 @@ class Quantity extends ConceptAs<number> { static readonly valueType = Number; }
 class Address {
     @field(String) @jsonSchemaProperty({ default: 'Main' }) street = 'Main';
 }
+class DeliveryAddress {
+    @field(String) street = 'Main';
+    @field(String) unit?: string;
+}
+
+@derivedType('delivery-depot')
+class DepotAddress extends DeliveryAddress {
+    override unit = '2';
+}
+
 class Line {
     @field(Quantity) @jsonSchemaProperty({ default: new Quantity(2) }) ['unit/~'] = new Quantity(2);
 }
@@ -75,6 +85,18 @@ describe('when registering declared event defaults', () => {
     });
 
     it.each([
+        ['an omitted member', new DeliveryAddress(), { street: 'Main' }],
+        ['a derived type discriminator', new DepotAddress(), { street: 'Main', unit: '2', _derivedTypeId: 'delivery-depot' }]
+    ] as const)('should register an object default with %s', async (_name, value, expected) => {
+        @eventType()
+        class Delivery {
+            @field(DeliveryAddress) @jsonSchemaProperty({ default: value }) address = value;
+        }
+        const { Generations } = await registrationFor(Delivery).send();
+        expect(JSON.parse(Generations[0].PropertyDefaults!['/properties/address'])).toEqual(expected);
+    });
+
+    it.each([
         ['null', String, null, 'nullable'],
         ['undefined', String, undefined, 'nullable'],
         ['function', String, () => 'secret', 'JSON'],
@@ -88,6 +110,8 @@ describe('when registering declared event defaults', () => {
         ['wrong Date', Date, 'secret', 'declared type'],
         ['wrong concept', Quantity, 'secret', 'declared type'],
         ['wrong nested object', Address, { street: 1 }, 'declared type'],
+        ['unknown nested member', DeliveryAddress, { street: 'Main', surprise: 'secret' }, 'declared type'],
+        ['unknown nested member on a derived value', DeliveryAddress, Object.assign(new DepotAddress(), { surprise: 'secret' }), 'declared type'],
         ['wrong list item', Array, ['secret'], 'declared type'],
         ['unresolved type', undefined, 'secret', 'type']
     ] as const)('should reject %s before sending a request', async (_name, type, value, reason) => {

@@ -5,6 +5,8 @@ import { field } from '@cratis/fundamentals';
 import { describe, expect, it, vi } from 'vitest';
 import { eventType } from '../events/eventTypeDecorator.js';
 import { fromEvent } from '../projections/modelBound/fromEvent.js';
+import { jsonSchemaProperty } from '../schemas/jsonSchemaProperty.js';
+import { publishTo } from '../sinks/publishToDecorator.js';
 import { IClientArtifactsProvider } from './IClientArtifactsProvider.js';
 import { validateArtifactSchemas } from './validateArtifactSchemas.js';
 import { EventStore } from '../EventStore.js';
@@ -56,6 +58,24 @@ describe('artifact schema preflight', () => {
         await store.eventTypes.discover();
         expect(store.eventTypes.all).toEqual([GoodEvent]);
         validateArtifactSchemas(catalog);
+    });
+
+    it('accepts a published event with declared options in the read-model catalog', () => {
+        @eventType('published-amount')
+        @publishTo('derived-events')
+        class PublishedAmount {
+            @field(Number) @jsonSchemaProperty({ nullable: true, default: 0 }) amount = 0;
+        }
+        const catalog = { ...artifacts, eventTypes: [], readModels: [PublishedAmount] };
+        expect(() => validateArtifactSchemas(catalog)).not.toThrow();
+    });
+
+    it('rejects a read model with an event option on its own member in preflight', () => {
+        class AmountReadModel {
+            @field(Number) @jsonSchemaProperty({ nullable: true }) amount = 0;
+        }
+        const catalog = { ...artifacts, eventTypes: [], readModels: [AmountReadModel] };
+        expect(() => validateArtifactSchemas(catalog)).toThrow(AggregateError);
     });
 
     it('collects all schema failures before registration', () => {

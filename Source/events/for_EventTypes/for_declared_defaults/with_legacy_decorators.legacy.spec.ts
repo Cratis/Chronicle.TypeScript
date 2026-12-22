@@ -30,4 +30,24 @@ describe('when legacy event declarations have schema options', () => {
             return Order;
         }).toThrow(/Line\.unit/);
     });
+
+    it('should reject an option under nested members of an elided list item, even when its type graph is recursive', () => {
+        class Address {
+            @field(String) @jsonSchemaProperty({ default: 'Main' }) street = 'Main';
+        }
+        class Delivery {
+            @field(Array, { genericArguments: [Address] }) addresses: Address[] = [];
+        }
+        class Line {
+            @field(Array, { genericArguments: [Line] }) related: Line[] = [];
+            @field(Delivery) delivery = new Delivery();
+        }
+        expect(() => {
+            @eventType()
+            class Order {
+                @field(Array, { genericArguments: [Line] }) lines: Line[] = [];
+            }
+            return Order;
+        }).toThrow(/Address\.street/);
+    });
 });

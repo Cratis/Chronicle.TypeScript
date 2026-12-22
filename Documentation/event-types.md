@@ -34,6 +34,10 @@ class InvoiceIssued {
 
 The option supplies the default for older events that lack the added member. The initializer supplies it for new instances in TypeScript. Write the same default in both places; the client cannot check that they match. If a member is already registered without a recorded default, the kernel ignores a default proposed for it. To change a recorded default, use a new generation. The kernel refuses an in-place addition of an `@pii` or `@encrypted` member with a non-null default; use a nullable member or a new generation instead.
 
+Kernels before **19.268.0** ignore `default`. When they read older events that lack the member, they return those events without it.
+
+Use these options only on event members. Declaring them on a read model class, including inherited members, causes registration to fail. If an event and a read model share a nested class, its options apply to the event but are ignored in the read model.
+
 ### Null values are stored as null
 
 With `nullable: true`, an omitted or null number or boolean stays null instead of becoming `0` or `false`. In a composite unique constraint, a null member no longer contributes a value to the claim. An earlier claim with the old `0` or `false` value does not block a new claim for the otherwise identical combination with null. The upgrade does not rewrite events already stored.
