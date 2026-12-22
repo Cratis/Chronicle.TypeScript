@@ -2,3 +2,6 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 export { WellKnownSinks } from './WellKnownSinks.js';
+export { publishTo } from './publishToDecorator.js';
+export { EventLogIsNotAPublicationTarget } from './EventLogIsNotAPublicationTarget.js';
+export { PrivateEventTypeCannotBePublishedToOutbox } from './PrivateEventTypeCannotBePublishedToOutbox.js';

@@ -16,4 +16,7 @@ export interface AppendedEvent<TContent = Record<string, unknown>> {
 
     /** The deserialized content of the event. */
     readonly content: TContent;
+
+    /** Property paths reported as erased by the kernel, when available. */
+    readonly erasedProperties?: readonly string[];
 }

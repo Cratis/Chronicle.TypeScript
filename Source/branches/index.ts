@@ -15,6 +15,8 @@ export type { IBranch } from './IBranch.js';
 export type { IBranches, StartBranchOptions } from './IBranches.js';
 export { InvalidBranchLease } from './InvalidBranchLease.js';
 export { InvalidRehearsalName } from './InvalidRehearsalName.js';
+export { RehearsalDiscardNotSupported } from './RehearsalDiscardNotSupported.js';
+export type { RehearsalDiscardResult } from './RehearsalDiscardResult.js';
 export { RehearsalName } from './RehearsalName.js';
 export { getBranchesRunIn, runsIn, runsInBranch } from './runsInBranch.js';
 export type { ScopeOpener } from './ScopeOpener.js';

@@ -2,6 +2,8 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import type { ImportsClient } from '@cratis/chronicle.contracts';
+import type { EventForEventSourceId } from '../eventSequences/EventForEventSourceId.js';
+import type { NamedTag } from '../events/NamedTag.js';
 import type { IEventSources } from '../eventSources/IEventSources.js';
 
 /** The event sequence an import targets, and how to reach the kernel's Imports service. */
@@ -20,4 +22,7 @@ export interface ImportTarget {
 
     /** The registered event sources, for events routed through a definition. */
     readonly eventSources?: IEventSources;
+
+    /** Resolves named tags before staging an event for import. */
+    readonly resolveEventTags?: (event: EventForEventSourceId, tags: readonly NamedTag[]) => readonly NamedTag[];
 }

@@ -8,6 +8,7 @@ import { Tag } from '../events/Tag.js';
 import type { AppendOptions } from '../eventSequences/AppendOptions.js';
 import type { AppendResult } from '../eventSequences/AppendResult.js';
 import type { EventForEventSourceId } from '../eventSequences/EventForEventSourceId.js';
+import { EventSequenceId } from '../eventSequences/EventSequenceId.js';
 import { EventSequenceNumber } from '../eventSequences/EventSequenceNumber.js';
 import { prepareBatchAppend } from '../eventSequences/prepareBatchAppend.js';
 import { InProcessAppendMetadata } from './InProcessAppendMetadata.js';
@@ -94,6 +95,8 @@ export class InProcessBatchAppend {
         this.metadata.source(eventSourceId, 'appendMany.source');
         const wire = prepared.eventsToAppend[index];
         this.route(wire);
+        const namedTags = this.environment.resolveEventTags(EventSequenceId.eventLog, eventSourceId, event, prepared.namedTags[index]);
+        prepared.namedTags[index] = namedTags;
         this.tags(wire, event);
         const occurred = wire.Occurred ? this.metadata.checkedDate(new Date(wire.Occurred.Value), 'appendMany.occurred')
             : this.metadata.checkedDate(this.environment.clock(), 'appendMany.clock');
@@ -107,7 +110,7 @@ export class InProcessBatchAppend {
             eventStreamId: wire.EventStreamId || 'Default', subject: this.metadata.storedSubject(wire.Subject, eventSourceId), hash, causedBy: prepared.identity,
             observationState: EventObservationState.Initial, eventType, occurred, correlationId: prepared.correlationId.toString(),
             causation: prepared.batchCausationChain.map(item => ({ type: item.type.name, occurred: item.occurred, properties: { ...item.properties } })),
-            tags: wire.Tags.map(tag => new Tag(tag)), namedTags: []
+            tags: wire.Tags.map(tag => new Tag(tag)), namedTags
         } };
         return { stored, result: this.success(sequenceNumber, event.constructor.name) };
     }

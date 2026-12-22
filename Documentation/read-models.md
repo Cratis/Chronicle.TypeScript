@@ -33,6 +33,12 @@ export class OrderSummary {
 }
 ```
 
+## Publish events instead of storing read models
+
+To publish a projection or reducer's output, make its target an event type and decorate that type with [`@publishTo`](./event-types.md#public-events-and-the-outbox). This selects the output sequence, not the sequence the projection or reducer reads. Targeting the outbox requires a public event; targeting the event log is rejected.
+
+.NET uses the outbox by default when a projection or reducer targets an event type. TypeScript leaves the configured sink in place unless the target declares `@publishTo`. Changing that default is reserved for a major release.
+
 ## Decision reads
 
 Use `store.decisionReads` to make a decision from a projection and guard an append against changes since the read. `admit(Model)` checks the local definition: it must be a single flat event-log projection keyed by event source ID, with a closed set of event types and a string or GUID key. `getDetached(Model, key)` checks the kernel definition and folds a fresh instance. A protected read can represent an absent model (`exists === false`). Ordinary reads, including those wrapped with `DecisionRead.unprotected`, cannot guard an append.
@@ -50,6 +56,8 @@ if (account.exists) {
 ```
 
 Pass an empty event array to validate the guards without writing events. The guarded batch must target the same event store, namespace and event log as every read, reached through the same client connection. A read from another connection is refused with `DecisionReadTargetMismatch`, even when the store and namespace names match. So is a read made before the client reconnected, because the reconnect may have reached another server; read the model again. `concurrencyViolations` contains all violations from the kernel; `getConflicts(result, reads)` maps them to distinct model and key pairs. Detached reads do not enroll in a unit of work.
+
+A reactor handler can return `new EventsWithDecisionReads(events, reads)` instead of calling `appendMany` itself. Chronicle appends those events with the same guard after the handler completes, and a stale guard fails the reactor's partition so the retried delivery reads again. See [Reactors](./reactors.md#handler-arguments-and-side-effects).
 
 Inside an active unit of work, use `await store.decisionReads!.get(Model, key)` to fold and enroll the read. Commit validates the enrolled reads in the same batch as any buffered event-log appends, or validates the guards alone if there are no events. Do not supply an explicit concurrency scope for an enrolled key or stage appends to another sequence. If the guard is stale, `unitOfWork.isSuccess` is false and `unitOfWork.getDecisionConflicts?.()` identifies the models and keys to read again.
 
@@ -80,6 +88,18 @@ The policy changes only the container name. The identifier and display name regi
 Chronicle and the code that reads the collection must agree on the name. Arc's MongoDB integration reads collections through its own naming policy, which pluralizes the class name by default (`User` is read from `users`), so a projected read model needs a `readModelNamingPolicy` that returns the same name. Arc's policy is configured on Arc's side and is not shared with the Chronicle client; set both so they produce the same name.
 
 For an existing model with a custom identifier, move the identifier to `static readonly readModelId = 'existing-id'` on the model before removing its deprecated `@readModel('existing-id')` decorator. The decorator remains supported for compatibility. Never change the identifier of a model with stored instances unless you plan a data migration. Two different model types with the same identifier fail registration rather than silently overwriting each other.
+
+## Observe a collection
+
+`store.readModels.observe(Model, filter?, { signal })` yields the whole materialized collection of a projection- or reducer-backed read model, first as it is and again after each change. The optional filter runs on the client, after protected values are released, so it only narrows what you receive:
+
+```typescript
+for await (const accounts of store.readModels.observe(Account, account => account.balance > 0)) {
+    render(accounts);
+}
+```
+
+Ending the loop, aborting the signal or disposing the client closes the stream. `observe` throws `ReadModelCannotBeObserved` for a passive read model, which has no materialized sink, and the unknown read model error for a type no projection, reducer or model-bound mapping produces, before it opens a stream. `ReactorScenario` throws `UnsupportedReactorOperation` when you call it.
 
 ## Watch readiness and lifetime
 

@@ -7,6 +7,7 @@ import { createAppendNotification, mapAppendNotificationCausation } from '../eve
 import { createAppendResult } from '../eventSequences/createAppendResult.js';
 import { Guid, type Constructor } from '@cratis/fundamentals';
 import { getEventTypeMetadata } from '../events/eventTypeDecorator.js';
+import { createEventTagResolver } from '../events/resolveEventTags.js';
 import { getTagsFor } from '../events/tagDecorator.js';
 import type { AppendedEvent } from '../events/AppendedEvent.js';
 
@@ -68,11 +69,15 @@ export class InProcessEventSequence implements IEventSequence {
     private readonly _results: AppendResult[] = [];
     readonly appendOperations = new AppendOperationsBroadcaster<AppendedEventWithResult[]>();
 
-    constructor(options: EventScenarioOptions, eventTypes: Constructor[], private readonly _constraints?: InProcessConstraints) {
-        if (options.eventSequenceId && options.eventSequenceId.value !== EventSequenceId.eventLog.value) {
+    /**
+     * @param sequenceId - Internal to the testing harness: the sequence of an in-process event store, which keeps its own
+     * history and constraint index. Scenarios leave it out and stay on the event log.
+     */
+    constructor(options: EventScenarioOptions, eventTypes: Constructor[], private readonly _constraints?: InProcessConstraints, sequenceId?: EventSequenceId) {
+        if (!sequenceId && options.eventSequenceId && options.eventSequenceId.value !== EventSequenceId.eventLog.value) {
             throw this.unsupported('options.eventSequenceId', options.eventSequenceId.value, 'Custom sequences are not fixture-backed.');
         }
-        this.id = options.eventSequenceId ?? EventSequenceId.eventLog;
+        this.id = sequenceId ?? options.eventSequenceId ?? EventSequenceId.eventLog;
         if (options.eventStore !== undefined && options.eventStore !== 'test-event-store') {
             throw this.unsupported('options.eventStore', options.eventStore, 'Custom event stores are not fixture-backed.');
         }
@@ -122,6 +127,7 @@ export class InProcessEventSequence implements IEventSequence {
         }
         const environment: InProcessEventSequenceEnvironment = {
             catalog: this._catalog, store: this._store, namespace: this._namespace, sequenceId: this.id.value,
+            resolveEventTags: createEventTagResolver(this._store),
             clock: () => this._clock(), correlationId: this._correlationId ? () => this._correlationId!() : undefined,
             unsupported: (operation, artifact, reason) => this.unsupported(operation, artifact, reason)
         };
@@ -199,7 +205,7 @@ export class InProcessEventSequence implements IEventSequence {
     private notifySingle(eventSourceId: string, event: object, result: AppendResult, prepared: ReturnType<InProcessSingleAppend['prepare']>['prepared']): void {
         if (this._stagedNotifications || this.appendOperations.hasSubscribers) {
             const notification = [createAppendNotification(eventSourceId, event, result,
-                prepared.correlationId.toString(), mapAppendNotificationCausation(prepared.causationChain), prepared.tags)];
+                prepared.correlationId.toString(), mapAppendNotificationCausation(prepared.causationChain), prepared.tags, undefined, prepared.namedTags)];
             if (this._stagedNotifications) this._stagedNotifications.push(notification);
             else this.appendOperations.publish(notification);
         }
@@ -223,7 +229,7 @@ export class InProcessEventSequence implements IEventSequence {
                 const causationEntries = mapAppendNotificationCausation(batchCausationChain);
                 this.appendOperations.publish(staged.map((_, index) =>
                     createAppendNotification(eventsForEventSourceIds[index].eventSourceId, eventsForEventSourceIds[index].event, results[index],
-                        correlationId.toString(), causationEntries, eventsToAppend[index].Tags, occurredAt)));
+                        correlationId.toString(), causationEntries, eventsToAppend[index].Tags, occurredAt, prepared.namedTags[index])));
             }
             return results;
         } finally {
@@ -268,6 +274,13 @@ export class InProcessEventSequence implements IEventSequence {
         return this._history.filter(event => event.context.sequenceNumber >= sequence.value && filter.matches(event)).map(event => this.snapshot(event));
     }
 
+    async getPage(): Promise<never> { throw this.unsupported('getPage', this.id.value, 'Paged reads are not fixture-backed.'); }
+    async getLatest(): Promise<never> { throw this.unsupported('getLatest', this.id.value, 'Paged reads are not fixture-backed.'); }
+    async getMetadataAt(): Promise<never> { throw this.unsupported('getMetadataAt', this.id.value, 'Metadata reads require kernel identity resolution.'); }
+    async getFromSequenceNumberWithErasedProperties(): Promise<never> {
+        throw this.unsupported('getFromSequenceNumberWithErasedProperties', this.id.value, 'Erased property paths require kernel compliance metadata.');
+    }
+
     async appendOnce(): Promise<never> { throw this.unsupported('appendOnce', this.id.value, 'Idempotent appends require kernel storage.'); }
     async appendManyOnce(): Promise<never> { throw this.unsupported('appendManyOnce', this.id.value, 'Idempotent appends require kernel storage.'); }
     async revise(): Promise<never> { throw this.unsupported('revise', this.id.value, 'Revisions require kernel storage.'); }
@@ -275,7 +288,12 @@ export class InProcessEventSequence implements IEventSequence {
     async redact(): Promise<void> { throw this.unsupported('redact', this.id.value, 'Redaction requires kernel storage.'); }
     async redactForEventSource(): Promise<void> { throw this.unsupported('redactForEventSource', this.id.value, 'Redaction requires kernel storage.'); }
     async copy(): Promise<Guid> { throw this.unsupported('copy', this.id.value, 'Copying events requires kernel jobs.'); }
+    async prepare(): Promise<never> { throw this.unsupported('prepare', this.id.value, 'Prepared events are bound to a kernel-backed sequence.'); }
+    async appendPrepared(): Promise<never> { throw this.unsupported('appendPrepared', this.id.value, 'Prepared events are bound to a kernel-backed sequence.'); }
+    async verifyContent(): Promise<never> { throw this.unsupported('verifyContent', this.id.value, 'Content verification requires kernel storage.'); }
     async completeStream(): Promise<CompleteStreamResult> { throw this.unsupported('completeStream', this.id.value, 'Stream completion requires a kernel.'); }
+    async isStreamCompleted(): Promise<never> { throw this.unsupported('isStreamCompleted', this.id.value, 'Stream completion requires a kernel.'); }
+    async getClosedStreams(): Promise<never> { throw this.unsupported('getClosedStreams', this.id.value, 'Closed streams require a kernel.'); }
     async appendManyWithSchedules(): Promise<AppendManyWithSchedulesResult> { throw this.unsupported('appendManyWithSchedules', this.id.value, 'Scheduled appends are stored and delivered by the kernel.'); }
     async scheduleAppend(): Promise<ScheduleAppendResult> { throw this.unsupported('scheduleAppend', this.id.value, 'Scheduled appends are stored and delivered by the kernel.'); }
     async cancelScheduledAppend(): Promise<CancelScheduledAppendResult> { throw this.unsupported('cancelScheduledAppend', this.id.value, 'Scheduled appends are stored and delivered by the kernel.'); }

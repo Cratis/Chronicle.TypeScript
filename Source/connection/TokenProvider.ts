@@ -3,6 +3,7 @@
 
 import { ChronicleTlsMaterial } from './ChronicleTlsMaterial.js';
 import { fetchOAuthAccessToken, OAuthTokenHttpError, type OAuthTokenResponse } from './fetchOAuthAccessToken.js';
+import { fetchExternalOAuthAccessToken, type ExternalTokenEndpoint } from './ExternalTokenEndpoint.js';
 import { runInBackgroundContext } from '../telemetry/runInBackgroundContext.js';
 
 // Refresh once the token has less than this long left before it expires.
@@ -71,12 +72,12 @@ export class OAuthTokenProvider implements ITokenProvider {
 
     /**
      * Creates a new {@link OAuthTokenProvider}.
-     * @param tokenEndpoint - The OAuth2 token endpoint to request tokens from.
+     * @param tokenEndpoint - The OAuth2 token endpoint, or a safe source label when supplying a custom token request.
      * @param clientId - The client identifier.
      * @param clientSecret - The client secret.
      * @param skipTlsValidation - The effective setting: `true` skips TLS certificate chain validation, `false` requires it.
      * Defaults to `true`, matching the connection string default in this release.
-     * @param _fetchToken - Test-only seam replacing the OAuth2 token request.
+     * @param _fetchToken - Optional replacement for the default Chronicle server token request.
      * @param _tlsMaterial - The client certificate and certificate authorities the token request uses.
      */
     constructor(
@@ -88,6 +89,11 @@ export class OAuthTokenProvider implements ITokenProvider {
             fetchOAuthAccessToken(this._tokenEndpoint, clientId, clientSecret, skipTlsValidation, this._tlsMaterial),
         private readonly _tlsMaterial: ChronicleTlsMaterial = ChronicleTlsMaterial.None
     ) {}
+
+    static forExternalEndpoint(endpoint: ExternalTokenEndpoint, clientId: string, clientSecret: string): OAuthTokenProvider {
+        return new OAuthTokenProvider('the external token endpoint', clientId, clientSecret, false, () =>
+            fetchExternalOAuthAccessToken(endpoint, clientId, clientSecret));
+    }
 
     async getAccessToken(): Promise<string | undefined> {
         if (this.hasFreshToken()) {

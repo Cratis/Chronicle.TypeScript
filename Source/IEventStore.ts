@@ -18,6 +18,7 @@ import { IReactors } from './reactors/IReactors.js';
 import { IReducers } from './reducers/IReducers.js';
 import { IUnitOfWorkManager } from './transactions/IUnitOfWorkManager.js';
 import { IJobs } from './jobs/IJobs.js';
+import type { IOccurrences } from './occurrences/IOccurrences.js';
 import type { IPatterns } from './patterns/index.js';
 import { IWebhooks } from './webhooks/IWebhooks.js';
 import { IEventSeeding } from './seeding/IEventSeeding.js';
@@ -97,6 +98,13 @@ export interface IEventStore {
 
     /** The jobs manager for this event store. */
     readonly jobs: IJobs;
+
+    /**
+     * The occurrence effect receipts of the namespace this event store is bound to.
+     * Optional so custom {@link IEventStore} implementations written before occurrences existed keep compiling;
+     * the built-in `EventStore` always provides it.
+     */
+    readonly occurrences?: IOccurrences;
 
     /** The webhooks manager for this event store. */
     readonly webhooks: IWebhooks;

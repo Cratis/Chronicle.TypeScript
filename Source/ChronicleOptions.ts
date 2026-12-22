@@ -1,7 +1,10 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { EventTagEnricher } from './events/EventTagEnricher.js';
 import { types } from 'node:util';
+import { RegistrationMode } from './RegistrationMode.js';
+import { validatedCallDeadline } from './connection/defaultCallDeadline.js';
 import { DefaultClientArtifactsProvider, IClientArtifactsProvider } from './artifacts/index.js';
 import { ChronicleConnectionString } from './connection/index.js';
 import { WellKnownSinks } from './sinks/index.js';
@@ -14,6 +17,7 @@ import type { ReadModelNamingPolicy } from './readModels/ReadModelNamingPolicy.j
 import type { ChronicleTelemetryOptions } from './telemetry/ChronicleTelemetryOptions.js';
 import type { IChronicleLogger } from './logging/IChronicleLogger.js';
 import type { EventStoreNamespaceResolver } from './EventStoreNamespaceResolver.js';
+import type { ChronicleAuthenticationOptions } from './ChronicleAuthenticationOptions.js';
 
 import type { ReadModelReactorActivator } from './readModels/ReadModelReactorActivator.js';
 import type { ReadModelReactorResultHandler } from './readModels/ReadModelReactorResultHandler.js';
@@ -25,14 +29,31 @@ type ReadModelReactorOptions = {
     readModelReactorOnError?: ReadModelReactorErrorHandler;
 };
 
-type ChronicleOptionsConstructorParams = ReadModelReactorOptions & {
+import type { ActivationScope } from './occurrences/ActivationScope.js';
+import type { LifecycleScope } from './occurrences/LifecycleScope.js';
+
+type OccurrenceLifecycleOptions = {
+    /** A stable activation identifier, required for application-scoped activations that host lifecycle handlers. */
+    activationId?: string;
+    /** Defaults to `application`; `perProcess` generates one identity for the running process. */
+    activationScope?: ActivationScope;
+    /** Defaults to `application`; `allNamespaces` delivers lifecycle occurrences in kernel-returned namespaces. */
+    lifecycleScope?: LifecycleScope;
+};
+
+type ChronicleOptionsConstructorParams = ReadModelReactorOptions & OccurrenceLifecycleOptions & {
     concurrencyScopeStrategy?: ConcurrencyScopeStrategy;
     namespaceResolver?: EventStoreNamespaceResolver;
     eventEnrichmentProviders?: readonly EventEnrichmentProvider[];
+    eventTagEnrichers?: readonly EventTagEnricher[];
+    audiences?: Readonly<Record<string, readonly string[]>>;
     telemetry?: ChronicleTelemetryOptions;
     logger?: IChronicleLogger;
     connectionString: ChronicleConnectionString;
+    authentication?: ChronicleAuthenticationOptions;
     skipKeepAlive?: boolean;
+    registrationMode?: RegistrationMode;
+    defaultCallDeadline?: number;
     programIdentifier?: string;
     softwareVersion?: string;
     softwareCommit?: string;
@@ -49,11 +70,16 @@ type ChronicleOptionsConstructorParams = ReadModelReactorOptions & {
     multiplexObservation?: boolean;
 };
 
-type ChronicleOptionsFactoryParams = ReadModelReactorOptions & {
+type ChronicleOptionsFactoryParams = ReadModelReactorOptions & OccurrenceLifecycleOptions & {
+    authentication?: ChronicleAuthenticationOptions;
     concurrencyScopeStrategy?: ConcurrencyScopeStrategy;
     namespaceResolver?: EventStoreNamespaceResolver;
     eventEnrichmentProviders?: readonly EventEnrichmentProvider[];
+    eventTagEnrichers?: readonly EventTagEnricher[];
+    audiences?: Readonly<Record<string, readonly string[]>>;
     skipKeepAlive?: boolean;
+    registrationMode?: RegistrationMode;
+    defaultCallDeadline?: number;
     telemetry?: ChronicleTelemetryOptions;
     logger?: IChronicleLogger;
     clientArtifactsProvider?: IClientArtifactsProvider;
@@ -83,6 +109,21 @@ export class ChronicleOptions {
 
     /** Skip the keep-alive stream and health watchdog for short-lived processes. Either input can enable this. */
     readonly skipKeepAlive: boolean;
+
+    /** Automatic registration mode used unless a store is opened with its own mode. */
+    readonly registrationMode: RegistrationMode;
+
+    /** The stable identifier supplied for an application activation. */
+    readonly activationId?: string;
+
+    /** Whether the activation identifies a logical deployment or this running process. */
+    readonly activationScope: ActivationScope;
+
+    /** Where the kernel records lifecycle occurrences. */
+    readonly lifecycleScope: LifecycleScope;
+
+    /** Default deadline for ordinary unary RPCs in milliseconds, or Infinity to disable it. */
+    readonly defaultCallDeadline: number;
 
     /** Per-client telemetry privacy settings. Event source identifiers are omitted by default. */
     readonly telemetry?: ChronicleTelemetryOptions;
@@ -152,6 +193,12 @@ export class ChronicleOptions {
     /** Ordered post-serialization providers for single and batch appends on every event store and sequence. */
     readonly eventEnrichmentProviders: readonly EventEnrichmentProvider[];
 
+    /** Named-tag enrichers in registration order, after the built-in enrichers. */
+    readonly eventTagEnrichers: readonly EventTagEnricher[];
+
+    /** Audiences to receive from each source store through implicit subscriptions. */
+    readonly audiences: Readonly<Record<string, readonly string[]>>;
+
     /** Policy for appends without an explicit scope. Defaults to optimistic routing-derived checks. */
     readonly concurrencyScopeStrategy: ConcurrencyScopeStrategy;
 
@@ -192,10 +239,19 @@ export class ChronicleOptions {
      */
     readonly multiplexObservation: boolean;
 
+    /** Configures an external token source for client credentials; absent uses the Chronicle server. */
+    readonly authentication?: ChronicleAuthenticationOptions;
+
     private constructor(options: ChronicleOptionsConstructorParams) {
         this.namespaceResolver = options.namespaceResolver;
         this.connectionString = options.connectionString;
+        this.authentication = options.authentication && { ...options.authentication };
         this.skipKeepAlive = options.skipKeepAlive === true;
+        this.registrationMode = options.registrationMode ?? RegistrationMode.Inline;
+        this.activationId = options.activationId;
+        this.activationScope = options.activationScope ?? 'application';
+        this.lifecycleScope = options.lifecycleScope ?? 'application';
+        this.defaultCallDeadline = validatedCallDeadline(options.defaultCallDeadline);
         this.programIdentifier = options.programIdentifier ?? 'Unknown';
         this.softwareVersion = options.softwareVersion ?? '0.0.0';
         this.softwareCommit = options.softwareCommit ?? 'Unknown';
@@ -208,6 +264,8 @@ export class ChronicleOptions {
         this.readModelReactorResultHandler = options.readModelReactorResultHandler;
         this.readModelReactorOnError = options.readModelReactorOnError;
         this.eventEnrichmentProviders = [...(options.eventEnrichmentProviders ?? [])];
+        this.eventTagEnrichers = [...(options.eventTagEnrichers ?? [])];
+        this.audiences = Object.fromEntries(Object.entries(options.audiences ?? {}).map(([store, values]) => [store, [...values]]));
         this.concurrencyScopeStrategy = options.concurrencyScopeStrategy ?? ConcurrencyScopeStrategies.optimistic;
         this.artifactActivator = options.artifactActivator;
         this.readModelNamingPolicy = options.readModelNamingPolicy;
@@ -309,7 +367,13 @@ export class ChronicleOptions {
         return new ChronicleOptions({
             namespaceResolver: factoryOptions.namespaceResolver,
             connectionString: parsed,
+            authentication: factoryOptions.authentication,
             skipKeepAlive: ChronicleOptions.shouldSkipKeepAlive(parsed, options),
+            registrationMode: factoryOptions.registrationMode,
+            activationId: factoryOptions.activationId,
+            activationScope: factoryOptions.activationScope,
+            lifecycleScope: factoryOptions.lifecycleScope,
+            defaultCallDeadline: factoryOptions.defaultCallDeadline,
             clientArtifactsProvider: factoryOptions.clientArtifactsProvider,
             discoveryPatterns: factoryOptions.discoveryPatterns,
             defaultSinkTypeId: factoryOptions.defaultSinkTypeId,
@@ -319,6 +383,8 @@ export class ChronicleOptions {
             readModelReactorResultHandler: factoryOptions.readModelReactorResultHandler,
             readModelReactorOnError: factoryOptions.readModelReactorOnError,
             eventEnrichmentProviders: factoryOptions.eventEnrichmentProviders,
+            eventTagEnrichers: factoryOptions.eventTagEnrichers,
+            audiences: factoryOptions.audiences,
             concurrencyScopeStrategy: factoryOptions.concurrencyScopeStrategy,
             artifactActivator: factoryOptions.artifactActivator,
             readModelNamingPolicy: factoryOptions.readModelNamingPolicy,
@@ -329,6 +395,28 @@ export class ChronicleOptions {
             telemetry: factoryOptions.telemetry,
             logger: factoryOptions.logger
         });
+    }
+
+    /**
+     * Configures a short-lived process with keep-alive disabled and client-hosted observers omitted.
+     * @param connectionString - The connection string to parse and use.
+     * @param options - Other client options, including the registration mode (inline by default).
+     * @returns A new ChronicleOptions instance.
+     */
+    static forShortLivedProcess(
+        connectionString: string | ChronicleConnectionString,
+        options?: Omit<ChronicleOptionsFactoryParams, 'skipKeepAlive'>
+    ): ChronicleOptions {
+        const result = ChronicleOptions.fromConnectionString(connectionString, { ...options, skipKeepAlive: true });
+        ChronicleOptions._shortLivedProcesses.add(result);
+        return result;
+    }
+
+    private static readonly _shortLivedProcesses = new WeakSet<ChronicleOptions>();
+
+    /** @internal Whether automatic registration should omit client-hosted observers. */
+    static isShortLivedProcess(options: ChronicleOptions): boolean {
+        return ChronicleOptions._shortLivedProcesses.has(options);
     }
 
     /**

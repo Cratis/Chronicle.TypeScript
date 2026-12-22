@@ -30,6 +30,7 @@ export class InProcessConstraints {
         const coveredTypes = new Map<string, string>();
         const removalOwners = new Map<string, string>();
         for (const [name, capture] of _definitions) {
+            if (capture.closesStream) throw this.unsupported(name, 'Event-owned stream closures require a kernel.');
             if (capture.uniqueConstraint && capture.uniqueEventType) {
                 throw this.unsupported(name, 'A definition with both constraint kinds is not fixture-backed.');
             }

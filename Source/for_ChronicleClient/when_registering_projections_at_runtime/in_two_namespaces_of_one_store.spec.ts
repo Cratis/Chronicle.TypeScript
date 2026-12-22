@@ -11,10 +11,11 @@ import { eventStore, eventType } from '../../events/index.js';
 
 chai.should();
 
-type Subscription = { Identifier: string; EventTypes: { Id: string }[] };
+type Subscription = { Identifier: string; SourceEventStore: string; EventTypes: { Id: string }[] };
 
 const transport = vi.hoisted(() => ({
     subscriptions: new Map<string, string[]>(),
+    definitions: new Map<string, unknown>(),
     add: vi.fn(),
     registerProjection: vi.fn()
 }));
@@ -29,7 +30,10 @@ vi.mock('../../connection/ChronicleConnection', () => ({
                 disconnect: vi.fn(),
                 server: { getVersionInfo: vi.fn().mockResolvedValue({}) },
                 eventStores: { ensureEventStore: vi.fn().mockResolvedValue({ IsAuthorized: true }) },
-                eventStoreSubscriptions: { add: transport.add },
+                eventStoreSubscriptions: {
+                    add: transport.add,
+                    getSubscriptions: vi.fn(async () => ({ items: [...transport.definitions.values()] }))
+                },
                 projections: { register: transport.registerProjection }
             };
             return new Proxy(this, {
@@ -68,10 +72,12 @@ describe('when registering projections at runtime from the same source store in 
     beforeEach(async () => {
         vi.clearAllMocks();
         transport.subscriptions.clear();
+        transport.definitions.clear();
         // The kernel keeps one subscription per identifier on the target store and replaces it on every add.
         transport.add.mockImplementation(async (request: { Subscriptions: Subscription[] }) => {
             for (const subscription of request.Subscriptions) {
                 transport.subscriptions.set(subscription.Identifier, subscription.EventTypes.map(type => type.Id));
+                transport.definitions.set(subscription.Identifier, subscription);
             }
             return {};
         });

@@ -94,11 +94,17 @@ The scope, `diag` fallback, privacy options, and application/RPC behavior are un
 | `hasEventsFor` | `chronicle.event_sequences.has_events_for` | `cratis.chronicle.client.event_sequence.has_events_for` |
 | `getForEventSourceIdAndEventTypes` | `chronicle.event_sequences.get_for_event_source_id_and_event_types` | `cratis.chronicle.client.event_sequence.get_for_event_source_id_and_event_types` |
 | `getFromSequenceNumber` | `chronicle.event_sequences.get_from_sequence_number` | `cratis.chronicle.client.event_sequence.get_from_sequence_number` |
+| `getPage` | — | `cratis.chronicle.client.event_sequence.get_page` |
+| `getMetadataAt` | — | `cratis.chronicle.client.event_sequence.get_metadata_at` |
+| `getFromSequenceNumberWithErasedProperties` | — | `cratis.chronicle.client.event_sequence.get_from_sequence_number_with_erased_properties` |
 | `compensate` | `chronicle.event_sequences.compensate` | `cratis.chronicle.client.event_sequence.compensate` |
 | `redact` | `chronicle.event_sequences.redact` | `cratis.chronicle.client.event_sequence.redact` |
 | `redactForEventSource` | `chronicle.event_sequences.redact_for_event_source` | `cratis.chronicle.client.event_sequence.redact_for_event_source` |
 | `copyForEventSource` | `chronicle.event_sequences.copy_for_event_source` | `cratis.chronicle.client.event_sequence.copy_for_event_source` |
 | `completeStream` | `chronicle.event_sequences.complete_stream` | `cratis.chronicle.client.event_sequence.complete_stream` |
+| `isStreamCompleted` | — | `cratis.chronicle.client.event_sequence.is_stream_completed` |
+| `getClosedStreams` | — | `cratis.chronicle.client.event_sequence.get_closed_streams` |
+| `verifyContent` | `chronicle.event_sequences.verify_content` | `cratis.chronicle.client.event_sequence.verify_content` |
 | `getEventStore` | `chronicle.client.get_event_store` | `cratis.chronicle.client.event_store.get` |
 | `getEventStores` | `chronicle.client.get_event_stores` | `cratis.chronicle.client.event_store.list` |
 | `getNamespaces` | `chronicle.event_store.get_namespaces` | `cratis.chronicle.client.event_store.get_namespaces` |

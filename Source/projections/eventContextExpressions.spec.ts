@@ -126,23 +126,23 @@ describe('event context expressions', () => {
             .From[0].Value.Properties.happened.should.equal('$eventContext(CausedBy.Subject)');
     });
 
-    it('should allow a kernel-derived function on a known context property', () => {
-        declarative(builder => builder.from(Recorded, from => from.set(model => model.happened).toEventContextProperty('occurred.week()')))
-            .From[0].Value.Properties.happened.should.equal('$eventContext(Occurred.Week())');
+    it.each([
+        ['occurred.week', 'Week'],
+        ['occurred.week()', 'Week()'],
+        ['occurred.WEEK()', 'Week()'],
+        ['occurred.weekYear', 'WeekYear'],
+        ['occurred.weekYear()', 'WeekYear()']
+    ])('should emit the kernel-derived accessor for %s', (path, accessor) => {
+        declarative(builder => builder.from(Recorded, from => from.set(model => model.happened).toEventContextProperty(path)))
+            .From[0].Value.Properties.happened.should.equal(`$eventContext(Occurred.${accessor})`);
     });
 
-    it('should normalize a mixed-case kernel-derived function', () => {
-        declarative(builder => builder.from(Recorded, from => from.set(model => model.happened).toEventContextProperty('occurred.WEEK()')))
-            .From[0].Value.Properties.happened.should.equal('$eventContext(Occurred.Week())');
-    });
-
-    it('should reject the week function on a non-date property, in a nonterminal position, or without parentheses', () => {
-        for (const path of ['eventSourceId.week()', 'occurred.week.day', 'occurred.week', 'causedBy.subject.week()']) {
-            expect(() => compileDeclarative(builder => builder.fromEvery(all =>
+    it.each(['eventSourceId.week()', 'eventSourceId.weekYear', 'occurred.week.day', 'causedBy.subject.week()'])(
+        'should reject the derived accessor with an unsupported path %s', path => {
+            expect(() => declarative(builder => builder.fromEvery(all =>
                 all.set(model => model.happened).toEventContextProperty(path))))
-                .toThrow(`Invalid event context property '${path}'`);
-        }
-    });
+                .toThrow(InvalidEventContextPropertyError);
+        });
 
     it('should reject a derived function the kernel does not recognize', () => {
         expect(() => compileDeclarative(builder => builder.fromEvery(all =>

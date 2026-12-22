@@ -55,6 +55,17 @@ Both methods return `Promise<void>` and resolve only after the kernel acknowledg
 
 Acknowledged definitions survive `discover()` and are sent again when a cached event store reconnects. `hasForModel()`, `getProjectionIdFor()`, `getStateForModel()`, failed-partition lookup and replay work with their read model constructors. Keep event types discoverable for event-log operations; explicitly registering a projection does not register its event types.
 
+## Fast forward and wait for projections to catch up
+
+`fastForward(projectionId)` and `fastForwardForModel(ReadModel)` move a projection to the tail of its event sequence without applying the events it skips. Check `outcome` on the result: a replaying or unavailable projection is not moved.
+
+`waitTillCaughtUp(projections, { timeoutMs, signal })` waits until the given projections have handled the events they observe as of the call. Pass projection identifiers, declarative projection classes or read model constructors. Each event sequence is checked separately, and projections on one sequence share a snapshot. The server timeout defaults to 5000 ms; `0` checks once and `Infinity` waits without a deadline. Otherwise the client gives up 200 ms after the server timeout and returns `timedOut: true` with no outstanding projections listed. The result reports `isCaughtUp`, `timedOut`, `failedPartitions` and `outstandingProjections`. A kernel without the wait rejects with `KernelDoesNotSupportCaughtUpWait`, and an aborted `signal` rejects with its reason.
+
+```typescript
+const result = await store.projections.waitTillCaughtUp([NameSummary], { timeoutMs: 2000 });
+if (!result.isCaughtUp) console.log(`Still behind: ${result.outstandingProjections.join(', ')}`);
+```
+
 ## TypeScript client notes
 
 Choose a projection style in the shared guides, then use its TypeScript example. Check the feature-specific limits below before adapting a C# recipe.
@@ -69,6 +80,12 @@ Earlier client versions rejected these with a `not implemented yet.` error at re
 - Constant values with `@setValue(Event, value)` and `.set(...).toValue(value)`, and constant keys. Earlier client versions sent these in a form the kernel did not apply, so the read model kept its previous value.
 - Event-context mappings with `@setFromContext(Event, 'occurred')`, `.set(...).toEventContextProperty('occurred')`, and context-derived keys with `.usingKeyFromContext('eventSourceId')` or `.usingParentKeyFromContext('eventSourceId')`, including inside `.addChild(model => model.children, child => child.identifiedBy(item => item.id).usingKeyFromContext('sequenceNumber').usingParentKeyFromContext('eventSourceId'))`. In the accessor form of `.addChild(model => model.children, event => event.property)`, the builder names `identifiedBy`, `usingKey`, `usingKeyFromContext` and `usingParentKeyFromContext` are reserved and can't be selected as event properties. These names use the TypeScript `EventContext` spelling; the client sends `$eventContext(Occurred)` and `$eventContext(EventSourceId)` to the kernel. Registration accepts only paths the kernel can resolve: any root `EventContext` property; an identity member of `causedBy` (`subject`, `name`, `userName`), or `causedBy.onBehalfOf` as a whole identity; and `occurred.week()`, the kernel's only derived function, emitted as `Occurred.Week()`. `causation` and `tags` are collections, so they can be mapped only as a whole. Anything else fails during projection registration, naming the projection, read model and invalid path. The error's cause is `InvalidEventContextPropertyError`, exported from `@cratis/chronicle` and `@cratis/chronicle/projections`. Earlier client versions sent expressions the kernel did not recognize, or treated model-bound context names as event-content properties.
 - `.usingCompositeKey()`/`.usingParentCompositeKey()` on the fluent `IFromBuilder`/`IJoinBuilder`. Each part accepts an event property, event context property, event source id or constant through `.set(target).to(...)`, `.toEventContextProperty(...)`, `.toEventSourceId()` or `.toValue(...)`. The existing `.set(target, eventAccessor)` form remains supported. See [TypeScript composite keys](./composite-keys.md) and the [shared composite keys guide](/chronicle/projections/declarative/composite-keys/).
+
+### Format a string with a template
+
+Use `.set(model => model.displayName).toTemplate('${firstName} ${lastName}')` in a `from` or `join` mapping, or put `@setFromTemplate(PersonNamed, '${firstName} ${lastName}')` on the string property. Import `setFromTemplate` from `@cratis/chronicle/projections`. Pass plain text without enclosing backticks, and use single or double quotes in TypeScript so Chronicle, not JavaScript, evaluates the `${...}` parts.
+
+An interpolation can read a scalar event value by its serialized property path (for example, `${address.city}`), use a scalar context expression such as `${$eventContext(sequenceNumber)}`, or include a literal such as `${"unknown"}`. Plain text without interpolations also works. The client adds the backtick delimiters when building the projection definition. For model-bound mappings, pass `{ setOnce: true }` as the third argument to set the property only while it has no value. Templates are for string property mappings, not keys or mappings shared across all events.
 
 ### Configure children and nested objects
 

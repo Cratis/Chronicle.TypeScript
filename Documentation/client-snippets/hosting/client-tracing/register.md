@@ -1,7 +1,13 @@
-This is .NET hosting: it registers the Chronicle client's activity source with the .NET OpenTelemetry SDK.
-The TypeScript client has no hosting builder. It reports spans through `@opentelemetry/api`, so register your
-OpenTelemetry Node SDK in the application as usual; see [Observability](../../../observability.md).
+```typescript
+import { trace } from '@opentelemetry/api';
+import { BasicTracerProvider, SimpleSpanProcessor, SpanExporter } from '@opentelemetry/sdk-trace-base';
 
-```text
-TypeScript does not support this workflow yet.
+function registerChronicleClientTracing(exporter: SpanExporter): BasicTracerProvider {
+    const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+    // The TypeScript client emits spans through the global provider; no Chronicle registration call is needed.
+    trace.setGlobalTracerProvider(provider);
+    return provider;
+}
 ```
+
+See [Observability](../../../observability.md) for Chronicle client telemetry configuration.

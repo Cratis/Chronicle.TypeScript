@@ -6,6 +6,7 @@ import { createLogger } from './logging/createLogger.js';
 import { setTelemetryAttribute, recordSafeException } from './telemetry/spanAttributes.js';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { ChronicleOptions } from './ChronicleOptions.js';
+import { OccurrenceLifecycle } from './occurrences/OccurrenceLifecycle.js';
 import { refuseClientHostedObservers } from './artifacts/refuseClientHostedObservers.js';
 import { ClientObserversRequireKeepAlive } from './connection/ClientObserversRequireKeepAlive.js';
 import { ChronicleConnection } from './connection/index.js';
@@ -18,10 +19,18 @@ import { clientVersion } from './connection/clientVersion.js';
 import { KernelKeepAlive } from './connection/KernelKeepAlive.js';
 import { EventStore } from './EventStore.js';
 import { ImplicitSubscriptions } from './eventStoreSubscriptions/ImplicitSubscriptions.js';
+import { FederationEnrollments } from './federation/FederationEnrollments.js';
+import { FederationPolicies } from './federation/FederationPolicies.js';
+import type { IFederationEnrollments } from './federation/IFederationEnrollments.js';
+import type { IFederationPolicies } from './federation/IFederationPolicies.js';
 import type { BranchName } from './branches/BranchName.js';
 import { EventStoreName } from './EventStoreName.js';
 import { EventStoreNamespaceName } from './EventStoreNamespaceName.js';
 import { IChronicleClient } from './IChronicleClient.js';
+import { RegistrationMode } from './RegistrationMode.js';
+import { EventStoreStartupState } from './EventStoreStartupState.js';
+import type { EventStoreStartupStatus } from './EventStoreStartupStatus.js';
+import { EventStoreStartupTracker } from './EventStoreStartupTracker.js';
 import { IEventStore } from './IEventStore.js';
 import { ChronicleConventionMetrics } from './Metrics.js';
 import { WellKnownTelemetryNames as names } from './WellKnownTelemetryNames.js';
@@ -84,8 +93,18 @@ export class ChronicleClient implements IChronicleClient {
     /** How long a session must stay up before losing it starts the wait between session reconnects over. */
     private static readonly _healthySessionMs = 30_000;
 
+    /** Hosted federation enrollment operations on the connected kernel. */
+    readonly federation: IFederationEnrollments & Pick<FederationEnrollments, 'configureDial'>;
+
+    /** Hosted federation policies and link status on the connected kernel. */
+    readonly federationPolicies: IFederationPolicies;
+
     private readonly _connection: ChronicleConnection;
-    private readonly _stores: Map<string, EventStore> = new Map();
+    private readonly _stores = new Map<string, EventStore>();
+    private readonly _opening = new Map<string, { promise: Promise<EventStore>; eviction: AbortController }>();
+    private readonly _startup = new Map<string, EventStoreStartupTracker>();
+    private readonly _evicted = new Set<WeakRef<EventStore>>();
+    private readonly _occurrenceLifecycles = new Map<string, OccurrenceLifecycle>();
     private readonly _branchNames: Map<string, BranchName> = new Map();
     private readonly _implicitSubscriptions: Map<string, ImplicitSubscriptions> = new Map();
     private readonly _lifecycle = new ConnectionLifecycle();
@@ -128,8 +147,17 @@ export class ChronicleClient implements IChronicleClient {
             maxReceiveMessageSize: options.maxReceiveMessageSize ?? undefined,
             maxSendMessageSize: options.maxSendMessageSize ?? undefined,
             connectTimeout: options.connectTimeout,
-            multiplexObservation: options.multiplexObservation
+            defaultCallDeadline: options.defaultCallDeadline,
+            multiplexObservation: options.multiplexObservation,
+            authentication: options.authentication
         });
+
+        const federation = async () => {
+            await this.ensureConnected();
+            return this._connection.federation;
+        };
+        this.federation = new FederationEnrollments(federation);
+        this.federationPolicies = new FederationPolicies(federation);
 
         this._logger.info('Created Chronicle client', {
             serverAddress: `${options.connectionString.serverAddress.host}:${options.connectionString.serverAddress.port}`,
@@ -162,9 +190,18 @@ export class ChronicleClient implements IChronicleClient {
         });
 
         this._lifecycle.onDisconnected(async () => {
+            for (const [key, startup] of this._startup) {
+                if (this._stores.has(key) || this._opening.has(key)) startup.reset(EventStoreStartupState.Connecting);
+            }
             this._logger.warn('Connection lifecycle disconnected', {
                 connectionId: this._lifecycle.connectionId
             });
+        });
+
+        this._lifecycle.onFailed(async () => {
+            for (const [key, startup] of this._startup) {
+                if (this._stores.has(key) || this._opening.has(key)) startup.reset(EventStoreStartupState.Failed);
+            }
         });
 
         // An observation stream the kernel ended because it no longer knows this connection cannot be fixed
@@ -184,7 +221,8 @@ export class ChronicleClient implements IChronicleClient {
     }
 
     /** @inheritdoc */
-    async getEventStore(name: string | EventStoreName, namespace?: string | EventStoreNamespaceName): Promise<IEventStore> {
+    async getEventStore(name: string | EventStoreName, namespace?: string | EventStoreNamespaceName,
+        registrationMode = this.options.registrationMode ?? RegistrationMode.Inline): Promise<IEventStore> {
         const storeName = typeof name === 'string' ? new EventStoreName(name) : name;
         const namespaceName = await this.resolveNamespaceName(namespace);
 
@@ -192,7 +230,7 @@ export class ChronicleClient implements IChronicleClient {
             setTelemetryAttribute(span, 'eventStore', storeName.value);
             setTelemetryAttribute(span, 'namespace', namespaceName.value);
             try {
-                const store = await this.withReconnect('get_event_store', () => this.getOrCreateEventStore(storeName, namespaceName));
+                const store = await this.withReconnect('get_event_store', () => this.getOrCreateEventStore(storeName, namespaceName, registrationMode));
 
                 ChronicleConventionMetrics.eventStoreRetrievals.add(1, {
                     [names.attributes.eventStore]: storeName.value,
@@ -232,41 +270,119 @@ export class ChronicleClient implements IChronicleClient {
         return typeof namespace === 'string' ? new EventStoreNamespaceName(namespace) : namespace;
     }
 
-    private async getOrCreateEventStore(storeName: EventStoreName, namespaceName: EventStoreNamespaceName): Promise<EventStore> {
-        await this.ensureConnected();
+    /** @inheritdoc */
+    getStartupStatus(name: string | EventStoreName, namespace: string | EventStoreNamespaceName,
+        registrationMode = this.options.registrationMode ?? RegistrationMode.Inline): EventStoreStartupStatus {
+        const key = this.storeKey(name, namespace, registrationMode);
+        return (!this._isDisposed ? this._startup.get(key)?.snapshot : undefined) ?? {
+            state: EventStoreStartupState.NotStarted, pendingArtifacts: new Set(),
+            lastSuccessfulProjectionInteraction: null, oldestOutstandingProjectionCallAge: null
+        };
+    }
 
-        const key = `${storeName.value}/${namespaceName.value}`;
+    /** @inheritdoc */
+    evictEventStores(): void {
+        // The connected callback only registers handles that are still cached. Previously returned handles
+        // retain the shared transport; keep only weak references for observation cleanup during client disposal.
+        for (const store of this._evicted) if (!store.deref()) this._evicted.delete(store);
+        for (const store of this._stores.values()) {
+            store.stopOccurrenceDelivery();
+            this._evicted.add(new WeakRef(store));
+        }
+        for (const opening of this._opening.values()) opening.eviction.abort();
+        this._stores.clear();
+        this._startup.clear();
+        this._opening.clear();
+    }
+
+    private storeKey(name: string | EventStoreName, namespace: string | EventStoreNamespaceName, mode: RegistrationMode): string {
+        return JSON.stringify([name.toString(), namespace.toString(), mode]);
+    }
+
+    private getOrCreateEventStore(storeName: EventStoreName, namespaceName: EventStoreNamespaceName, mode: RegistrationMode): Promise<EventStore> {
+        const key = this.storeKey(storeName, namespaceName, mode);
+        const pending = this._opening.get(key);
+        if (pending) return pending.promise;
         const existing = this._stores.get(key);
-        if (existing) {
-            this._logger.verbose('Returning cached event store', {
-                eventStore: storeName.value,
-                namespace: namespaceName.value
-            });
+        if (existing) return this.ensureConnected().then(() => {
+            this._logger.verbose('Returning cached event store', { eventStore: storeName.value, namespace: namespaceName.value });
             return existing;
+        });
+
+        const startup = new EventStoreStartupTracker();
+        this._startup.set(key, startup);
+        const eviction = new AbortController();
+        const opening = this.createEventStore(storeName, namespaceName, mode, { startup, eviction: eviction.signal }).then(store => {
+            if (this._startup.get(key) === startup) this._stores.set(key, store);
+            else this._evicted.add(new WeakRef(store));
+            return store;
+        }).catch((error: unknown) => {
+            startup.reset(EventStoreStartupState.Failed);
+            throw error;
+        }).finally(() => {
+            if (this._opening.get(key)?.promise === opening) this._opening.delete(key);
+        });
+        this._opening.set(key, { promise: opening, eviction });
+        return opening;
+    }
+
+    private async createEventStore(storeName: EventStoreName, namespaceName: EventStoreNamespaceName, mode: RegistrationMode,
+        { startup, eviction }: { startup: EventStoreStartupTracker; eviction: AbortSignal }): Promise<EventStore> {
+        await this.ensureConnected();
+        if (mode !== RegistrationMode.AtDeployment) {
+            this._logger.debug('Ensuring event store exists in kernel', { eventStore: storeName.value });
+            ensureCommandSuccess('ensure event store', await this._connection.eventStores.ensureEventStore({ Name: storeName.value }));
         }
 
-        this._logger.debug('Ensuring event store exists in kernel', {
-            eventStore: storeName.value
-        });
-        ensureCommandSuccess('ensure event store', await this._connection.eventStores.ensureEventStore({ Name: storeName.value }));
-
-        const created = new EventStore(storeName, namespaceName, this._connection, this._lifecycle, this.options.defaultSinkTypeId, this.options.clientArtifactsProvider, this.options.reactorResultHandler, this.options.artifactActivator, this.options.readModelNamingPolicy, this.options.telemetry, this.options.skipKeepAlive, this.options.defaultGraphSinkTypeId, this.options.eventEnrichmentProviders, this.options.concurrencyScopeStrategy, this.options.readModelReactorActivator, this.options.readModelReactorResultHandler, this.options.readModelReactorOnError);
-        this._stores.set(key, created);
-        created.useScopeOpener((scopedNamespace, branch) => this.openScope(storeName, scopedNamespace, branch));
+        const created = this.instantiateEventStore(storeName, namespaceName);
+        // An evicted opening may still return its handle, but it must not deliver occurrences.
+        if (eviction.aborted) created.stopOccurrenceDelivery();
+        else eviction.addEventListener('abort', () => created.stopOccurrenceDelivery(), { once: true });
+        this.configureOccurrenceLifecycle(created, mode);
+        created.configureStartup(mode, startup, ChronicleOptions.isShortLivedProcess(this.options));
+        created.useScopeOpener((scopedNamespace, branch) => this.openScope(storeName, scopedNamespace, mode, branch));
         let implicitSubscriptions = this._implicitSubscriptions.get(storeName.value);
-        if (!implicitSubscriptions) this._implicitSubscriptions.set(storeName.value, implicitSubscriptions = new ImplicitSubscriptions(created.subscriptions));
+        if (!implicitSubscriptions) this._implicitSubscriptions.set(storeName.value, implicitSubscriptions = new ImplicitSubscriptions(created.subscriptions, this.options.audiences));
         created.useImplicitSubscriptions(implicitSubscriptions);
-        const branchName = this._branchNames.get(key);
+        const branchName = this._branchNames.get(`${storeName.value}/${namespaceName.value}`);
         if (branchName) created.runInBranch(branchName);
 
         try {
             await this.registerArtifactsForStore(created, 'new-store');
+            this.assertUsableAfterWait();
             return created;
         } catch (error) {
-            if (this._stores.get(key) === created) this._stores.delete(key);
             created.disposeObservations();
             throw error;
         }
+    }
+
+    private configureOccurrenceLifecycle(owner: EventStore, mode: RegistrationMode): void {
+        const lifecycle = () => this.occurrenceLifecycle(owner.name.value);
+        owner.configureOccurrenceLifecycle(lifecycle, scope => {
+            const namespace = scope.namespace === undefined ? EventStoreNamespaceName.default : new EventStoreNamespaceName(scope.namespace);
+            const eventStore = namespace.value === owner.namespace.value ? owner : this._stores.get(this.storeKey(owner.name, namespace, mode));
+            if (eventStore) return { eventStore, readModels: eventStore.readModels };
+            // A lifecycle handler may target an unopened namespace. Bind its context without opening a second
+            // registered handle or starting that namespace's ordinary workers.
+            const scoped = lifecycle().scopedStore(namespace.value, () => this.instantiateEventStore(owner.name, namespace));
+            return { eventStore: scoped, readModels: scoped.readModels };
+        });
+    }
+
+    private instantiateEventStore(storeName: EventStoreName, namespaceName: EventStoreNamespaceName): EventStore {
+        const options = this.options;
+        return new EventStore(storeName, namespaceName, this._connection, this._lifecycle, options.defaultSinkTypeId,
+            options.clientArtifactsProvider, options.reactorResultHandler, options.artifactActivator, options.readModelNamingPolicy,
+            options.telemetry, options.skipKeepAlive, options.defaultGraphSinkTypeId, options.eventEnrichmentProviders, options.concurrencyScopeStrategy,
+            options.readModelReactorActivator, options.readModelReactorResultHandler, options.readModelReactorOnError, options.eventTagEnrichers);
+    }
+
+    private occurrenceLifecycle(store: string): OccurrenceLifecycle {
+        this.assertUsableAfterWait();
+        let lifecycle = this._occurrenceLifecycles.get(store);
+        if (!lifecycle) this._occurrenceLifecycles.set(store, lifecycle = new OccurrenceLifecycle(store, this._connection, this._lifecycle, this.options));
+        return lifecycle;
     }
 
     /**
@@ -276,12 +392,12 @@ export class ChronicleClient implements IChronicleClient {
      * @param branch - The name of a branch, deciding which reactors run in it; undefined for a rehearsal.
      * @returns The event store of the rehearsal or branch.
      */
-    private openScope(storeName: EventStoreName, scopedNamespace: string, branch?: BranchName): Promise<IEventStore> {
+    private openScope(storeName: EventStoreName, scopedNamespace: string, mode: RegistrationMode, branch?: BranchName): Promise<IEventStore> {
         if (branch) {
             const key = `${storeName.value}/${scopedNamespace}`;
             if (!this._branchNames.has(key)) this._branchNames.set(key, branch);
         }
-        return this.getEventStore(storeName, scopedNamespace);
+        return this.getEventStore(storeName, scopedNamespace, mode);
     }
 
     /** @inheritdoc */
@@ -310,11 +426,30 @@ export class ChronicleClient implements IChronicleClient {
         });
     }
 
+    /**
+     * Records per-process shutdown before transport disposal. When hosting a shutdown handler, waits for the occurrence
+     * to complete, be quarantined, or be skipped. Does nothing for application activations.
+     * @param signal - Cancels graceful shutdown if the host cannot keep waiting.
+     */
+    async stopActivation(signal?: AbortSignal): Promise<void> {
+        const pending = new AbortController();
+        const scope = signal ? AbortSignal.any([signal, pending.signal]) : pending.signal;
+        try {
+            await Promise.all([...this._occurrenceLifecycles.values()].map(lifecycle => lifecycle.stopActivation(scope)));
+        } finally {
+            pending.abort();
+        }
+    }
+
     /** @inheritdoc */
     dispose(): void {
         this._isDisposed = true;
         this._disposeController.abort();
+        for (const lifecycle of this._occurrenceLifecycles.values()) lifecycle.dispose();
+        this._occurrenceLifecycles.clear();
         for (const store of this._stores.values()) store.disposeObservations();
+        for (const store of this._evicted) store.deref()?.disposeObservations();
+        this._evicted.clear();
 
         if (this._watchdogHandle) {
             clearInterval(this._watchdogHandle);
@@ -371,8 +506,6 @@ export class ChronicleClient implements IChronicleClient {
                 });
                 if (this.attemptStopped()) break;
                 return;
-
-
             } catch (error) {
                 // An error caused by disposal is not a failed attempt.
                 if (this._isDisposed) break;
@@ -393,7 +526,7 @@ export class ChronicleClient implements IChronicleClient {
     }
 
     private async validateClientObservers(): Promise<void> {
-        if (!this.options.skipKeepAlive) return;
+        if (!this.options.skipKeepAlive || ChronicleOptions.isShortLivedProcess(this.options)) return;
         await this._discoveryOperation;
         refuseClientHostedObservers(this.options.clientArtifactsProvider);
     }
@@ -409,22 +542,24 @@ export class ChronicleClient implements IChronicleClient {
 
         // Callers arriving during recovery must share its verdict, not create a competing channel.
         if (this._reconnectOperation) await this._reconnectOperation;
-        if (this._isDisposed) throw new Error('ChronicleClient was disposed during connection attempt.');
-        if (this._connectionFailure) throw this._connectionFailure;
+        this.assertUsableAfterWait();
 
         if (this._lifecycle.isConnected) {
             return;
         }
 
-        if (!this._connectOperation) {
-            this._connectOperation = runInBackgroundContext(() => this.connectWithRetry()).finally(() => {
-                this._connectOperation = undefined;
-            });
-        }
+        this._connectOperation ??= runInBackgroundContext(() => this.connectWithRetry()).finally(() => {
+            this._connectOperation = undefined;
+        });
 
         await this._connectOperation;
-        if (this._isDisposed) throw new Error('ChronicleClient was disposed during connection attempt.');
         // The connect this caller waited on can succeed while a terminal failure is stored; never issue an RPC on a failed client.
+        this.assertUsableAfterWait();
+    }
+
+    /** Throws when the client was disposed or stored a terminal failure while the caller waited. */
+    private assertUsableAfterWait(): void {
+        if (this._isDisposed) throw new Error('ChronicleClient was disposed during connection attempt.');
         if (this._connectionFailure) throw this._connectionFailure;
     }
 

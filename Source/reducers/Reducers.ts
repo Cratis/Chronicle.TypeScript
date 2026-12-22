@@ -53,6 +53,7 @@ import { runConcurrently } from '../observation/batches/runConcurrently.js';
 import { ObserverOperations } from '../observation/ObserverOperations.js';
 import type { FailedPartition } from '../observation/FailedPartition.js';
 import type { ObserverReplayResult } from '../observation/ObserverReplayResult.js';
+import type { FastForwardResult } from '../observation/FastForwardResult.js';
 import type { PartitionRetryOutcome } from '../observation/PartitionRetryOutcome.js';
 import { ObservationReconnectBackoff, type ObservationReconnectBackoffOptions } from '../observation/ObservationReconnectBackoff.js';
 import { classifyStreamError, StreamErrorKind } from '../observation/classifyStreamError.js';
@@ -166,10 +167,10 @@ export class Reducers implements IReducers {
         this._operations = new ObserverOperations(_eventStoreName, _namespace, _connection);
         this._logger = createLogger('@cratis/chronicle/reducers', _connection.logger);
         this._lifecycle = lifecycle;
-        this._unsubscribeDisconnected = lifecycle.onDisconnected(async () => {
-            this._logger.info('Disconnected — stopping all reducer observations');
-            this._registered = false;
-            this.disconnectAll();
+        this._unsubscribeDisconnected = lifecycle.onOwnerDisconnected(this, async owner => {
+            owner._logger.info('Disconnected — stopping all reducer observations');
+            owner._registered = false;
+            owner.disconnectAll();
         });
     }
 
@@ -204,6 +205,12 @@ export class Reducers implements IReducers {
     async replay(reducer: ReducerId | string | Constructor): Promise<ObserverReplayResult> {
         const target = this.targetOf(reducer);
         return this._operations.replay(target.id, target.eventSequenceId);
+    }
+
+    /** @inheritdoc */
+    async fastForward(reducer: ReducerId | string | Constructor): Promise<FastForwardResult> {
+        const target = this.targetOf(reducer);
+        return this._operations.fastForward(target.id, target.eventSequenceId);
     }
 
     /** @inheritdoc */
@@ -262,6 +269,7 @@ export class Reducers implements IReducers {
                 sinkTypeId: this._defaultSinkTypeId,
                 observerType: ReadModelObserverType.Reducer,
                 observerIdentifier: id,
+                eventStore: this._eventStoreName,
                 namingPolicy: this._readModelNamingPolicy
             });
         });
@@ -422,19 +430,8 @@ export class Reducers implements IReducers {
                     break;
                 }
 
-                const operation = next.value;
                 backoff.streamDelivered();
-                const partitions = partitionsOfOperation(operation);
-                const notification = this.beginReduction(session, operation, partitions);
-                await this.notifyReplayTransition(session, operation, notification);
-                // Standalone replay notifications have no pending kernel delivery to acknowledge.
-                if (operation.ReplayState !== ReplayState.REPLAY_STATE_None && !operation.DeliveryId
-                    && partitions.every(partition => !partition.events.length)) continue;
-                const context = createBatchContext({ observerId: id, eventStore: this._eventStoreName, namespace: this._namespace,
-                    eventSequenceId: session.eventSequenceId, signal: controller.signal }, operation, partitions);
-                const outcomes = await runConcurrently(partitions, getMaxConcurrency(reducerType),
-                    partition => this.reducePartition(session, partition, notification, context));
-                queue.send(toResultMessage(operation, partitions, outcomes));
+                await this.handleOperation(session, next.value, queue);
             }
 
             return this.completedStreamOutcome(id, queue);
@@ -451,6 +448,18 @@ export class Reducers implements IReducers {
             this.retireObservation(id, queue);
             queue.complete();
         }
+    }
+
+    private async handleOperation(session: ReducerObservationSession, operation: ReduceOperationMessage, queue: AsyncQueue<ReducerMessage>): Promise<void> {
+        const partitions = partitionsOfOperation(operation);
+        const notification = this.beginReduction(session, operation, partitions);
+        await this.notifyReplayTransition(session, operation, notification);
+        if (isStandaloneReplayNotification(operation, partitions)) return;
+        const context = createBatchContext({ observerId: session.id, eventStore: this._eventStoreName, namespace: this._namespace,
+            eventSequenceId: session.eventSequenceId, signal: session.signal }, operation, partitions);
+        const outcomes = await runConcurrently(partitions, getMaxConcurrency(session.reducerType),
+            partition => this.reducePartition(session, partition, notification, context));
+        queue.send(toResultMessage(operation, partitions, outcomes));
     }
 
     private createObservationSession(observation: ReducerObservation, reducerType: Constructor, controller: AbortController): ReducerObservationSession {
@@ -742,6 +751,17 @@ export class Reducers implements IReducers {
         this._observations.clear();
         this._queues.clear();
     }
+}
+
+/**
+ * Determines whether an operation is a standalone replay notification, which has no pending kernel delivery to acknowledge.
+ * @param operation - The delivered operation.
+ * @param partitions - The partitions of the operation.
+ * @returns True if the operation only announces a replay transition.
+ */
+function isStandaloneReplayNotification(operation: ReduceOperationMessage, partitions: readonly DeliveredPartition[]): boolean {
+    return operation.ReplayState !== ReplayState.REPLAY_STATE_None && !operation.DeliveryId
+        && partitions.every(partition => !partition.events.length);
 }
 
 /**

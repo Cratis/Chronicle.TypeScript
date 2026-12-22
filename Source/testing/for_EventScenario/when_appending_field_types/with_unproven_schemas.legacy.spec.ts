@@ -22,7 +22,8 @@ for (const schema of [
             class Recorded { @field(Object) @unique(`Unsupported${schema.type}${schema.format ?? ''}`) key: unknown = {}; }
             eventType(`Unsupported${schema.type}${schema.format ?? ''}`)(Recorded);
             getEventTypeMetadata(Recorded)!.schema.properties!.key = schema;
-            (() => new EventScenario({ artifacts: { eventTypes: [Recorded] } })).should.throw(UnsupportedEventSequenceOperation, 'artifacts.constraints');
+            (() => new EventScenario({ artifacts: { eventTypes: [Recorded] } }))
+                .should.throw(UnsupportedEventSequenceOperation, schema.type === 'object' ? 'System.Dynamic.ExpandoObject' : 'artifacts.constraints');
             const scenario = new EventScenario({ artifacts: { eventTypes: [Recorded] }, constraints: 'disabled' });
             const event = new Recorded();
             event.key = schema.type === 'string' ? '2025-01-02' : schema.type === 'object' ? { value: 42 } : 1.5;
@@ -43,7 +44,7 @@ describe('when registering an array constraint key', () => {
         }
 
         (() => new EventScenario({ artifacts: { eventTypes: [Recorded] } }))
-            .should.throw(UnsupportedEventSequenceOperation, 'artifacts.constraints');
+            .should.throw(UnsupportedEventSequenceOperation, 'System.Object[]');
     });
 });
 

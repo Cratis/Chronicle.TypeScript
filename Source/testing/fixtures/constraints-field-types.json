@@ -528,6 +528,19 @@
       "eventType": "OracleFieldObject",
       "operations": [
         {
+          "mode": "batch",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":{\"first\":\"alpha\",\"second\":\"beta\"}}"
+            },
+            {
+              "source": "B",
+              "content": "{\"key\":{\"first\":\"gamma\",\"second\":\"delta\"}}"
+            }
+          ]
+        },
+        {
           "mode": "single",
           "events": [
             {
@@ -578,6 +591,19 @@
       "kind": "oracleGuard",
       "eventType": "OracleFieldArray",
       "operations": [
+        {
+          "mode": "batch",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":[\"alpha\",\"beta\"]}"
+            },
+            {
+              "source": "B",
+              "content": "{\"key\":[\"gamma\"]}"
+            }
+          ]
+        },
         {
           "mode": "single",
           "events": [
@@ -2590,6 +2616,25 @@
       },
       "steps": [
         {
+          "success": false,
+          "sequences": [],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldObject",
+              "SequenceNumber": "18446744073709551615",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldObject' on member 'key' violated a unique constraint on sequence number 18446744073709551615",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "System.Dynamic.ExpandoObject"
+              }
+            }
+          ],
+          "history": [],
+          "next": "0"
+        },
+        {
           "success": true,
           "sequences": [
             "0"
@@ -2761,6 +2806,25 @@
         }
       },
       "steps": [
+        {
+          "success": false,
+          "sequences": [],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldArray",
+              "SequenceNumber": "18446744073709551615",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldArray' on member 'key' violated a unique constraint on sequence number 18446744073709551615",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "System.Object[]"
+              }
+            }
+          ],
+          "history": [],
+          "next": "0"
+        },
         {
           "success": true,
           "sequences": [

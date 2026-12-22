@@ -35,7 +35,8 @@ export function single(partition: string, events: AppendedEvent[], deliveryId = 
 }
 
 /** Observes a reactor through the production observation stream, without a kernel. */
-export async function observeReactorMessages(reactorType: Constructor, eventTypes: Constructor[], messages: EventsToObserve[]):
+export async function observeReactorMessages(reactorType: Constructor, eventTypes: Constructor[], messages: EventsToObserve[],
+    { eventLog = {} as IEventLog, namespace = 'default' }: { eventLog?: IEventLog; namespace?: string } = {}):
     Promise<{ registration: RegisterReactor; results: ReactorResult[] }> {
     const lifecycle = new ConnectionLifecycle();
     const results: ReactorResult[] = [];
@@ -60,7 +61,7 @@ export async function observeReactorMessages(reactorType: Constructor, eventType
     }
     const reactors = new Reactors({ reactors: [reactorType], eventTypes } as unknown as IClientArtifactsProvider,
         { reactors: { observe: stream } } as unknown as ChronicleConnection,
-        'store', 'default', lifecycle, {} as IEventLog, undefined, { readModels: {} } as IEventStore);
+        'store', namespace, lifecycle, eventLog, undefined, { readModels: {} } as IEventStore);
     try {
         await reactors.register();
         await finished;

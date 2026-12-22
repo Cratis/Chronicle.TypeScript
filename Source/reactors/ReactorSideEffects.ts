@@ -5,8 +5,14 @@ import { hasEventType } from '../events/eventTypeDecorator.js';
 import { getEventSourceTypeFor } from '../events/eventSourceTypeDecorator.js';
 import { getDeclaredEventStreamTypeFor } from '../events/eventStreamTypeDecorator.js';
 import type { EventForEventSourceId } from '../eventSequences/EventForEventSourceId.js';
+import { EventSequence } from '../eventSequences/EventSequence.js';
 import type { IEventLog } from '../eventSequences/IEventLog.js';
 import type { EventContext } from '../events/EventContext.js';
+import type { AppendResult } from '../eventSequences/AppendResult.js';
+import type { ConcurrencyViolation } from '../eventSequences/ConcurrencyViolation.js';
+import { appendManyGuardedBy } from '../readModels/decisionReads/appendManyGuardedBy.js';
+import { EventsWithDecisionReads } from '../readModels/decisionReads/EventsWithDecisionReads.js';
+import { keysForReturnedEvents, type ReactorEffectKeying } from './ReactorEffectKeys.js';
 import type { ReactorResultHandler } from './ReactorResultHandler.js';
 
 /**
@@ -22,13 +28,18 @@ export interface ReactorSideEffectResult {
 
 const noSideEffects: ReactorSideEffectResult = { isSuccess: true, errors: [] };
 
-/** Dispatch to the optional application hook first, preserving the SDK event append when it declines. */
+/**
+ * Dispatch to the optional application hook first, preserving the SDK event append when it declines.
+ * With a delivery, returned events are keyed per delivery and position.
+ */
 export async function dispatchReactorSideEffects(eventLog: IEventLog, result: unknown, context: EventContext,
-    reactorType: Function, eventStore: string, namespace: string, handler?: ReactorResultHandler): Promise<void> {
+    reactorType: Function, eventStore: string, namespace: string, handler?: ReactorResultHandler, keying?: ReactorEffectKeying): Promise<void> {
     if (await handler?.(result, context, reactorType, eventStore, namespace)) return;
-    const appended = await appendReactorSideEffects(eventLog, result, context.eventSourceId,
-        context.eventStreamType ?? 'Default', context.eventStreamId ?? context.eventSourceId,
-        getEventSourceTypeFor(reactorType), getDeclaredEventStreamTypeFor(reactorType));
+    const appended = result instanceof EventsWithDecisionReads
+        ? await appendReactorSideEffectsGuardedBy(eventLog, result, keying)
+        : await appendNormalizedSideEffects(eventLog, normalizeReactorSideEffects(result, context.eventSourceId,
+            context.eventStreamType ?? 'Default', context.eventStreamId ?? context.eventSourceId,
+            getEventSourceTypeFor(reactorType), getDeclaredEventStreamTypeFor(reactorType)), result, keying);
     if (!appended.isSuccess) throw new Error(`Reactor side effect failed to append: ${appended.errors.join('; ')}`);
 }
 
@@ -48,9 +59,7 @@ function isEventForEventSourceId(value: unknown): value is EventForEventSourceId
 }
 
 /**
- * Appends the events a `@reactor`-decorated class's handler method returned as side effects, in
- * a single atomic `AppendMany` call — never one append per item, which would neither be atomic
- * nor efficient.
+ * Appends returned side effects without delivery metadata in a single atomic `AppendMany` call.
  * @param eventLog - The {@link IEventLog} to append the side effects to.
  * @param handlerResult - Whatever the reactor handler method returned: `undefined`/`void`, a
  * single event object, an array of events, a single {@link EventForEventSourceId}, an array of
@@ -82,30 +91,77 @@ export async function appendReactorSideEffects(
 
     const events = normalizeReactorSideEffects(handlerResult, triggeringEventSourceId,
         triggeringEventStreamType, triggeringEventStreamId, reactorEventSourceType, reactorEventStreamType);
-    if (events.length === 0) {
-        return noSideEffects;
-    }
+    return appendNormalizedSideEffects(eventLog, events, handlerResult);
+}
 
-    const failedResults = (await eventLog.appendMany(events)).filter(result => !result.isSuccess);
+async function appendNormalizedSideEffects(eventLog: IEventLog, events: EventForEventSourceId[], handlerResult: unknown,
+    keying?: ReactorEffectKeying): Promise<ReactorSideEffectResult> {
+    if (events.length === 0) return noSideEffects;
+    const keys = keying && await keysForReturnedEvents(eventLog, keying, events.length);
+    if (!keys) return summarizeAppends(await eventLog.appendMany(events), events.length);
+    if (Array.isArray(handlerResult) || isEventForEventSourceId(handlerResult)) return appendKeyedBatch(eventLog, events, keys);
+    return summarizeAppends([await appendKeyedEvent(eventLog, events[0], keys[0])], 1);
+}
+
+function summarizeAppends(results: AppendResult[], eventCount: number): ReactorSideEffectResult {
+    const failedResults = results.filter(result => !result.isSuccess);
+    return { isSuccess: failedResults.length === 0, errors: describeFailedAppends(failedResults, eventCount) };
+}
+
+function appendKeyedEvent(eventLog: IEventLog, entry: EventForEventSourceId, key: string): Promise<AppendResult> {
+    return eventLog.appendOnce(entry.eventSourceId, entry.event, key, {
+        sourceType: entry.eventSourceType,
+        streamType: entry.eventStreamType,
+        streamId: entry.eventStreamId,
+        subject: entry.subject
+    });
+}
+
+async function appendKeyedBatch(eventLog: IEventLog, events: EventForEventSourceId[], keys: readonly string[]): Promise<ReactorSideEffectResult> {
+    if (!(eventLog instanceof EventSequence)) throw new Error('Keyed reactor batches require a Chronicle event sequence.');
+    const appended = await eventLog.appendManyGuardedOnce(events, keys, new Map());
+    if (appended.isSuccess) return noSideEffects;
+    const failedResults = appended.results.filter(result => !result.isSuccess);
+    return { isSuccess: false, errors: describeFailedAppends(failedResults, events.length) };
+}
+
+/**
+ * Appends the events of an {@link EventsWithDecisionReads} reactor result in one request guarded by its decision reads.
+ * A read that is unprotected, stale after a reconnect or from another event log throws, as a detached guarded append does.
+ */
+async function appendReactorSideEffectsGuardedBy(eventLog: IEventLog, result: EventsWithDecisionReads,
+    keying: ReactorEffectKeying | undefined): Promise<ReactorSideEffectResult> {
+    if (result.events.length === 0) return noSideEffects;
+    const keys = await keysForReturnedEvents(eventLog, keying, result.events.length, true);
+    const appended = await appendManyGuardedBy(eventLog, [...result.events], result.guardedBy, keys);
+    if (appended.isSuccess) return noSideEffects;
+    const failedResults = appended.results.filter(appendResult => !appendResult.isSuccess);
+    const errors = failedResults.length > 0
+        ? describeFailedAppends(failedResults, result.events.length)
+        : appended.concurrencyViolations.map(describeConcurrencyViolation);
+    return { isSuccess: false, errors };
+}
+
+function describeFailedAppends(failedResults: AppendResult[], eventCount: number): string[] {
     const reasonsPerFailure = failedResults.map(({ constraintViolations, errors: appendErrors, concurrencyViolation }) => {
         const messages = [
             ...constraintViolations.map(violation => violation.message),
             ...appendErrors.map(error => error.message)
         ].filter(message => typeof message === 'string' && message.trim() !== '');
-        if (concurrencyViolation) {
-            const { eventSourceId, expectedSequenceNumber, actualSequenceNumber } = concurrencyViolation;
-            messages.push(`Concurrency conflict for event source '${eventSourceId}': ` +
-                `expected sequence number ${expectedSequenceNumber}, actual sequence number ${actualSequenceNumber}.`);
-        }
+        if (concurrencyViolation) messages.push(describeConcurrencyViolation(concurrencyViolation));
         return messages;
     });
     const errors = reasonsPerFailure.flat();
     const withoutReason = reasonsPerFailure.filter(messages => messages.length === 0).length;
     if (withoutReason > 0) {
-        errors.push(`${withoutReason} of ${events.length} side-effect event(s) were rejected without a reported reason.`);
+        errors.push(`${withoutReason} of ${eventCount} side-effect event(s) were rejected without a reported reason.`);
     }
+    return errors;
+}
 
-    return { isSuccess: failedResults.length === 0, errors };
+function describeConcurrencyViolation({ eventSourceId, expectedSequenceNumber, actualSequenceNumber }: ConcurrencyViolation): string {
+    return `Concurrency conflict for event source '${eventSourceId}': ` +
+        `expected sequence number ${expectedSequenceNumber}, actual sequence number ${actualSequenceNumber}.`;
 }
 
 /** Production return-shape normalization; unknown values are ignored by production dispatch. */

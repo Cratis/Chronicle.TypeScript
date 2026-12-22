@@ -18,12 +18,14 @@ import {
     EventTypesDefinition,
     ExternalServicesDefinition,
     FailedPartitionsDefinition,
+    FederationDefinition,
     IdentitiesDefinition,
     ImportsDefinition,
     JobsDefinition,
     MaterializedReadModelsDefinition,
     MultiplexedObservationDefinition,
     NamespacesDefinition,
+    OccurrencesDefinition,
     ObserversDefinition,
     PatternsDefinition,
     ProjectionsDefinition,
@@ -38,7 +40,7 @@ import {
 } from '@cratis/chronicle.contracts';
 import { ComplianceDefinition } from '../compliance/ComplianceContracts.js';
 import { createChannel, createClientFactory } from 'nice-grpc';
-import type { ClientMiddleware } from 'nice-grpc-common';
+import type { CallOptions, ClientMiddleware, ClientMiddlewareCall } from 'nice-grpc-common';
 import { ClientError, Metadata } from 'nice-grpc-common';
 import { EventStoreSubscriptionsDefinition } from '../eventStoreSubscriptions/contracts.js';
 import { ChronicleConnectionString, type ChronicleServerAddress } from './ChronicleConnectionString.js';
@@ -47,12 +49,15 @@ import { ChronicleServices } from './ChronicleServices.js';
 import './encodeExplicitFalse.js';
 import { ChronicleTlsMaterial } from './ChronicleTlsMaterial.js';
 import { CompatibilityPreflight } from './CompatibilityPreflight.js';
+import { configureCallDeadline, validatedCallDeadline } from './defaultCallDeadline.js';
 import { formatServerAddress } from './formatServerAddress.js';
 import type { ILoadBalancerStrategy } from './ILoadBalancerStrategy.js';
 import { createLoadBalancerStrategy } from './LoadBalancerStrategyFactory.js';
 import { MultiplexedObservationChannel, type IMultiplexedObservationService } from '../observation/multiplexed/MultiplexedObservationChannel.js';
 import { multiplexingReactors, multiplexingReducers, shouldMultiplexObservation } from './MultiplexedObservation.js';
 import { ITokenProvider, NoOpTokenProvider, OAuthTokenProvider } from './TokenProvider.js';
+import { externalTokenEndpoint } from './ExternalTokenEndpoint.js';
+import type { ChronicleAuthenticationOptions } from '../ChronicleAuthenticationOptions.js';
 
 /**
  * Configuration options for Chronicle connection.
@@ -87,6 +92,9 @@ export interface ChronicleConnectionOptions {
      */
     connectTimeout?: number;
 
+    /** Default deadline for ordinary unary calls in milliseconds. Infinity disables it. */
+    defaultCallDeadline?: number;
+
     /**
      * Whether reactors and reducers share one multiplexed stream when the kernel supports it. Defaults to true; turn it
      * off to observe with one call per reactor and reducer, as against a kernel that does not advertise the capability.
@@ -109,9 +117,12 @@ export interface ChronicleConnectionOptions {
     correlationId?: string;
 
     /**
-     * Optional authentication authority URL. If not set, uses the Chronicle server itself.
+     * Optional explicit host override for the Chronicle server's token endpoint.
      */
     authority?: string;
+
+    /** Optional external OAuth authority, token endpoint and scope. */
+    authentication?: ChronicleAuthenticationOptions;
 }
 
 /**
@@ -119,12 +130,14 @@ export interface ChronicleConnectionOptions {
  */
 export class ChronicleConnection implements ChronicleServices {
     private _channel!: Channel;
+    private readonly _callDeadline: ReturnType<typeof configureCallDeadline>;
     private _closedChannel?: Channel;
     private _services!: ChronicleServices;
     private _connections!: ConnectionServiceClient;
     private _compatibility!: CompatibilityPreflight;
     private readonly _connectionString: ChronicleConnectionString;
     private readonly _tokenProviders = new Map<string, ITokenProvider>();
+    private readonly _externalTokenProvider?: ITokenProvider;
     private readonly _addressResolver: ChronicleServerAddressResolver;
     private readonly _loadBalancerStrategy: ILoadBalancerStrategy;
     private readonly _tlsMaterial: ChronicleTlsMaterial;
@@ -137,6 +150,7 @@ export class ChronicleConnection implements ChronicleServices {
     private _isDisposed = false;
 
     constructor(private readonly _options: ChronicleConnectionOptions) {
+        this._callDeadline = configureCallDeadline(validatedCallDeadline(_options.defaultCallDeadline));
         if (_options.connectionString) {
             this._connectionString = typeof _options.connectionString === 'string'
                 ? new ChronicleConnectionString(_options.connectionString)
@@ -151,6 +165,7 @@ export class ChronicleConnection implements ChronicleServices {
             throw new Error('Connection string must contain both username and password, or neither');
         }
 
+        this._externalTokenProvider = this.createExternalTokenProvider(_options.authentication);
         this._addressResolver = new ChronicleServerAddressResolver();
         // Loaded once, up front: a missing or unreadable certificate file fails the connection setup here rather
         // than on every reconnect - or not at all until validation is switched on.
@@ -202,6 +217,11 @@ export class ChronicleConnection implements ChronicleServices {
 
     get eventSequences() {
         return this._services.eventSequences;
+    }
+
+    /** @internal Event-sequence calls whose durable first-writer outcome must not be hidden by a resend. */
+    get receiptedEventSequences() {
+        return this._services.receiptedEventSequences;
     }
 
     get eventSources() {
@@ -264,6 +284,10 @@ export class ChronicleConnection implements ChronicleServices {
         return this._services.webhooks;
     }
 
+    get occurrences() {
+        return this._services.occurrences;
+    }
+
     get eventSeeding() {
         return this._services.eventSeeding;
     }
@@ -282,6 +306,10 @@ export class ChronicleConnection implements ChronicleServices {
 
     get imports() {
         return this._services.imports;
+    }
+
+    get federation() {
+        return this._services.federation;
     }
 
     get connections(): ConnectionServiceClient {
@@ -387,7 +415,8 @@ export class ChronicleConnection implements ChronicleServices {
         // retry policy that resends an append the kernel already committed, storing it twice.
         const channelOptions: ChannelOptions = {
             'grpc.service_config_disable_resolution': 1,
-            'grpc.enable_retries': 0
+            'grpc.enable_retries': 0,
+            'grpc.service_config': this._callDeadline?.serviceConfig
         };
 
         if (this._options.maxReceiveMessageSize !== undefined) {
@@ -415,7 +444,12 @@ export class ChronicleConnection implements ChronicleServices {
         this._channel = createChannel(serverAddress, credentials, channelOptions);
 
         // nice-grpc invokes the last middleware first: auth retries re-enter propagation.
-        const factory = createClientFactory().use(traceContextMiddleware).use(this.createAuthMiddleware(tokenProvider));
+        const clients = createClientFactory();
+        const deadlineAwareClients = this._callDeadline ? clients.use(this._callDeadline.middleware) : clients;
+        const tracedClients = deadlineAwareClients.use(traceContextMiddleware);
+        const factory = tracedClients.use(this.createAuthMiddleware(tokenProvider));
+        // A failed federation write can have an unknown outcome. Authenticate, but never resend it.
+        const federationFactory = tracedClients.use(this.createAuthMiddleware(tokenProvider, neverResend));
         this._connections = factory.create(ConnectionServiceDefinition, this._channel);
         this._compatibility = new CompatibilityPreflight(this._connections, this._options.connectTimeout ?? 10_000, this._connectionString.skipCompatibilityCheck);
         const eventSequenceFactory = factory.use(this._compatibility.middleware());
@@ -428,6 +462,8 @@ export class ChronicleConnection implements ChronicleServices {
             recommendations: factory.create(RecommendationsDefinition, this._channel),
             identities: factory.create(IdentitiesDefinition, this._channel),
             eventSequences: eventSequenceFactory.create(EventSequencesDefinition, this._channel),
+            receiptedEventSequences: tracedClients.use(this.createAuthMiddleware(tokenProvider, neverResend))
+                .use(this._compatibility.middleware()).create(EventSequencesDefinition, this._channel),
             eventTypes: factory.create(EventTypesDefinition, this._channel),
             eventSources: factory.create(EventSourcesDefinition, this._channel),
             constraints: factory.create(ConstraintsDefinition, this._channel),
@@ -443,11 +479,16 @@ export class ChronicleConnection implements ChronicleServices {
             jobs: factory.create(JobsDefinition, this._channel),
             patterns: factory.create(PatternsDefinition, this._channel),
             webhooks: factory.create(WebhooksDefinition, this._channel),
+            // Recording an occurrence or an effect receipt can have an unknown outcome. Authenticate, but never resend it.
+            occurrences: tracedClients
+                .use(this.createAuthMiddleware(tokenProvider, resendUnless(nonResendableOccurrenceCalls)))
+                .create(OccurrencesDefinition, this._channel),
             eventSeeding: factory.create(EventSeedingDefinition, this._channel),
             server: factory.create(ServerDefinition, this._channel),
             compliance: factory.create(ComplianceDefinition as any, this._channel) as any,
             externalServices: factory.create(ExternalServicesDefinition, this._channel),
-            imports: factory.create(ImportsDefinition, this._channel)
+            imports: factory.create(ImportsDefinition, this._channel),
+            federation: federationFactory.create(FederationDefinition, this._channel)
         };
         // Published in the same synchronous step as the channel and clients it identifies.
         this._transportGeneration++;
@@ -479,30 +520,45 @@ export class ChronicleConnection implements ChronicleServices {
         if (this._warnedAboutSkippedTlsValidation) return;
         if (this._connectionString.disableTls || !this._connectionString.skipTlsValidation) return;
 
-        const remoteOnly = (hosts: string[]) => [...new Set(hosts.filter(host => !isLoopbackHost(host)))];
         const candidateHosts = candidates.map(candidate => candidate.host);
 
         // Custom credentials replace the gRPC channel's TLS settings.
         const channelHosts = this._options.credentials ? [] : remoteOnly(candidateHosts);
-        // OAuth uses the same validation setting as the default gRPC credentials. Token requests
-        // go to the explicit authority when set, otherwise to the selected server.
-        const tokenHosts = this._connectionString.apiKey || this._connectionString.noAuthentication
-            ? []
-            : remoteOnly(this._options.authority ? [new URL(this._options.authority).hostname] : candidateHosts);
+        const tokenHosts = this.tokenRequestHostsWithSkippedTlsValidation(candidateHosts);
         if (channelHosts.length === 0 && tokenHosts.length === 0) return;
 
         this._warnedAboutSkippedTlsValidation = true;
-        const sameHosts = channelHosts.length === tokenHosts.length && channelHosts.every(host => tokenHosts.includes(host));
-        const scope = sameHosts
-            ? `the gRPC channel and OAuth token requests to ${channelHosts.join(', ')}`
-            : [
-                channelHosts.length > 0 ? `the gRPC channel to ${channelHosts.join(', ')}` : undefined,
-                tokenHosts.length > 0 ? `OAuth token requests to ${tokenHosts.join(', ')}` : undefined
-            ].filter(part => part).join(' and ');
         createLogger('@cratis/chronicle/ChronicleConnection', this.logger).warn(
-            `TLS certificate validation is disabled for ${scope}; any certificate is accepted. ` +
+            `TLS certificate validation is disabled for ${describeSkippedTlsScope(channelHosts, tokenHosts)}; any certificate is accepted. ` +
             'Set skipTlsValidation=false once the server certificate is trusted.',
             { hosts: [...new Set([...channelHosts, ...tokenHosts])] });
+    }
+
+    /**
+     * OAuth uses the same validation setting as the default gRPC credentials. Token requests
+     * go to the explicit authority when set, otherwise to the selected server. External OAuth
+     * requests always validate TLS, independently of the gRPC channel.
+     */
+    private tokenRequestHostsWithSkippedTlsValidation(candidateHosts: string[]): string[] {
+        if (this._externalTokenProvider || !this.usesClientCredentials()) return [];
+        return remoteOnly(this._options.authority ? [new URL(this._options.authority).hostname] : candidateHosts);
+    }
+
+    private usesClientCredentials(): boolean {
+        return !this._connectionString.noAuthentication && !this._connectionString.apiKey;
+    }
+
+    private createExternalTokenProvider(authentication?: ChronicleAuthenticationOptions): ITokenProvider | undefined {
+        const endpoint = externalTokenEndpoint(authentication);
+        if (!endpoint || !this.usesClientCredentials()) return undefined;
+        const { username, password } = this._connectionString;
+        const usesDevelopmentCredentials = username === ChronicleConnectionString.DEVELOPMENT_CLIENT &&
+            password === ChronicleConnectionString.DEVELOPMENT_CLIENT_SECRET;
+        const hasCredentials = username && password;
+        if (!hasCredentials || usesDevelopmentCredentials) {
+            throw new TypeError('External OAuth2 requires explicit client credentials other than the development credentials');
+        }
+        return OAuthTokenProvider.forExternalEndpoint(endpoint, username, password);
     }
 
     private createTokenProvider(selected: ChronicleServerAddress): ITokenProvider {
@@ -517,6 +573,8 @@ export class ChronicleConnection implements ChronicleServices {
         if (hasApiKey) {
             return new NoOpTokenProvider();
         }
+
+        if (this._externalTokenProvider) return this._externalTokenProvider;
 
         if (hasUsername) {
             return this.createOAuthTokenProvider(selected, this._connectionString.username!, this._connectionString.password!);
@@ -555,7 +613,7 @@ export class ChronicleConnection implements ChronicleServices {
         return provider;
     }
 
-    private createAuthMiddleware(tokenProvider: ITokenProvider): ClientMiddleware {
+    private createAuthMiddleware(tokenProvider: ITokenProvider, onRejectedCall: RejectedCallHandler = retryUnauthenticated): ClientMiddleware {
         const connectionString = this._connectionString;
         const logger = createLogger('@cratis/chronicle/ChronicleConnection', this.logger);
         const loggedFailures = new WeakSet<Error>();
@@ -566,55 +624,152 @@ export class ChronicleConnection implements ChronicleServices {
             try {
                 token = await acquireTokenUnlessAborted(() => tokenProvider.getAccessToken(), options.signal);
             } catch (error) {
-                if (options.signal?.aborted) throw options.signal.reason;
-                tokenFailure = error instanceof Error ? error : new Error(String(error));
-                if (!loggedFailures.has(tokenFailure)) {
-                    loggedFailures.add(tokenFailure);
-                    logger.warn('Failed to obtain OAuth2 token; sending RPC without authorization', { error: tokenFailure });
-                }
+                tokenFailure = recordTokenFailure(error, options.signal, loggedFailures, logger);
             }
             if (!token) tokenFailure ??= tokenProvider.lastTokenFailure;
 
-            if (token) {
-                const metadata = options.metadata ? Metadata(options.metadata) : Metadata();
-                metadata.set('authorization', `Bearer ${token}`);
-                options.metadata = metadata;
-            } else if (connectionString.apiKey && !connectionString.noAuthentication) {
-                const metadata = options.metadata ? Metadata(options.metadata) : Metadata();
-                metadata.set('api-key', connectionString.apiKey);
-                options.metadata = metadata;
-            }
+            applyCredentials(options, token, connectionString);
 
             if (options.signal?.aborted) throw options.signal.reason;
             try {
                 return yield* call.next(call.request, options);
             } catch (error) {
-                if ((error as { code?: number })?.code !== status.UNAUTHENTICATED) throw error;
-                if (token && !call.responseStream && !call.requestStream) {
-                    try {
-                        const refreshed = await acquireTokenUnlessAborted(() => tokenProvider.refresh(), options.signal);
-                        if (refreshed) {
-                            const metadata = options.metadata ? Metadata(options.metadata) : Metadata();
-                            metadata.set('authorization', `Bearer ${refreshed}`);
-                            return yield* call.next(call.request, { ...options, metadata });
-                        }
-                    } catch (refreshError) {
-                        if (options.signal?.aborted) throw options.signal.reason;
-                        tokenFailure = refreshError instanceof Error ? refreshError : new Error(String(refreshError));
-                    }
-                    tokenFailure ??= tokenProvider.lastTokenFailure;
-                }
-                if (tokenFailure) {
-                    const original = error as ClientError;
-                    const wrapped = new ClientError(original.path, original.code, `${tokenFailure.message}; Chronicle rejected the unauthenticated RPC`);
-                    Object.defineProperty(wrapped, 'cause', { value: original });
-                    Object.defineProperty(wrapped, 'tokenFailure', { value: tokenFailure });
-                    throw wrapped;
-                }
-                throw error;
+                return yield* onRejectedCall(call, error, { options, tokenProvider, token, tokenFailure });
             }
         };
     }
+}
+
+/** Keeps only the hosts that are not loopback addresses, without duplicates. */
+function remoteOnly(hosts: string[]): string[] {
+    return [...new Set(hosts.filter(host => !isLoopbackHost(host)))];
+}
+
+/** Describes which connections skip TLS validation, for the warning text. */
+function describeSkippedTlsScope(channelHosts: string[], tokenHosts: string[]): string {
+    const sameHosts = channelHosts.length === tokenHosts.length && channelHosts.every(host => tokenHosts.includes(host));
+    if (sameHosts) return `the gRPC channel and OAuth token requests to ${channelHosts.join(', ')}`;
+    return [
+        channelHosts.length > 0 ? `the gRPC channel to ${channelHosts.join(', ')}` : undefined,
+        tokenHosts.length > 0 ? `OAuth token requests to ${tokenHosts.join(', ')}` : undefined
+    ].filter(part => part).join(' and ');
+}
+
+/** Converts anything thrown into an `Error`. */
+function toError(error: unknown): Error {
+    return error instanceof Error ? error : new Error(String(error));
+}
+
+/** Throws the abort reason when the call was canceled. */
+function throwIfAborted(signal?: AbortSignal): void {
+    if (signal?.aborted) throw signal.reason;
+}
+
+/** Returns a copy of the call metadata with one entry set. */
+function withMetadata(metadata: CallOptions['metadata'], key: string, value: string) {
+    const copy = metadata ? Metadata(metadata) : Metadata();
+    copy.set(key, value);
+    return copy;
+}
+
+/** Records a failed token acquisition, logging each distinct failure once; rethrows the abort reason on cancellation. */
+function recordTokenFailure(error: unknown, signal: AbortSignal | undefined, logged: WeakSet<Error>, logger: ReturnType<typeof createLogger>): Error {
+    throwIfAborted(signal);
+    const failure = toError(error);
+    if (!logged.has(failure)) {
+        logged.add(failure);
+        logger.warn('Failed to obtain OAuth2 token; sending RPC without authorization', { error: failure });
+    }
+    return failure;
+}
+
+/** Puts the bearer token, or else the API key, on the call options. */
+function applyCredentials(options: CallOptions, token: string | undefined, connectionString: ChronicleConnectionString): void {
+    if (token) {
+        options.metadata = withMetadata(options.metadata, 'authorization', `Bearer ${token}`);
+    } else if (connectionString.apiKey && !connectionString.noAuthentication) {
+        options.metadata = withMetadata(options.metadata, 'api-key', connectionString.apiKey);
+    }
+}
+
+/** Whether the call has neither a request nor a response stream, so it can be sent again. */
+function isUnaryCall(call: Pick<ClientMiddlewareCall<unknown, unknown>, 'requestStream' | 'responseStream'>): boolean {
+    return !call.responseStream && !call.requestStream;
+}
+
+/** What the auth middleware knew about the call when it failed. */
+interface AuthenticationAttempt {
+    options: CallOptions;
+    tokenProvider: ITokenProvider;
+    token: string | undefined;
+    tokenFailure: Error | undefined;
+}
+
+/** Handles a call the kernel rejected. */
+type RejectedCallHandler = <Request, Response>(
+    call: ClientMiddlewareCall<Request, Response>,
+    error: unknown,
+    attempt: AuthenticationAttempt
+) => AsyncGenerator<Response, Response | void, undefined>;
+
+// Writes whose first attempt may have been committed; an automatic resend would report a duplicate as the outcome.
+const nonResendableOccurrenceCalls = new Set([OccurrencesDefinition.methods.recordOccurrence,
+    OccurrencesDefinition.methods.recordEffectReceipt, OccurrencesDefinition.methods.recordLifecycleOccurrence]
+    .map(method => `/${OccurrencesDefinition.fullName}/${method.name}`));
+
+/** Retries unauthenticated calls as usual, except the named methods, which are rejected without being resent. */
+function resendUnless(nonResendable: ReadonlySet<string>): RejectedCallHandler {
+    return (call, error, attempt) => nonResendable.has(call.method.path) ? rejectWithoutRetry(error, attempt) : retryUnauthenticated(call, error, attempt);
+}
+
+/** Rethrows a failure without resending the call. An unauthenticated call still refreshes the token, so the caller's own retry can succeed. */
+async function* rejectWithoutRetry(error: unknown, { options, tokenProvider, token, tokenFailure }: AuthenticationAttempt): AsyncGenerator<never, never, undefined> {
+    if ((error as { code?: number })?.code !== status.UNAUTHENTICATED) throw error;
+    if (token) {
+        try {
+            await acquireTokenUnlessAborted(() => tokenProvider.refresh(), options.signal);
+        } catch (refreshError) {
+            throwIfAborted(options.signal);
+            tokenFailure = toError(refreshError);
+        }
+    }
+    throwUnauthenticated(error, tokenFailure);
+}
+
+/** Never resends a rejected call. */
+const neverResend: RejectedCallHandler = (_call, error, attempt) => rejectWithoutRetry(error, attempt);
+
+/** Handles a failed call: an unauthenticated unary call is retried once with a refreshed token, other failures are rethrown. */
+async function* retryUnauthenticated<Request, Response>(
+    call: ClientMiddlewareCall<Request, Response>,
+    error: unknown,
+    { options, tokenProvider, token, tokenFailure }: AuthenticationAttempt
+): AsyncGenerator<Response, Response | void, undefined> {
+    if ((error as { code?: number })?.code !== status.UNAUTHENTICATED) throw error;
+    if (token && isUnaryCall(call)) {
+        try {
+            const refreshed = await acquireTokenUnlessAborted(() => tokenProvider.refresh(), options.signal);
+            if (refreshed) {
+                const metadata = withMetadata(options.metadata, 'authorization', `Bearer ${refreshed}`);
+                return yield* call.next(call.request, { ...options, metadata });
+            }
+        } catch (refreshError) {
+            throwIfAborted(options.signal);
+            tokenFailure = toError(refreshError);
+        }
+        tokenFailure ??= tokenProvider.lastTokenFailure;
+    }
+    throwUnauthenticated(error, tokenFailure);
+}
+
+/** Throws the unauthenticated error, wrapped with the token failure that explains it when there is one. */
+function throwUnauthenticated(error: unknown, tokenFailure: Error | undefined): never {
+    if (!tokenFailure) throw error;
+    const original = error as ClientError;
+    const wrapped = new ClientError(original.path, original.code, `${tokenFailure.message}; Chronicle rejected the unauthenticated RPC`);
+    Object.defineProperty(wrapped, 'cause', { value: original });
+    Object.defineProperty(wrapped, 'tokenFailure', { value: tokenFailure });
+    throw wrapped;
 }
 
 function isLoopbackHost(host: string): boolean {

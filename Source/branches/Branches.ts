@@ -1,10 +1,11 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { BranchKind, type BranchInformationResponse } from '@cratis/chronicle.contracts';
+import { BranchKind, type BranchInformationResponse, type DiscardRehearsalResponse } from '@cratis/chronicle.contracts';
 import type { Guid } from '@cratis/fundamentals';
+import { ClientError, Status } from 'nice-grpc-common';
 import type { ChronicleConnection } from '../connection/index.js';
-import { ensureCommandSuccess, ensureQuerySuccess } from '../connection/callResults.js';
+import { ensureCommandResponse, ensureCommandSuccess, ensureQuerySuccess } from '../connection/callResults.js';
 import { EventSequenceNumber } from '../eventSequences/EventSequenceNumber.js';
 import type { EventStoreNamespaceName } from '../EventStoreNamespaceName.js';
 import type { IEventStore } from '../IEventStore.js';
@@ -18,6 +19,8 @@ import { BranchNotFound } from './BranchNotFound.js';
 import type { IBranch } from './IBranch.js';
 import type { IBranches, StartBranchOptions } from './IBranches.js';
 import { InvalidBranchLease } from './InvalidBranchLease.js';
+import { RehearsalDiscardNotSupported } from './RehearsalDiscardNotSupported.js';
+import type { RehearsalDiscardResult } from './RehearsalDiscardResult.js';
 import { RehearsalName } from './RehearsalName.js';
 import type { ScopeOpener } from './ScopeOpener.js';
 import { toTimeSpan } from './timeSpans.js';
@@ -60,6 +63,24 @@ export class Branches implements IBranches {
             AllowMerge: allowMerge
         });
         ensureCommandSuccess('register rehearsal', result);
+    }
+
+    /** @inheritdoc */
+    async discardRehearsal(rehearsal: string | RehearsalName, dryRun = false): Promise<RehearsalDiscardResult> {
+        const name = RehearsalName.ensureValid(rehearsal);
+        if (dryRun !== true) throw new RehearsalDiscardNotSupported(name.value, true);
+        try {
+            const result = await this._connection.branches.discardRehearsal({
+                EventStore: this._eventStore,
+                Namespace: this._namespace,
+                Rehearsal: name.value,
+                DryRun: true
+            });
+            return toRehearsalDiscardResult(ensureCommandResponse('discard rehearsal', result));
+        } catch (error) {
+            if (error instanceof ClientError && error.code === Status.UNIMPLEMENTED) throw new RehearsalDiscardNotSupported(name.value, false);
+            throw error;
+        }
     }
 
     /** @inheritdoc */
@@ -176,4 +197,12 @@ export class Branches implements IBranches {
 
 function toSequenceNumbers(events: Iterable<EventSequenceNumber | bigint | number> | undefined): bigint[] {
     return [...(events ?? [])].map(event => event instanceof EventSequenceNumber ? event.value : BigInt(event));
+}
+
+function toRehearsalDiscardResult(response: DiscardRehearsalResponse): RehearsalDiscardResult {
+    return {
+        scopedNamespace: response.ScopedNamespace,
+        eventStoreDatabase: response.EventStoreDatabase || undefined,
+        readModelContainers: [...response.ReadModelContainers]
+    };
 }

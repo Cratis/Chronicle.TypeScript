@@ -5,6 +5,7 @@ import { RegistrationState } from '@cratis/chronicle.contracts';
 import type { ChronicleConnection } from '../connection/ChronicleConnection.js';
 import type { createLogger } from '../logging/createLogger.js';
 import { ProjectionRegistrationNotApplied } from './ProjectionRegistrationNotApplied.js';
+import type { ProjectionCallObserver } from '../EventStoreStartupTracker.js';
 
 const unimplemented = 12;
 
@@ -23,6 +24,7 @@ export const maxWaitForAcceptedRegistration = 5 * 60 * 1000;
  * @param registrant - The registrant the registration was made as; with none there is nothing to wait for.
  * @param logger - The logger to report with.
  * @param maxWaitMs - How long to wait before leaving the registration to the kernel.
+ * @param observe - Optional observer for the status RPCs.
  * @throws {ProjectionRegistrationNotApplied} When the kernel accepted the registration but could not apply it.
  */
 export async function waitForAcceptedRegistration(
@@ -30,7 +32,8 @@ export async function waitForAcceptedRegistration(
     eventStore: string,
     registrant: string | undefined,
     logger: ReturnType<typeof createLogger>,
-    maxWaitMs = maxWaitForAcceptedRegistration
+    maxWaitMs = maxWaitForAcceptedRegistration,
+    observe: ProjectionCallObserver = call => call()
 ): Promise<void> {
     if (!registrant) return;
     let delay = 50;
@@ -38,7 +41,8 @@ export async function waitForAcceptedRegistration(
     for (;;) {
         let status;
         try {
-            status = await connection.projections.getRegistrationStatus({ EventStore: eventStore, Registrant: registrant });
+            status = await observe(() => connection.projections.getRegistrationStatus({ EventStore: eventStore, Registrant: registrant }),
+                reply => reply?.State === RegistrationState.Applied);
         } catch (error) {
             if ((error as { code?: number })?.code === unimplemented) return;
             throw error;

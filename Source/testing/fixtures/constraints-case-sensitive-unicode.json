@@ -12,7 +12,7 @@
   "oracle": "eventScenario",
   "constraintDescriptorSha256": "9aa6a0fb78fe79f136dda3da99d3dedf7f0d30a74024b38709b0c7037a08a813",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
-  "definitionSource": "One isolated, unscoped, case-sensitive single-property unique definition over OracleFieldText.key with no removers. Each case uses a fresh scenario. Candidate scalars are exactly U+039B, U+03BB, U+0416, U+0436, U+20AC and U+4E2D. Observations cross-check the kernel key builder against UTF-8 SHA-256 without casing or normalization; service appends measure content, event hashes, collision details and rollback.",
+  "definitionSource": "One isolated, unscoped, case-sensitive single-property unique definition over OracleFieldText.key with no removers. Each case uses a fresh scenario. Candidate scalars are exactly U+039B, U+03BB, U+0416, U+0436, U+20AC, U+4E2D, U+00C4, U+00E4, U+0141, U+0142, U+0394, U+03B4, U+0411, U+0431, U+05E9, U+0639, U+5B57, U+0308. Observations cross-check the kernel key builder against UTF-8 SHA-256 without casing or normalization; service appends measure content, event hashes, collision details and rollback.",
   "caseSensitiveTextMeasurements": true,
   "fieldSchemas": {
     "OracleFieldText": {
@@ -579,6 +579,362 @@
             {
               "source": "E",
               "content": "{\"key\":\"中\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "capital-a-diaeresis",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 2,
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":\"Ä\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "B",
+              "content": "{\"key\":\"Ä\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "small-a-diaeresis",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 2,
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":\"ä\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "B",
+              "content": "{\"key\":\"ä\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "capital-l-stroke",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 2,
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":\"Ł\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "B",
+              "content": "{\"key\":\"Ł\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "small-l-stroke",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 2,
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":\"ł\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "B",
+              "content": "{\"key\":\"ł\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "capital-delta",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 2,
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":\"Δ\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "B",
+              "content": "{\"key\":\"Δ\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "small-delta",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 2,
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":\"δ\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "B",
+              "content": "{\"key\":\"δ\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "capital-be",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 2,
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":\"Б\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "B",
+              "content": "{\"key\":\"Б\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "small-be",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 2,
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":\"б\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "B",
+              "content": "{\"key\":\"б\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "hebrew-shin",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 2,
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":\"ש\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "B",
+              "content": "{\"key\":\"ש\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "arabic-ain",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 2,
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":\"ع\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "B",
+              "content": "{\"key\":\"ع\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cjk-character",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 2,
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":\"字\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "B",
+              "content": "{\"key\":\"字\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "combining-diaeresis",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 2,
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":\"̈\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "B",
+              "content": "{\"key\":\"̈\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "wider-mixed-scripts-canonical-distinction",
+      "kind": "oracleGuard",
+      "eventType": "OracleFieldText",
+      "localSteps": 4,
+      "operations": [
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "A",
+              "content": "{\"key\":\"ÄäŁłΔδБбשع字z\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "B",
+              "content": "{\"key\":\"ÄäŁłΔδБбשع字z\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "C",
+              "content": "{\"key\":\"ÄäŁłΔδБбשع字z\"}"
+            }
+          ]
+        },
+        {
+          "mode": "single",
+          "events": [
+            {
+              "source": "C",
+              "content": "{\"key\":\"ÄäŁłΔδБбשع字z\"}"
             }
           ]
         }
@@ -2126,6 +2482,940 @@
           "utf8Sha256": "a567bdaa11367f260f0708391f4d10766b5962f565d9e432f17981a3584fe1e2",
           "scalars": [
             20013
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "Ä"
+              },
+              "hash": "VceDSQSzFvJZTBUa9i+A+8R8Fn+lt7d5jdnAbMJo6EQ="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "Ä"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "Ä"
+              },
+              "hash": "VceDSQSzFvJZTBUa9i+A+8R8Fn+lt7d5jdnAbMJo6EQ="
+            }
+          ],
+          "next": "1"
+        }
+      ],
+      "textObservations": [
+        {
+          "input": "Ä",
+          "utf8Sha256": "2fe5ca1c1a3d50bd92f1d3cf6da34ceddabe02022b2a0183ab0b805ada6f787a",
+          "scalars": [
+            196
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "ä"
+              },
+              "hash": "Qe8S5oOqYKMFDkfC+tMFZF25dWQl+B4lS+DP1cp03VQ="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "ä"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "ä"
+              },
+              "hash": "Qe8S5oOqYKMFDkfC+tMFZF25dWQl+B4lS+DP1cp03VQ="
+            }
+          ],
+          "next": "1"
+        }
+      ],
+      "textObservations": [
+        {
+          "input": "ä",
+          "utf8Sha256": "33e6d73fee82904c8d7afb78de1154d1e8dc2a0edb08120e63df5b9385c2d9cc",
+          "scalars": [
+            228
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "Ł"
+              },
+              "hash": "NUrw4CwnuQ/KJ1wfEqKxVTayc5P8xSxQkP5JQxAwiSM="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "Ł"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "Ł"
+              },
+              "hash": "NUrw4CwnuQ/KJ1wfEqKxVTayc5P8xSxQkP5JQxAwiSM="
+            }
+          ],
+          "next": "1"
+        }
+      ],
+      "textObservations": [
+        {
+          "input": "Ł",
+          "utf8Sha256": "8922716f54ab5a26fd1e4af94724b614f4ca1980ad5ee4a1d71d016d4282975f",
+          "scalars": [
+            321
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "ł"
+              },
+              "hash": "Wlzep5gpqcXWdqbHjQXcm0Ev5gM2jqmNnvKF3PqpLKg="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "ł"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "ł"
+              },
+              "hash": "Wlzep5gpqcXWdqbHjQXcm0Ev5gM2jqmNnvKF3PqpLKg="
+            }
+          ],
+          "next": "1"
+        }
+      ],
+      "textObservations": [
+        {
+          "input": "ł",
+          "utf8Sha256": "6bd022e87d92407bdc51339598d8578ce666e8f33dcce747bfdebae2b5d9459b",
+          "scalars": [
+            322
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "Δ"
+              },
+              "hash": "vxFudwSEPsRnF5r731JQ9iJjXMdSMuqoOx68k7Snz7A="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "Δ"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "Δ"
+              },
+              "hash": "vxFudwSEPsRnF5r731JQ9iJjXMdSMuqoOx68k7Snz7A="
+            }
+          ],
+          "next": "1"
+        }
+      ],
+      "textObservations": [
+        {
+          "input": "Δ",
+          "utf8Sha256": "3d2a2aa9303a3daf4d692878165ec534d4de16f7197c55ca9c649ca314b916bc",
+          "scalars": [
+            916
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "δ"
+              },
+              "hash": "agUVlXUhA45mXWLoD08mreJ9odxHtl/7Suz60V1yH3Y="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "δ"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "δ"
+              },
+              "hash": "agUVlXUhA45mXWLoD08mreJ9odxHtl/7Suz60V1yH3Y="
+            }
+          ],
+          "next": "1"
+        }
+      ],
+      "textObservations": [
+        {
+          "input": "δ",
+          "utf8Sha256": "3027120f128ffcad1c779b86d0e5e2e8779817f62ecd23090905f62b818925ee",
+          "scalars": [
+            948
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "Б"
+              },
+              "hash": "PMgcrp4IMpsPGYe1ciZjVsyE7b8Eo2M3re+lGV1fn1Q="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "Б"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "Б"
+              },
+              "hash": "PMgcrp4IMpsPGYe1ciZjVsyE7b8Eo2M3re+lGV1fn1Q="
+            }
+          ],
+          "next": "1"
+        }
+      ],
+      "textObservations": [
+        {
+          "input": "Б",
+          "utf8Sha256": "c78364c5d0f27706fe002726c70be55fa7ceeb2537db621cfe54f73e9047c389",
+          "scalars": [
+            1041
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "б"
+              },
+              "hash": "qS/MCmozqVx5WmlR0ZBNZn3m5/0A6w2koUlvCnfEbiw="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "б"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "б"
+              },
+              "hash": "qS/MCmozqVx5WmlR0ZBNZn3m5/0A6w2koUlvCnfEbiw="
+            }
+          ],
+          "next": "1"
+        }
+      ],
+      "textObservations": [
+        {
+          "input": "б",
+          "utf8Sha256": "9aa032336a8e122c4aab83dad39e803a0023c1ae5de114e7114c391ec1a2c662",
+          "scalars": [
+            1073
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "ש"
+              },
+              "hash": "MSv9sPzvXoVyNT/80FiMR/vB9TgHsatvVNIpJDS+XRE="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "ש"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "ש"
+              },
+              "hash": "MSv9sPzvXoVyNT/80FiMR/vB9TgHsatvVNIpJDS+XRE="
+            }
+          ],
+          "next": "1"
+        }
+      ],
+      "textObservations": [
+        {
+          "input": "ש",
+          "utf8Sha256": "e226b0bfa8c33e84a79b263c7ee22bbf1c5c33a1f22b106da581e223d86edbe8",
+          "scalars": [
+            1513
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "ع"
+              },
+              "hash": "/euGOEUjfQzRTCU12jS7ibndV+4FliBSLQTyNsMFEZ8="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "ع"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "ع"
+              },
+              "hash": "/euGOEUjfQzRTCU12jS7ibndV+4FliBSLQTyNsMFEZ8="
+            }
+          ],
+          "next": "1"
+        }
+      ],
+      "textObservations": [
+        {
+          "input": "ع",
+          "utf8Sha256": "a0f49047a7ffbc610ddf25445eb85170dcd5fdcc1fe02a0d4e655087ad66ec9a",
+          "scalars": [
+            1593
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "字"
+              },
+              "hash": "AbuwCqWXpgM1n3YNFxwBYx32j+NZZJb2kDGMtaWC3JY="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "字"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "字"
+              },
+              "hash": "AbuwCqWXpgM1n3YNFxwBYx32j+NZZJb2kDGMtaWC3JY="
+            }
+          ],
+          "next": "1"
+        }
+      ],
+      "textObservations": [
+        {
+          "input": "字",
+          "utf8Sha256": "c55038b272b109b8bfdb6b59dd1b1048ffa58361caa3d16f56ee881f34ce34f0",
+          "scalars": [
+            23383
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "̈"
+              },
+              "hash": "Bm/sg01fxLwsc+NuDGHY2u/+6C9U5ckW0XKNLA9l/Cw="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "̈"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "̈"
+              },
+              "hash": "Bm/sg01fxLwsc+NuDGHY2u/+6C9U5ckW0XKNLA9l/Cw="
+            }
+          ],
+          "next": "1"
+        }
+      ],
+      "textObservations": [
+        {
+          "input": "̈",
+          "utf8Sha256": "175bcd190ca18609794e474503fcd5aef4e05ab1f6e091633cba379f234bd4de",
+          "scalars": [
+            776
+          ]
+        }
+      ]
+    },
+    {
+      "fieldSchema": {
+        "type": "string"
+      },
+      "steps": [
+        {
+          "success": true,
+          "sequences": [
+            "0"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "ÄäŁłΔδБбשع字z"
+              },
+              "hash": "bbrbX5S+0eauMiWkK+umjwPTVrEurk8QLGs5bVikL8E="
+            }
+          ],
+          "next": "1"
+        },
+        {
+          "success": true,
+          "sequences": [
+            "1"
+          ],
+          "wireViolations": [],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "ÄäŁłΔδБбשع字z"
+              },
+              "hash": "bbrbX5S+0eauMiWkK+umjwPTVrEurk8QLGs5bVikL8E="
+            },
+            {
+              "source": "B",
+              "sequence": "1",
+              "content": {
+                "key": "ÄäŁłΔδБбשع字z"
+              },
+              "hash": "J0/McDdkjJzvVYZH01Qp3Qt5U/eyZJBoI93kTlhBsog="
+            }
+          ],
+          "next": "2"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "0",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 0",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "ÄäŁłΔδБбשع字z"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "ÄäŁłΔδБбשع字z"
+              },
+              "hash": "bbrbX5S+0eauMiWkK+umjwPTVrEurk8QLGs5bVikL8E="
+            },
+            {
+              "source": "B",
+              "sequence": "1",
+              "content": {
+                "key": "ÄäŁłΔδБбשع字z"
+              },
+              "hash": "J0/McDdkjJzvVYZH01Qp3Qt5U/eyZJBoI93kTlhBsog="
+            }
+          ],
+          "next": "2"
+        },
+        {
+          "success": false,
+          "sequences": [
+            "18446744073709551615"
+          ],
+          "wireViolations": [
+            {
+              "EventTypeId": "OracleFieldText",
+              "SequenceNumber": "1",
+              "ConstraintType": 1,
+              "ConstraintName": "OracleFieldKey",
+              "Message": "Event 'OracleFieldText' on member 'key' violated a unique constraint on sequence number 1",
+              "Details": {
+                "PropertyName": "key",
+                "PropertyValue": "ÄäŁłΔδБбשع字z"
+              }
+            }
+          ],
+          "history": [
+            {
+              "source": "A",
+              "sequence": "0",
+              "content": {
+                "key": "ÄäŁłΔδБбשع字z"
+              },
+              "hash": "bbrbX5S+0eauMiWkK+umjwPTVrEurk8QLGs5bVikL8E="
+            },
+            {
+              "source": "B",
+              "sequence": "1",
+              "content": {
+                "key": "ÄäŁłΔδБбשع字z"
+              },
+              "hash": "J0/McDdkjJzvVYZH01Qp3Qt5U/eyZJBoI93kTlhBsog="
+            }
+          ],
+          "next": "2"
+        }
+      ],
+      "textObservations": [
+        {
+          "input": "ÄäŁłΔδБбשع字z",
+          "utf8Sha256": "65b130d258b72d3cd65147625b291cbbb58a2bac68f8f5cd350b6cb874f5bb4b",
+          "scalars": [
+            65,
+            776,
+            228,
+            321,
+            322,
+            916,
+            948,
+            1041,
+            1073,
+            1513,
+            1593,
+            23383,
+            122
+          ]
+        },
+        {
+          "input": "ÄäŁłΔδБбשع字z",
+          "utf8Sha256": "3982c352adb16dc1c207511c8d28b39262fb593b443d22d9c034ad24cff067fa",
+          "scalars": [
+            196,
+            228,
+            321,
+            322,
+            916,
+            948,
+            1041,
+            1073,
+            1513,
+            1593,
+            23383,
+            122
           ]
         }
       ]
