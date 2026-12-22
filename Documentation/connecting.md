@@ -267,6 +267,8 @@ When projections, reactors or reducers read events from another event store, the
 - A subscription with that name reads another store: `ImplicitSubscriptionIdentifierInUse`.
 - The subscription is constrained by named tags, source namespaces or pinned generation delivery, which the client cannot express: `ImplicitSubscriptionIsConstrained`.
 
+A subscription without event types receives no events. When you call `subscriptions.subscribe` without naming event types, the client uses every event type it knows. If it knows none, for example because none are registered yet, it logs a warning and still registers the subscription, which then receives nothing or keeps the event types it was registered with before. Name the event types with `withEventType` to avoid this.
+
 A subscription is added even when it does not listen to its event types yet; the kernel logs a warning instead of failing the registration. When you must know a subscription listens before you publish events it has to forward, wait for it:
 
 ```typescript

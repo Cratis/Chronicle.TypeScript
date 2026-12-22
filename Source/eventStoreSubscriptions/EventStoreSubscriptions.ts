@@ -69,6 +69,13 @@ export class EventStoreSubscriptions implements IEventStoreSubscriptions {
             sourceEventStore: source,
             eventTypeCount: definition.eventTypes.length
         });
+        if (definition.eventTypes.length === 0) {
+            this._logger.warn('Event store subscription names no event types; it receives no events, or keeps the event types it was registered with before. Name its event types explicitly, because the next major release of Chronicle refuses such a subscription', {
+                targetEventStore: this._targetEventStore,
+                subscriptionId: id.value,
+                sourceEventStore: source
+            });
+        }
 
         await this._connection.eventStoreSubscriptions.add({
             TargetEventStore: this._targetEventStore,
