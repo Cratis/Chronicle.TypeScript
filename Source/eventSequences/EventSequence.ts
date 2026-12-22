@@ -27,6 +27,7 @@ import { mergeTags } from '../events/mergeTags.js';
 import { mergeNamedTags } from '../events/mergeNamedTags.js';
 import { getTagsFor } from '../events/tagDecorator.js';
 import { prepareBatchAppend } from './prepareBatchAppend.js';
+import { createSubclassMemberWarning, type CheckSubclassMembers } from './subclassMemberWarning.js';
 import { enrichEventContent } from './enrichEventContent.js';
 import { createEnrichmentSnapshot } from './createEnrichmentSnapshot.js';
 import type { EventEnrichmentProvider } from './EventEnrichmentProvider.js';
@@ -148,6 +149,7 @@ type SingleAppendSource = Parameters<typeof prepareSingleAppend>[0];
 export class EventSequence implements IEventSequence {
     readonly transactional: ITransactionalEventSequence;
     readonly appendOperations = new AppendOperationsBroadcaster<AppendedEventWithResult[]>();
+    private readonly _checkSubclassMembers: CheckSubclassMembers;
 
     constructor(
         readonly id: EventSequenceId,
@@ -163,6 +165,7 @@ export class EventSequence implements IEventSequence {
         private readonly _resolveEventTags: ResolveEventTags = createEventTagResolver(_eventStoreName)
     ) {
         this.transactional = new TransactionalEventSequence(this, this._unitOfWorkManager);
+        this._checkSubclassMembers = createSubclassMemberWarning(this._connection.logger);
     }
 
     /** @inheritdoc */
@@ -204,6 +207,7 @@ export class EventSequence implements IEventSequence {
         const captured = JsonSerializer.serialize(event);
         const audience = audienceTagsOf(event);
         const subject = resolveEventSubject(event);
+        this._checkSubclassMembers(event, eventConstructor);
         let content = captured;
         if (this._eventEnrichmentProviders.length > 0) {
             // No event source is known yet, so providers see an empty one and a detached copy of the event.
@@ -279,7 +283,7 @@ export class EventSequence implements IEventSequence {
     ): Promise<TResult> {
         const routing = resolveSingleRouting(this._eventSources, options);
         validateConcurrencyScopeRoute(options?.concurrencyScope, routing);
-        const prepared: PreparedSourceAppend = { ...prepareSingleAppend(source, options), eventSourceId };
+        const prepared: PreparedSourceAppend = { ...prepareSingleAppend(source, options, this._checkSubclassMembers), eventSourceId };
         // A prepared event was enriched once, when it was prepared.
         if (source.prepared === undefined && this._eventEnrichmentProviders.length > 0) {
             prepared.content = await this.enrichContent({ ...prepared, event: source.event });
@@ -432,7 +436,7 @@ export class EventSequence implements IEventSequence {
         eventsOrOptions?: object[] | AppendOptions,
         options?: AppendOptions
     ): Promise<AppendResult[]> {
-        const prepared = prepareBatchAppend(eventSourceIdOrEvents, eventsOrOptions, options);
+        const prepared = prepareBatchAppend(eventSourceIdOrEvents, eventsOrOptions, options, { checkSubclassMembers: this._checkSubclassMembers });
         return (await this.appendPreparedBatch(prepared)).results;
     }
 
@@ -440,7 +444,7 @@ export class EventSequence implements IEventSequence {
     async appendManyOnce(eventSourceId: string, events: object[], idempotencyKey: string, options?: AppendOptions): Promise<IdempotentAppendResult[]> {
         const transportGeneration = await this.requireIdempotentAppends(idempotencyKey);
         for (const event of events) validateIdempotentAppendEvent(event);
-        const prepared = prepareBatchAppend(eventSourceId, events, options);
+        const prepared = prepareBatchAppend(eventSourceId, events, options, { checkSubclassMembers: this._checkSubclassMembers });
         const { results } = await this.appendBatch(prepared, async wireEvents => {
             const keys = wireEvents.map((_, index) => keyForBatchIndex(idempotencyKey, index));
             const envelope = await this.sendAppendManyOnce(prepared, wireEvents, keys, () => this.getIdempotentAppendClient(transportGeneration));
@@ -498,7 +502,7 @@ export class EventSequence implements IEventSequence {
         isSuccess: boolean;
     }> {
         if (schedules.length > 0) await this.validateScheduledAppendBatch(events, schedules);
-        const prepared = prepareBatchAppend(events, options, undefined, scopes.size > 0);
+        const prepared = prepareBatchAppend(events, options, undefined, { allowScopeOnly: scopes.size > 0, checkSubclassMembers: this._checkSubclassMembers });
         for (const [key, scope] of scopes) prepared.concurrencyScopes.set(key, scope);
         const scheduledEvents = schedules.length > 0 ? schedules.map(schedule => this.toScheduledEventContract(schedule, prepared.appendOptions)) : undefined;
         const { results, response } = await this.appendPreparedBatch(prepared, events.length === 0 && scopes.size > 0, scheduledEvents, transportGeneration);
@@ -515,7 +519,7 @@ export class EventSequence implements IEventSequence {
         effectReceipt?: EffectReceiptResult;
     }> {
         if (!await this._connection.hasKernelCapability(effectReceiptsCapability)) throw new EffectReceiptsNotSupported();
-        const prepared = prepareBatchAppend(events, options, undefined, scopes.size > 0);
+        const prepared = prepareBatchAppend(events, options, undefined, { allowScopeOnly: scopes.size > 0, checkSubclassMembers: this._checkSubclassMembers });
         for (const [source, scope] of scopes) prepared.concurrencyScopes.set(source, scope);
         return this.appendBatch(prepared, async wireEvents => {
             const envelope = await this.sendReceiptedBatch(prepared, wireEvents, receipt.contract, options.transportGeneration).catch(error => {
@@ -545,7 +549,7 @@ export class EventSequence implements IEventSequence {
         isSuccess: boolean;
     }> {
         validateKeyedGuardedAppend(events, idempotencyKeys);
-        const prepared = prepareBatchAppend(events, undefined, undefined, scopes.size > 0);
+        const prepared = prepareBatchAppend(events, undefined, undefined, { allowScopeOnly: scopes.size > 0, checkSubclassMembers: this._checkSubclassMembers });
         for (const [key, scope] of scopes) prepared.concurrencyScopes.set(key, scope);
         let response: ContractsAppendManyOnceResponse | undefined;
         const { results } = await this.appendBatch(prepared, async wireEvents => {
@@ -813,7 +817,8 @@ export class EventSequence implements IEventSequence {
             namespace: this._namespace,
             eventSequenceId: this.id.value,
             eventSources: this._eventSources,
-            resolveEventTags: (entry, tags) => this._resolveEventTags(this.id, entry.eventSourceId, entry.event, tags)
+            resolveEventTags: (entry, tags) => this._resolveEventTags(this.id, entry.eventSourceId, entry.event, tags),
+            checkSubclassMembers: this._checkSubclassMembers
         };
     }
 
@@ -1049,7 +1054,7 @@ export class EventSequence implements IEventSequence {
     /** @inheritdoc */
     async compensate(compensationFor: EventSequenceNumber, event: object, options?: CompensateOptions): Promise<AppendResult> {
         causationManager.add(CausationType.compensate, { compensationFor: compensationFor.value.toString() });
-        const prepared = prepareSingleAppend({ event }, options);
+        const prepared = prepareSingleAppend({ event }, options, this._checkSubclassMembers);
         const { eventType, correlationId, content, tags, causationChain, identity } = prepared;
         const metricAttributes = { ...this.sequenceMetricAttributes, [names.attributes.eventTypeId]: eventType.id.value };
 
@@ -1103,7 +1108,7 @@ export class EventSequence implements IEventSequence {
         await this.requireScheduledAppends();
         if (key.trim() === '') throw new Error('A schedule key must not be empty or blank');
         const routing = resolveSingleRouting(this._eventSources, options);
-        const prepared = prepareSingleAppend({ event }, options);
+        const prepared = prepareSingleAppend({ event }, options, this._checkSubclassMembers);
         const { eventType, correlationId, content, tags, namedTags, causationChain, identity, subject } = prepared;
 
         const response = ensureCommandResponse('schedule append', await this._connection.eventSequences.scheduleAppend({
@@ -1143,7 +1148,7 @@ export class EventSequence implements IEventSequence {
     /** @inheritdoc */
     async appendManyWithSchedules(events: EventForEventSourceId[], schedules: ScheduledEvent[], options?: AppendOptions): Promise<AppendManyWithSchedulesResult> {
         await this.validateScheduledAppendBatch(events, schedules);
-        const prepared = prepareBatchAppend(events, options);
+        const prepared = prepareBatchAppend(events, options, undefined, { checkSubclassMembers: this._checkSubclassMembers });
         const { eventsForEventSourceIds, appendOptions, correlationId, concurrencyScopes, eventsToAppend } = prepared;
         const wireEvents: WireBatchEvent[] = eventsToAppend;
         const routings = eventsForEventSourceIds.map(event => resolveBatchRouting(this._eventSources, event, appendOptions));
@@ -1190,10 +1195,11 @@ export class EventSequence implements IEventSequence {
     }
 
     private toScheduledEventContract(schedule: ScheduledEvent, options: AppendOptions | undefined) {
-        const eventType = getEventTypeFor(schedule.event.constructor as Function);
+        const eventConstructor = schedule.event.constructor;
+        const eventType = getEventTypeFor(eventConstructor);
         const tags = mergeTags(getTagsFor(schedule.event.constructor as Function), schedule.tags, options?.tags);
         const routing = resolveScheduleRouting(this._eventSources, schedule, options);
-        return {
+        const request = {
             Key: schedule.key,
             Due: { Value: schedule.due.toISOString() },
             Event: {
@@ -1213,6 +1219,8 @@ export class EventSequence implements IEventSequence {
                 EventSource: routing?.eventSource ?? ''
             }
         };
+        this._checkSubclassMembers(schedule.event, eventConstructor);
+        return request;
     }
 
     /** @inheritdoc */
@@ -1263,7 +1271,8 @@ export class EventSequence implements IEventSequence {
 
     /** @inheritdoc */
     async revise(sequenceNumber: EventSequenceNumber, event: object): Promise<void> {
-        const type = event?.constructor ? getEventTypeMetadata(event.constructor)?.eventType : undefined;
+        const eventConstructor = event?.constructor;
+        const type = eventConstructor ? getEventTypeMetadata(event.constructor)?.eventType : undefined;
         if (!type) throw new Error('A revision requires a known event type.');
         const { id, generation, tombstone } = type;
         // Like Chronicle for .NET, a revision carries the content as given: event enrichment providers do not run.
@@ -1277,6 +1286,7 @@ export class EventSequence implements IEventSequence {
             Causation: toContractsCausation(causationManager.getCurrentChain()),
             CausedBy: toContractsCausedBy(identityProvider.getCurrent())
         };
+        this._checkSubclassMembers(event, eventConstructor);
         const response = await this._connection.eventSequences.revise(request).catch((error: unknown) => {
             if (error instanceof ClientError && error.code === Status.UNIMPLEMENTED) throw new RevisionsNotSupported();
             throw error;

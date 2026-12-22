@@ -20,16 +20,19 @@ import type { Identity } from '../identity/Identity.js';
  * @param event - The {@link EventForEventSourceId}.
  * @param eventSources - The registered event sources, for events routed through a definition.
  * @param resolveEventTags - The named-tag resolver for the target sequence.
+ * @param checkSubclassMembers - The optional schema diagnostic for the original event.
  * @returns The {@link ImportEvent}.
  * @remarks
  * What the event does not say is left for the kernel to resolve: an omitted occurrence time, subject, route or
  * correlation is not filled in from the importing process.
  */
-export function toImportEvent(event: EventForEventSourceId, eventSources?: IEventSources, resolveEventTags?: ImportTarget['resolveEventTags']): ImportEvent {
+export function toImportEvent(event: EventForEventSourceId, eventSources?: IEventSources, resolveEventTags?: ImportTarget['resolveEventTags'],
+    checkSubclassMembers?: ImportTarget['checkSubclassMembers']): ImportEvent {
     const routing = resolveBatchRouting(eventSources, event);
-    const eventType = getEventTypeFor(event.event.constructor as Function);
+    const eventConstructor = event.event.constructor;
+    const eventType = getEventTypeFor(eventConstructor);
     const existingTags = mergeNamedTags(event.namedTags);
-    return {
+    const request: ImportEvent = {
         EventSourceId: event.eventSourceId,
         EventSourceType: routing?.sourceType ?? event.eventSourceType ?? '',
         EventStreamType: routing?.streamType ?? event.eventStreamType ?? '',
@@ -51,6 +54,8 @@ export function toImportEvent(event: EventForEventSourceId, eventSources?: IEven
         EventSource: routing?.eventSource ?? '',
         SourceSequenceNumber: event.sourceSequenceNumber === undefined ? 0n : BigInt(event.sourceSequenceNumber)
     };
+    checkSubclassMembers?.(event.event, eventConstructor);
+    return request;
 }
 
 function toContractsIdentity(identity: Identity): ContractsIdentity {

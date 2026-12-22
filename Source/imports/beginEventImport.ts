@@ -78,7 +78,7 @@ function create(target: ImportTarget, options: ImportOptions, importId: Guid, ma
         options,
         maxChunkEvents,
         maxChunkBytes,
-        convert: event => toImportEvent(event, target.eventSources, target.resolveEventTags),
+        convert: event => toImportEvent(event, target.eventSources, target.resolveEventTags, target.checkSubclassMembers),
         acknowledgedChunks,
         acknowledgedEvents
     });
