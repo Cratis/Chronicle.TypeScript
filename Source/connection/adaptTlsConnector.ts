@@ -43,11 +43,18 @@ export function adaptTlsConnector(credentials: ChannelCredentials): ChannelCrede
         if (options?.servername && isIP(options.servername) !== 0) delete options.servername;
         const { connect, destroy } = connector;
         const pending = new Set<Socket>();
+        let destroyed = false;
         connector.destroy = () => {
+            destroyed = true;
             pending.forEach(socket => socket.destroy());
             destroy.call(connector);
         };
         connector.connect = async socket => {
+            // The channel can close while gRPC is still opening the TCP connection, which it then hands over anyway.
+            if (destroyed) {
+                socket.destroy();
+                throw new Error('The channel closed before the TLS handshake.');
+            }
             pending.add(socket);
             try {
                 const connection = await Promise.race([connect.call(connector, socket), closed(socket)]);
