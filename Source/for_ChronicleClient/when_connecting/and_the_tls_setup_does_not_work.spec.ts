@@ -44,8 +44,8 @@ describe('when connecting and the TLS setup does not work', () => {
     let client: ChronicleClient;
     let outcome: { error?: Error; at: number } | undefined;
 
-    const create = (timeout: number) => new ChronicleClient(
-        ChronicleOptions.fromConnectionString('chronicle://localhost:35000', { discoveryPatterns: [], connectTimeout: timeout }));
+    const create = (timeout: number, skipKeepAlive = false) => new ChronicleClient(
+        ChronicleOptions.fromConnectionString('chronicle://localhost:35000', { discoveryPatterns: [], connectTimeout: timeout, skipKeepAlive }));
 
     function getEventStores(): void {
         const startedAt = Date.now();
@@ -134,7 +134,8 @@ describe('when connecting and the TLS setup does not work', () => {
     it('should end a waiting attempt at a timeout longer than one timer can wait', async () => {
         const longTimeout = 2_147_483_647 + 60_000;
         client.dispose();
-        client = create(longTimeout);
+        // The health watchdog would run a timer every few seconds for the 25 days that pass here.
+        client = create(longTimeout, true);
         transport.connect.mockImplementationOnce(failHandshake(tlsFailure('CERT_HAS_EXPIRED'))).mockImplementation(() => new Promise(() => {}));
         getEventStores();
         await vi.advanceTimersByTimeAsync(longTimeout - 1);
