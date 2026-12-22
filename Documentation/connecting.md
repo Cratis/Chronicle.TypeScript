@@ -247,7 +247,7 @@ After connecting, the client checks the connection every five seconds and watche
 
 When a unary read of a read model by key (without a session) or a list of instances returns `UNAVAILABLE`, the client retries the read up to four times. It waits at least as long as a valid `retry-after` trailer requests; without one it uses exponential backoff with jitter. It waits at most 10 seconds across all retries, and won't start a retry if the wait would reach the call's deadline. An unreachable server also returns `UNAVAILABLE`, so a read can now spend up to about 10 seconds waiting to retry before failing. If the client can't retry, it returns the last `UNAVAILABLE` error.
 
-Each retry uses only the time remaining on the original deadline. Reads by key and unpaged lists of read model instances that previously had no default deadline remain without one. Session reads, including decision reads that compute a model on read by folding events into a session, do not retry on `UNAVAILABLE`. Neither do observation streams.
+Each retry uses only the time remaining on the original deadline. Reads by key and unpaged lists of read model instances that previously had no default deadline remain without one. Other unary calls, such as snapshot reads, reject with the gRPC error and do not retry on `UNAVAILABLE`. Session reads, including decision reads that compute a model on read by folding events into a session, do not retry on `UNAVAILABLE`. Neither do observation streams.
 
 When the kernel rejects a cached token as unauthenticated, for example after a key rotation, the client requests a new token and retries the call once. Observation streams are not retried within the call; they are observed again after a reconnect.
 

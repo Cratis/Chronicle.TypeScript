@@ -3,6 +3,7 @@
 
 import { MaterializedReadModelsDefinition, ReadModelsDefinition, type GetInstanceByKeyRequest } from '@cratis/chronicle.contracts';
 import { ClientError, Status, type CallOptions, type ClientMiddleware, type ClientMiddlewareCall } from 'nice-grpc-common';
+import { CallDeadlineExceeded } from './CallDeadlineExceeded.js';
 
 const maxAttempts = 5;
 const maxWait = 10_000;
@@ -26,11 +27,12 @@ export function isRetryableRead<Request, Response>(call: ClientMiddlewareCall<Re
 export function retryReadModelCalls(
     authenticate: ClientMiddleware,
     isClosed: () => boolean,
+    disconnectSignal: AbortSignal,
     timeoutFor?: (path: string) => number | undefined
 ): ClientMiddleware {
     return async function* (call, options) {
         if (!isRetryableRead(call)) return yield* authenticate(call, options);
-        const budget = new ReadRetryBudget(call.method.path, isClosed, timeoutFor?.(call.method.path), options.signal);
+        const budget = new ReadRetryBudget(call.method.path, isClosed, disconnectSignal, timeoutFor?.(call.method.path), options.signal);
         try {
             return yield* authenticate({
                 ...call,
@@ -69,6 +71,7 @@ async function* retryUnavailable<Request, Response>(
 class ReadRetryBudget {
     readonly signal: AbortSignal | undefined;
     private readonly _deadline: AbortController | undefined;
+    private readonly _waitSignal: AbortSignal;
     private _deadlineAt = Infinity;
     private _deadlineTimer?: ReturnType<typeof setTimeout>;
     private _attempts = 0;
@@ -79,11 +82,13 @@ class ReadRetryBudget {
     constructor(
         private readonly _path: string,
         private readonly _isClosed: () => boolean,
+        disconnectSignal: AbortSignal,
         private readonly _timeout: number | undefined,
         private readonly _callerSignal?: AbortSignal
     ) {
         this._deadline = _timeout === undefined ? undefined : new AbortController();
         this.signal = this._deadline && _callerSignal ? AbortSignal.any([this._deadline.signal, _callerSignal]) : this._deadline?.signal ?? _callerSignal;
+        this._waitSignal = this.signal ? AbortSignal.any([this.signal, disconnectSignal]) : disconnectSignal;
     }
 
     startAttempt(): void {
@@ -115,16 +120,19 @@ class ReadRetryBudget {
         const timeout = this._timeout;
         if (timeout === undefined) return;
         this._deadlineAt = performance.now() + timeout;
-        this._deadlineTimer = setTimeout(() => this._deadline?.abort(new ClientError(this._path, Status.DEADLINE_EXCEEDED, 'Deadline exceeded')), timeout);
+        this._deadlineTimer = setTimeout(() => {
+            const cause = new ClientError(this._path, Status.DEADLINE_EXCEEDED, 'Deadline exceeded');
+            this._deadline?.abort(new CallDeadlineExceeded(this._path, timeout, cause));
+        }, timeout);
     }
 
     private async wait(milliseconds: number, error: ClientError): Promise<void> {
         try {
-            if (milliseconds > 0) await delay(milliseconds, this.signal);
-            this.signal?.throwIfAborted();
+            if (milliseconds > 0) await delay(milliseconds, this._waitSignal);
+            this._waitSignal.throwIfAborted();
         } catch {
             this._callerSignal?.throwIfAborted();
-            // If a timer wakes late at the deadline, there was no next RPC to time out.
+            // On disconnect or deadline there was no next RPC to time out.
             throw error;
         }
     }
@@ -135,8 +143,7 @@ function isUnavailable(error: unknown): error is ClientError {
 }
 
 function retryDelay(retryAfter: string | undefined, backoff: number, remaining: number): number | undefined {
-    const seconds = retryAfter !== undefined && /^[0-9]+$/.test(retryAfter) ? Number(retryAfter) : NaN;
-    const serverWait = Number.isFinite(seconds) ? seconds * 1_000 : undefined;
+    const serverWait = retryAfter !== undefined && /^[0-9]+$/.test(retryAfter) ? Number(retryAfter) * 1_000 : undefined;
     const base = serverWait ?? backoff;
     if (base > remaining) return undefined;
     const jitter = Math.random() * 0.2;

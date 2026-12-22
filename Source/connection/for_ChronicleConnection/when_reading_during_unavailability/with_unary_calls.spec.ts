@@ -6,6 +6,7 @@ import { ClientError, createServer, ServerError, Status, type CallContext, type 
 import { ConnectionServiceDefinition, EventSequencesDefinition, MaterializedReadModelsDefinition, ReadModelsDefinition } from '@cratis/chronicle.contracts';
 import { CallDeadlineExceeded } from '../../CallDeadlineExceeded.js';
 import { ChronicleConnection } from '../../ChronicleConnection.js';
+import * as oauth from '../../fetchOAuthAccessToken.js';
 
 function service<T extends Parameters<ReturnType<typeof createServer>['add']>[0]>(definition: T, handlers: Partial<ServiceImplementation<T>>): ServiceImplementation<T> {
     return { ...Object.fromEntries(Object.keys(definition.methods).map(name => [name, () => { throw new Error('Unexpected RPC'); }])),
@@ -101,18 +102,22 @@ describe('when a unary call fails while the read model is unavailable', () => {
 
     it('should report the last Unavailable error after five attempts', async () => {
         const clock = trailers();
-        getInstanceByKey.mockImplementation((_request, context) => unavailable(context, undefined, `attempt ${getInstanceByKey.mock.calls.length}`));
+        const attemptTimes: number[] = [];
+        getInstanceByKey.mockImplementation((_request, context) => {
+            attemptTimes.push(performance.now());
+            return unavailable(context, undefined, `attempt ${attemptTimes.length}`);
+        });
 
         const result = connection.readModels.getInstanceByKey({}, { onTrailer: clock.onTrailer }).catch(error => error);
-        for (const wait of [1_000, 1_500, 2_250, 3_375]) {
+        for (let retry = 0; retry < 4; retry++) {
             await clock.received();
-            await vi.advanceTimersByTimeAsync(wait);
+            await vi.advanceTimersToNextTimerAsync();
         }
 
         const error = await result;
         expect(error).toBeInstanceOf(ClientError);
         expect(error).toMatchObject({ code: Status.UNAVAILABLE, details: 'attempt 5' });
-        expect(getInstanceByKey).toHaveBeenCalledTimes(5);
+        expect(attemptTimes).toEqual([0, 1_000, 2_500, 4_750, 8_125]);
     });
 
     it('should cancel immediately while waiting and not send another call', async () => {
@@ -129,7 +134,7 @@ describe('when a unary call fails while the read model is unavailable', () => {
         expect(getInstanceByKey).toHaveBeenCalledTimes(1);
     });
 
-    it.each(['disconnect', 'dispose'] as const)('should keep the last Unavailable after %s during a retry wait', async stop => {
+    it.each(['disconnect', 'dispose'] as const)('should end the retry wait immediately with the last Unavailable after %s', async stop => {
         const disposedConnection = new ChronicleConnection({ connectionString });
         try {
             await disposedConnection.connect();
@@ -139,9 +144,10 @@ describe('when a unary call fails while the read model is unavailable', () => {
             await received();
 
             disposedConnection[stop]();
-            await vi.advanceTimersByTimeAsync(2_200);
 
             expect(await result).toMatchObject({ code: Status.UNAVAILABLE, details: 'promotion in progress' });
+            expect(performance.now()).toBe(0);
+            await vi.advanceTimersByTimeAsync(2_200);
             expect(getInstanceByKey).toHaveBeenCalledTimes(1);
         } finally {
             disposedConnection.dispose();
@@ -191,15 +197,49 @@ describe('when a unary call fails while the read model is unavailable', () => {
 
     it('should use the backoff when retry-after is malformed', async () => {
         const { onTrailer, received } = trailers();
+        let retryTime: number | undefined;
         getInstanceByKey.mockImplementationOnce((_request, context) => unavailable(context, '2 seconds'));
+        getInstanceByKey.mockImplementationOnce(async () => {
+            retryTime = performance.now();
+            return { ReadModel: 'book' };
+        });
         const result = connection.readModels.getInstanceByKey({}, { onTrailer });
         await received();
 
-        await vi.advanceTimersByTimeAsync(999);
-        expect(getInstanceByKey).toHaveBeenCalledTimes(1);
-        await vi.advanceTimersByTimeAsync(1);
+        await vi.advanceTimersToNextTimerAsync();
 
         await expect(result).resolves.toMatchObject({ ReadModel: 'book' });
+        expect(retryTime).toBe(1_000);
+    });
+
+    it('should retry an unavailable paged read with the refreshed token', async () => {
+        const fetchToken = vi.spyOn(oauth, 'fetchOAuthAccessToken')
+            .mockResolvedValueOnce({ access_token: 'stale', expires_in: 3600 })
+            .mockResolvedValue({ access_token: 'refreshed', expires_in: 3600 });
+        const authenticated = new ChronicleConnection({ connectionString: connectionString.replace('&auth=none', ''), defaultCallDeadline: 8_000 });
+        try {
+            await authenticated.connect();
+            const clock = trailers();
+            getInstances.mockImplementationOnce(() => { throw new ServerError(Status.UNAUTHENTICATED, 'Token expired'); });
+            getInstances.mockImplementationOnce((_request, context) => unavailable(context, '1'));
+            const result = authenticated.materializedReadModels.getInstances({}, {
+                onTrailer(trailer) {
+                    if (trailer.get('retry-after') !== undefined) clock.onTrailer(trailer);
+                }
+            });
+            await clock.received();
+
+            await vi.advanceTimersToNextTimerAsync();
+
+            await expect(result).resolves.toMatchObject({ Instances: ['book'] });
+            expect(performance.now()).toBe(1_100);
+            expect(fetchToken).toHaveBeenCalledTimes(2);
+            expect(getInstances.mock.calls.map(([, context]) => context.metadata.get('authorization'))).toEqual([
+                'Bearer stale', 'Bearer refreshed', 'Bearer refreshed'
+            ]);
+        } finally {
+            authenticated.dispose();
+        }
     });
 
     it('should return another status without attempting a retry', async () => {

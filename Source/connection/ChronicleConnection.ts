@@ -487,7 +487,7 @@ export class ChronicleConnection implements ChronicleServices {
             reactors: observation.reactors,
             reducers: observation.reducers,
             projections: factory.create(ProjectionsDefinition, this._channel),
-            ...this.createReadModelClients(tracedClients, this._channel, authenticate),
+            ...this.createReadModelClients(tracedClients, this._channel, authenticate, signal),
             readModelExplorer: factory.create(ReadModelExplorerDefinition, this._channel),
             jobs: factory.create(JobsDefinition, this._channel),
             patterns: factory.create(PatternsDefinition, this._channel),
@@ -507,9 +507,14 @@ export class ChronicleConnection implements ChronicleServices {
         this._transportGeneration++;
     }
 
-    private createReadModelClients(clients: ClientFactory, channel: Channel, authenticate: ClientMiddleware): Pick<ChronicleServices, 'readModels' | 'materializedReadModels'> {
+    private createReadModelClients(
+        clients: ClientFactory,
+        channel: Channel,
+        authenticate: ClientMiddleware,
+        disconnectSignal: AbortSignal
+    ): Pick<ChronicleServices, 'readModels' | 'materializedReadModels'> {
         const isClosed = () => this._isDisposed || channel.getConnectivityState(false) === connectivityState.SHUTDOWN;
-        const factory = clients.use(retryReadModelCalls(authenticate, isClosed, this._callDeadline?.timeoutFor));
+        const factory = clients.use(retryReadModelCalls(authenticate, isClosed, disconnectSignal, this._callDeadline?.timeoutFor));
         return {
             readModels: factory.create(ReadModelsDefinition, channel),
             materializedReadModels: factory.create(MaterializedReadModelsDefinition, channel)
