@@ -8,6 +8,7 @@ import { SpanStatusCode } from '@opentelemetry/api';
 import { ChronicleOptions } from './ChronicleOptions.js';
 import { OccurrenceLifecycle } from './occurrences/OccurrenceLifecycle.js';
 import { refuseClientHostedObservers } from './artifacts/refuseClientHostedObservers.js';
+import { ChronicleTlsConnectionFailed } from './connection/ChronicleTlsConnectionFailed.js';
 import { ClientObserversRequireKeepAlive } from './connection/ClientObserversRequireKeepAlive.js';
 import { ChronicleConnection } from './connection/index.js';
 import { IncompatibleChronicleServer } from './connection/IncompatibleChronicleServer.js';
@@ -15,6 +16,7 @@ import { OAuthTokenHttpError } from './connection/fetchOAuthAccessToken.js';
 import { RejectedChronicleCredentials } from './connection/RejectedChronicleCredentials.js';
 import { ensureCommandSuccess, ensureQuerySuccess } from './connection/callResults.js';
 import { ConnectionLifecycle } from './connection/ConnectionLifecycle.js';
+import { isPermanentTlsFailure } from './connection/isPermanentTlsFailure.js';
 import { clientVersion } from './connection/clientVersion.js';
 import { KernelKeepAlive } from './connection/KernelKeepAlive.js';
 import { EventStore } from './EventStore.js';
@@ -471,6 +473,7 @@ export class ChronicleClient implements IChronicleClient {
     }
 
     private async connectWithRetry(): Promise<void> {
+        const startedAt = this._timing.now();
         let attempt = 0;
 
         while (!this._isDisposed) {
@@ -517,12 +520,23 @@ export class ChronicleClient implements IChronicleClient {
                     throw terminal;
                 }
                 attempt++;
+                if (this.isOutOfTimeForFirstConnection(startedAt, attempt, error)) throw new ChronicleTlsConnectionFailed(error);
                 const delayMs = await this.backOff(attempt, 'Connection attempt failed, retrying', error);
                 this._logger.verbose('Backed off before next connection attempt', { attempt, delayMs });
             }
         }
 
         throw new Error('ChronicleClient was disposed during connection attempt.');
+    }
+
+    /**
+     * A TLS setup that does not work is retried only until `connectTimeout`, and only while the client has never been
+     * connected: a proxy in front of a starting kernel can present another certificate for a moment, and a client that
+     * has worked before recovers once the certificate does.
+     */
+    private isOutOfTimeForFirstConnection(startedAt: number, attempt: number, error: unknown): boolean {
+        if (this._sessionEstablishedAt !== undefined || !isPermanentTlsFailure(error)) return false;
+        return this._timing.now() - startedAt + ChronicleClient.longestBackOff(attempt) >= this.options.connectTimeout;
     }
 
     private async validateClientObservers(): Promise<void> {
@@ -683,13 +697,17 @@ export class ChronicleClient implements IChronicleClient {
         throw this._connectionFailure;
     }
 
+    private static longestBackOff(attempt: number): number {
+        return Math.min(1000 * Math.pow(2, attempt - 1), ChronicleClient._maxBackoffMs);
+    }
+
     /**
      * Waits out the exponential backoff for a failed attempt and reports why.
      * The delay is jittered so a fleet of clients that lost the same kernel does
      * not come back in lockstep and knock it over again.
      */
     private async backOff(attempt: number, message: string, error: unknown): Promise<number> {
-        const ceiling = Math.min(1000 * Math.pow(2, attempt - 1), ChronicleClient._maxBackoffMs);
+        const ceiling = ChronicleClient.longestBackOff(attempt);
         const delayMs = Math.round(ceiling / 2 + this._timing.nextJitter() * (ceiling / 2));
 
         this._logger.warn(message, {
@@ -762,7 +780,7 @@ export class ChronicleClient implements IChronicleClient {
     }
 
     private shouldReconnect(error: unknown): boolean {
-        if (error instanceof ClientObserversRequireKeepAlive || isTerminalServerError(error)) return false;
+        if (error instanceof ClientObserversRequireKeepAlive || error instanceof ChronicleTlsConnectionFailed || isTerminalServerError(error)) return false;
         return this.isRejectedAuthentication(error) ||
             hasReconnectableStatusCode(error) ||
             this.mentionsConnectionProblem(error);
