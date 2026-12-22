@@ -36,9 +36,9 @@ export function createSubclassMemberWarning(logger?: IChronicleLogger): CheckSub
             const plan = cached === undefined ? compile(eventConstructor) : cached;
             if (!plan) return;
             const { eventTypeId, members, warned } = plan;
-            new Inspection(warned, (path, members) => {
+            new Inspection(warned, (path, subclass, memberCount) => {
                 warned.add(path);
-                warn('Subclass members are not stored. Declare the member with the subclass type to store them.', { eventTypeId, path, members });
+                warn('Subclass members are not stored. Declare the member with the subclass type to store them.', { eventTypeId, path, subclass, memberCount });
             }).visitMembers(event, members);
         } catch {
             // Reflection, schema resolution and logging are best effort, never part of the append outcome.
@@ -81,7 +81,8 @@ function compileCheck(schema: JsonSchema, path: string, depth: number): Check | 
     return { kind: 'class', path, prototype, declared: new Set(Object.keys(schema.properties ?? {})), members: compileMembers(schema, path, depth) };
 }
 
-type Report = (path: string, members: string[]) => void;
+// Member names can be runtime keys that hold personal data, so only their number is reported.
+type Report = (path: string, subclass: string, memberCount: number) => void;
 
 class Inspection {
     private readonly _seen = new WeakMap<object, Seen>();
@@ -128,9 +129,15 @@ class Inspection {
         if (!isStrictSubclass(observation.prototype, check.prototype)) return;
 
         const extra = (observation.names ??= Object.getOwnPropertyNames(value)).filter(name =>
-            !check.declared.has(name) && name !== JsonSerializer.DerivedTypeIdProperty && dataDescriptor(value, name) !== undefined);
-        if (extra.length > 0) this._report(check.path, extra);
+            !check.declared.has(name) && name !== JsonSerializer.DerivedTypeIdProperty && dataValue(value, name) !== undefined);
+        if (extra.length > 0) this._report(check.path, className(observation.prototype), extra.length);
     }
+}
+
+function className(prototype: object | null | undefined): string {
+    const constructor = prototype ? dataValue(prototype, 'constructor') : undefined;
+    const name = typeof constructor === 'function' ? dataValue(constructor, 'name') : undefined;
+    return typeof name === 'string' ? name : '';
 }
 
 function dataValue(value: object, name: string): unknown {

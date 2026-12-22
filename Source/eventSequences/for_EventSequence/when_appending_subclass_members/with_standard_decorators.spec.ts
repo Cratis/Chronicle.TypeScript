@@ -8,18 +8,17 @@ import { Address, a_sequence, an_event_type, ExtendedAddress, RegisteredAddress 
 
 describe('when appending an event with subclass members', () => {
     it.each([
-        ['undeclared', 'alternate', new ExtendedAddress(), ['contact', 'postalCode']],
-        ['listed in derivatives', 'address', new ExtendedAddress(), ['contact', 'postalCode']],
-        ['registered with derivedType', 'address', new RegisteredAddress(), ['region']]
-    ] as const)('should warn with member names for a subclass %s', async (variant, path, address, members) => {
+        ['undeclared', 'alternate', new ExtendedAddress(), { subclass: 'ExtendedAddress', memberCount: 2 }],
+        ['listed in derivatives', 'address', new ExtendedAddress(), { subclass: 'ExtendedAddress', memberCount: 2 }],
+        ['registered with derivedType', 'address', new RegisteredAddress(), { subclass: 'RegisteredAddress', memberCount: 1 }]
+    ] as const)('should warn for a subclass %s', async (variant, path, address, reported) => {
         const { sequence, log } = a_sequence();
         const id = `subclass-${variant}`;
         const Event = an_event_type(id);
         await sequence.append('order', Object.assign(new Event(), { [path]: address }));
         expect(log.mock.calls).toEqual([[expect.objectContaining({
-            level: ChronicleLogLevel.Warn, attributes: expect.objectContaining({ eventTypeId: id, path })
+            level: ChronicleLogLevel.Warn, attributes: expect.objectContaining({ eventTypeId: id, path, ...reported })
         })]]);
-        expect(new Set(log.mock.calls[0][0].attributes.members as string[])).toEqual(new Set(members));
         expect(JSON.stringify(log.mock.calls)).not.toContain('test-person@example.invalid');
     });
 
@@ -29,6 +28,23 @@ describe('when appending an event with subclass members', () => {
     ] as const)('should be silent for %s', async (variant, address) => {
         const { sequence, log } = a_sequence();
         const Event = an_event_type(`subclass-not-${variant}`);
+        await sequence.append('order', Object.assign(new Event(), { address }));
+        expect(log).not.toHaveBeenCalled();
+    });
+
+    it('should not log keys that are only known at runtime', async () => {
+        const { sequence, log } = a_sequence();
+        const Event = an_event_type('subclass-runtime-keys');
+        const address = Object.assign(new RegisteredAddress(), { 'test-person@example.invalid': true });
+        await sequence.append('order', Object.assign(new Event(), { address }));
+        expect(log).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify(log.mock.calls)).not.toContain('test-person@example.invalid');
+    });
+
+    it('should be silent for a subclass member without a value', async () => {
+        const { sequence, log } = a_sequence();
+        const Event = an_event_type('subclass-undefined-member');
+        const address = Object.assign(new RegisteredAddress(), { region: undefined });
         await sequence.append('order', Object.assign(new Event(), { address }));
         expect(log).not.toHaveBeenCalled();
     });
@@ -84,7 +100,7 @@ describe('when appending an event with subclass members', () => {
         });
         await sequence.append('order', Object.assign(new Event(), { address }));
         expect(reads).toBe(1);
-        expect(log.mock.calls.map(([entry]) => entry.attributes.members)).toEqual([['region']]);
+        expect(log.mock.calls.map(([entry]) => entry.attributes.memberCount)).toEqual([1]);
     });
 
     it('should still send the event when a proxy rejects diagnostic inspection', async () => {

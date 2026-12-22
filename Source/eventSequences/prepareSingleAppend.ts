@@ -38,6 +38,7 @@ export function prepareSingleAppend(source: { readonly event: object; readonly p
     const causationChain = causationManager.run(CausationType.appendEvent, { eventType: eventType.id.value },
         () => causationManager.getCurrentChain());
     const identity = identityProvider.getCurrent();
-    checkSubclassMembers(source.event, eventConstructor);
+    // Reading a prepared source's event rehydrates it; its members were already checked by prepare().
+    if (eventConstructor) checkSubclassMembers(source.event, eventConstructor);
     return { eventType, correlationId, content, tags, namedTags, causationChain, identity, subject };
 }

@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { Guid } from '@cratis/fundamentals';
+import { Guid, JsonSerializer } from '@cratis/fundamentals';
 import { describe, expect, it, vi } from 'vitest';
 import type { IEventStore } from '../../../IEventStore.js';
 import { appendReactorSideEffects } from '../../../reactors/ReactorSideEffects.js';
@@ -39,16 +39,22 @@ describe('when sending subclass members through another append boundary', () => 
         const Event = an_event_type(eventTypeId);
         await send(sequence, Object.assign(new Event(), { address: new ExtendedAddress() }));
         expect(log.mock.calls.map(([entry]) => entry.attributes)).toEqual([
-            expect.objectContaining({ eventTypeId, path: 'address', members: expect.arrayContaining(['contact', 'postalCode']) })
+            expect.objectContaining({ eventTypeId, path: 'address', subclass: 'ExtendedAddress', memberCount: 2 })
         ]);
     });
 
-    it('should warn at prepare, not when the prepared event is appended', async () => {
+    it('should warn at prepare and not rehydrate the event when it is appended', async () => {
         const { sequence, log } = a_sequence();
         const Event = an_event_type('subclass-prepared');
         const prepared = await sequence.prepare(Object.assign(new Event(), { address: new ExtendedAddress() }));
         expect(log).toHaveBeenCalledTimes(1);
-        await sequence.appendPrepared('order', prepared);
+        const deserialize = vi.spyOn(JsonSerializer, 'deserialize');
+        try {
+            await sequence.appendPrepared('order', prepared);
+            expect(deserialize).not.toHaveBeenCalled();
+        } finally {
+            deserialize.mockRestore();
+        }
         expect(log).toHaveBeenCalledTimes(1);
     });
 });
