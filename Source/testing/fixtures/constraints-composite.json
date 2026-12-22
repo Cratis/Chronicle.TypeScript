@@ -4,8 +4,8 @@
   "oracle": "eventScenario",
   "license": "Copyright (c) Cratis. MIT; see LICENSE.",
   "chronicle": {
-    "version": "19.251.0",
-    "commit": "7be082c"
+    "version": "19.266.0",
+    "commit": "1f80b51"
   },
   "tsContracts": {
     "version": "19.31.10",

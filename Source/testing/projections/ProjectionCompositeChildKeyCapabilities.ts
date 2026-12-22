@@ -19,7 +19,7 @@ const guidText = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 /**
  * The composite child-key intersection measured by the three composite-child-keys fixtures:
  * one typed collection identified by an object of two plain-string parts, each read from the
- * same-named plain-string event property, for creation, update and removal (Chronicle 19.251.0).
+ * same-named plain-string event property, for creation, update and removal (Chronicle 19.266.0).
  */
 export class ProjectionCompositeChildKeyCapabilities {
     static matches(expression: string): boolean {
