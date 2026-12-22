@@ -6,6 +6,7 @@ import * as tls from 'node:tls';
 import { REDACTED, redactConnectionString } from './ConnectionStringDiagnostics.js';
 import { formatServerAddress } from './formatServerAddress.js';
 import { LoadBalancerMode } from './LoadBalancerMode.js';
+import { adaptTlsConnector } from './adaptTlsConnector.js';
 import { loadTlsMaterial, type ChronicleTlsMaterial } from './ChronicleTlsMaterial.js';
 
 const DEFAULT_PORT = 35000;
@@ -834,9 +835,9 @@ export class ChronicleConnectionString {
         }
 
         if (!tlsMaterial.isEmpty) {
-            return grpc.credentials.createFromSecureContext(
+            return adaptTlsConnector(grpc.credentials.createFromSecureContext(
                 tls.createSecureContext(tlsMaterial.connectOptions(this.skipTlsValidation)),
-                { rejectUnauthorized: !this.skipTlsValidation });
+                { rejectUnauthorized: !this.skipTlsValidation }));
         }
 
         if (this.skipTlsValidation) {
@@ -845,10 +846,10 @@ export class ChronicleConnectionString {
             // per-error hook to accept only self-signed/untrusted-root chains the way a
             // finer-grained validator would, so skipTlsValidation bypasses chain validation
             // entirely. Set skipTlsValidation=false for a server with a verifiable certificate.
-            return grpc.credentials.createSsl(null, null, null, { rejectUnauthorized: false });
+            return adaptTlsConnector(grpc.credentials.createSsl(null, null, null, { rejectUnauthorized: false }));
         }
 
-        return grpc.credentials.createSsl();
+        return adaptTlsConnector(grpc.credentials.createSsl());
     }
 
     /** Returns the complete connection string, including credentials. Do not log it; use {@link redacted} instead. */

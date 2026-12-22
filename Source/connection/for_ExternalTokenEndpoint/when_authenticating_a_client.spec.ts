@@ -55,6 +55,21 @@ describe('when authenticating a client at an external token endpoint', () => {
         });
     });
 
+    it.each([
+        ['CERT_HAS_EXPIRED', 'CERT_HAS_EXPIRED'],
+        ['ECONNREFUSED', undefined]
+    ])('should keep only the code of a TLS failure when the request fails with %s', async (code, kept) => {
+        httpsRequest.mockImplementationOnce(() => {
+            const request = new EventEmitter();
+            return Object.assign(request, { end: () => request.emit('error', Object.assign(new Error(`failed: ${tokenEndpoint}`), { code })) });
+        });
+
+        const failure = await fetchExternalOAuthAccessToken(externalTokenEndpoint({ tokenEndpoint })!, clientId, clientSecret).catch(error => error);
+
+        expect({ message: failure.message, code: failure.code, cause: failure.cause })
+            .toEqual({ message: 'External OAuth2 HTTPS request failed', code: kept, cause: undefined });
+    });
+
     it('should not send credentials when discovery advertises neither supported method', async () => {
         respondWith({ token_endpoint: tokenEndpoint, token_endpoint_auth_methods_supported: ['private_key_jwt'] });
         const end = respondWith({ access_token: 'fixture-token' });

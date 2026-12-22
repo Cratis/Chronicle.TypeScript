@@ -8,6 +8,7 @@ import { SpanStatusCode } from '@opentelemetry/api';
 import { ChronicleOptions } from './ChronicleOptions.js';
 import { OccurrenceLifecycle } from './occurrences/OccurrenceLifecycle.js';
 import { refuseClientHostedObservers } from './artifacts/refuseClientHostedObservers.js';
+import { ChronicleTlsConnectionFailed } from './connection/ChronicleTlsConnectionFailed.js';
 import { ClientObserversRequireKeepAlive } from './connection/ClientObserversRequireKeepAlive.js';
 import { ChronicleConnection } from './connection/index.js';
 import { IncompatibleChronicleServer } from './connection/IncompatibleChronicleServer.js';
@@ -15,6 +16,7 @@ import { OAuthTokenHttpError } from './connection/fetchOAuthAccessToken.js';
 import { RejectedChronicleCredentials } from './connection/RejectedChronicleCredentials.js';
 import { ensureCommandSuccess, ensureQuerySuccess } from './connection/callResults.js';
 import { ConnectionLifecycle } from './connection/ConnectionLifecycle.js';
+import { permanentTlsFailureIn, type TlsFailure } from './connection/permanentTlsFailureIn.js';
 import { clientVersion } from './connection/clientVersion.js';
 import { KernelKeepAlive } from './connection/KernelKeepAlive.js';
 import { EventStore } from './EventStore.js';
@@ -52,6 +54,13 @@ const connectionIndicators = [
 ];
 
 const errorCodeOf = (error: unknown): number | undefined => (error as { code?: number })?.code;
+
+/** The time limit of one attempt to connect. */
+interface AttemptLimit {
+    readonly reached: boolean;
+    readonly expired: Promise<never>;
+    release: () => void;
+}
 
 const isTerminalServerError = (error: unknown): error is IncompatibleChronicleServer | RejectedChronicleCredentials =>
     error instanceof IncompatibleChronicleServer || error instanceof RejectedChronicleCredentials;
@@ -472,40 +481,14 @@ export class ChronicleClient implements IChronicleClient {
 
     private async connectWithRetry(): Promise<void> {
         let attempt = 0;
+        let tls: { failure: TlsFailure; deadline: number } | undefined;
 
         while (!this._isDisposed) {
+            const limit = tls && this.limitAttempt(tls.deadline);
             try {
-                // Resolve (DNS SRV, when applicable) and select (load balancer strategy) a
-                // server address and rebuild the gRPC channel from scratch on every attempt,
-                // including the first — so membership and load changes are picked up. Verify
-                // the new channel's descriptor before registration or append can produce effects.
-                // Disposal can happen during any await; a disposed client starts no keep-alive and runs no callbacks.
-                // A terminal failure stored by another path ends the attempt before its next I/O.
-                if (this.attemptStopped()) break;
-                await this._connection.resetChannel();
-                if (this.attemptStopped()) break;
-                await this._connection.connect();
-                if (this.attemptStopped()) break;
-
-                this._logger.debug('Connecting to Chronicle kernel', { attempt: attempt + 1 });
-
-                // Probe with a real RPC call. gRPC connects lazily on the first call,
-                // so this effectively waits until the channel reaches READY or fails.
-                await this._connection.server.getVersionInfo({}, { signal: AbortSignal.timeout(10_000) });
-                if (this.attemptStopped()) break;
-
-                this._consecutiveCredentialRejections = 0;
-                this._logger.info('Connected to Chronicle kernel');
-                await this.startKernelKeepAlive();
-                if (this.attemptStopped()) break;
-                this._sessionEstablishedAt = this._timing.now();
-                await this._lifecycle.connected(error => {
-                    this._logger.error('Connected lifecycle callback failed', {
-                        error
-                    });
-                });
-                if (this.attemptStopped()) break;
-                return;
+                const connecting = this.connectOnce(attempt + 1, limit);
+                if (await (limit ? Promise.race([connecting, limit.expired]) : connecting)) return;
+                break;
             } catch (error) {
                 // An error caused by disposal is not a failed attempt.
                 if (this._isDisposed) break;
@@ -517,12 +500,102 @@ export class ChronicleClient implements IChronicleClient {
                     throw terminal;
                 }
                 attempt++;
-                const delayMs = await this.backOff(attempt, 'Connection attempt failed, retrying', error);
+                limit?.release();
+                const failure = this.firstConnectionTlsFailure(error);
+                if (failure) tls = { failure, deadline: tls?.deadline ?? this._timing.now() + this.options.connectTimeout };
+                else if (!limit?.reached) tls = undefined;
+                this.assertTimeForFirstConnection(tls);
+                const delayMs = await this.backOff(attempt, 'Connection attempt failed, retrying', error, tls?.deadline);
                 this._logger.verbose('Backed off before next connection attempt', { attempt, delayMs });
+            } finally {
+                limit?.release();
             }
+            this.assertTimeForFirstConnection(tls);
         }
 
         throw new Error('ChronicleClient was disposed during connection attempt.');
+    }
+
+    /**
+     * Makes one attempt to connect.
+     * @returns False when the client was disposed or the attempt ran out of time.
+     */
+    private async connectOnce(attempt: number, limit: AttemptLimit | undefined): Promise<boolean> {
+        const stopped = () => limit?.reached === true || this.attemptStopped();
+        // Resolve (DNS SRV, when applicable) and select (load balancer strategy) a
+        // server address and rebuild the gRPC channel from scratch on every attempt,
+        // including the first — so membership and load changes are picked up. Verify
+        // the new channel's descriptor before registration or append can produce effects.
+        // Disposal can happen during any await; a disposed client starts no keep-alive and runs no callbacks.
+        // A terminal failure stored by another path ends the attempt before its next I/O.
+        if (stopped()) return false;
+        await this._connection.resetChannel();
+        if (stopped()) return false;
+        await this._connection.connect();
+        if (stopped()) return false;
+
+        this._logger.debug('Connecting to Chronicle kernel', { attempt });
+
+        // Probe with a real RPC call. gRPC connects lazily on the first call,
+        // so this effectively waits until the channel reaches READY or fails.
+        await this._connection.server.getVersionInfo({}, { signal: AbortSignal.timeout(10_000) });
+        if (stopped()) return false;
+        limit?.release();
+
+        this._consecutiveCredentialRejections = 0;
+        this._logger.info('Connected to Chronicle kernel');
+        await this.startKernelKeepAlive();
+        if (stopped()) return false;
+        this._sessionEstablishedAt = this._timing.now();
+        await this._lifecycle.connected(error => {
+            this._logger.error('Connected lifecycle callback failed', {
+                error
+            });
+        });
+        return !stopped();
+    }
+
+    /**
+     * Finds the TLS failure that ended an attempt of a client that has never been connected. Such a client retries only
+     * for `connectTimeout`: long enough for a proxy in front of a starting kernel to present the right certificate. A
+     * client that has worked before keeps retrying, and recovers once the certificate does.
+     */
+    private firstConnectionTlsFailure(error: unknown): TlsFailure | undefined {
+        if (this._sessionEstablishedAt !== undefined) return undefined;
+        return permanentTlsFailureIn(this._connection.tlsHandshake?.failure) ?? permanentTlsFailureIn(error);
+    }
+
+    /** Gives up on a first connection whose TLS setup still does not work at the deadline. */
+    private assertTimeForFirstConnection(tls: { failure: TlsFailure; deadline: number } | undefined): void {
+        if (!tls || this._isDisposed || this._timing.now() < tls.deadline) return;
+        // gRPC keeps connecting on an open channel. The next call opens a new one.
+        this._connection.disconnect();
+        throw new ChronicleTlsConnectionFailed(tls.failure);
+    }
+
+    /**
+     * Ends the running attempt at the deadline, whatever it is waiting for, and closes its channel. An attempt whose TLS
+     * handshake has completed by then may finish.
+     */
+    private limitAttempt(deadline: number): AttemptLimit {
+        let expire!: (reason: Error) => void;
+        const expired = new Promise<never>((_resolve, reject) => { expire = reject; });
+        let timer: ReturnType<typeof setTimeout>;
+        const limit = { reached: false, expired, release: () => clearTimeout(timer) };
+        const wait = () => {
+            // A longer delay overflows the timer, which then fires at once, so a longer wait takes several timers.
+            timer = setTimeout(end, Math.min(Math.max(0, deadline - this._timing.now()), 2_147_483_647));
+        };
+        const end = () => {
+            if (this._isDisposed) return;
+            if (this._timing.now() < deadline) return wait();
+            if (this._connection.tlsHandshake?.established) return;
+            limit.reached = true;
+            this._connection.disconnect();
+            expire(new Error('The connection attempt ran out of time.'));
+        };
+        wait();
+        return limit;
     }
 
     private async validateClientObservers(): Promise<void> {
@@ -686,11 +759,13 @@ export class ChronicleClient implements IChronicleClient {
     /**
      * Waits out the exponential backoff for a failed attempt and reports why.
      * The delay is jittered so a fleet of clients that lost the same kernel does
-     * not come back in lockstep and knock it over again.
+     * not come back in lockstep and knock it over again. With a deadline, the wait takes at most half of the time
+     * that is left, which leaves time for another attempt.
      */
-    private async backOff(attempt: number, message: string, error: unknown): Promise<number> {
+    private async backOff(attempt: number, message: string, error: unknown, deadline = Infinity): Promise<number> {
         const ceiling = Math.min(1000 * Math.pow(2, attempt - 1), ChronicleClient._maxBackoffMs);
-        const delayMs = Math.round(ceiling / 2 + this._timing.nextJitter() * (ceiling / 2));
+        const remaining = Math.max(0, deadline - this._timing.now());
+        const delayMs = Math.round(Math.min(ceiling / 2 + this._timing.nextJitter() * (ceiling / 2), Math.max(remaining / 2, 100), remaining));
 
         this._logger.warn(message, {
             attempt,
@@ -762,7 +837,7 @@ export class ChronicleClient implements IChronicleClient {
     }
 
     private shouldReconnect(error: unknown): boolean {
-        if (error instanceof ClientObserversRequireKeepAlive || isTerminalServerError(error)) return false;
+        if (error instanceof ClientObserversRequireKeepAlive || error instanceof ChronicleTlsConnectionFailed || isTerminalServerError(error)) return false;
         return this.isRejectedAuthentication(error) ||
             hasReconnectableStatusCode(error) ||
             this.mentionsConnectionProblem(error);

@@ -4,6 +4,7 @@
 import * as https from 'node:https';
 import type { ChronicleAuthenticationOptions } from '../ChronicleAuthenticationOptions.js';
 import { clientCredentialsBody, isUsableAccessToken, OAuthTokenHttpError, toTransportError, type OAuthTokenResponse } from './fetchOAuthAccessToken.js';
+import { permanentTlsFailureIn } from './permanentTlsFailureIn.js';
 
 const DISCOVERY_TIMEOUT_MS = 15_000;
 const TOKEN_TIMEOUT_MS = 100_000;
@@ -137,9 +138,10 @@ function requestExternalOAuth(url: URL, timeoutMs: number, body?: string, author
         });
         request.on('error', error => reject(toTransportError(error)));
         request.end(body);
-    }).catch(() => {
-        // Transport errors may contain the URL or other request data.
-        throw new Error('External OAuth2 HTTPS request failed');
+    }).catch((error: unknown) => {
+        // Transport errors may contain the URL or other request data. Only the code of a TLS failure is kept.
+        const failure = permanentTlsFailureIn(error);
+        throw Object.assign(new Error('External OAuth2 HTTPS request failed'), failure && { code: failure.code });
     });
 }
 

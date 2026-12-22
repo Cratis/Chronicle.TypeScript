@@ -36,6 +36,7 @@ export { ChronicleClient } from './ChronicleClient.js';
 export { CallDeadlineExceeded } from './connection/CallDeadlineExceeded.js';
 export { IncompatibleChronicleServer } from './connection/IncompatibleChronicleServer.js';
 export { RejectedChronicleCredentials } from './connection/RejectedChronicleCredentials.js';
+export { ChronicleTlsConnectionFailed } from './connection/ChronicleTlsConnectionFailed.js';
 export { ClientObserversRequireKeepAlive } from './connection/ClientObserversRequireKeepAlive.js';
 export { RegistrationMode } from './RegistrationMode.js';
 export { EventStoreStartupState } from './EventStoreStartupState.js';
