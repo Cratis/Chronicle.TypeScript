@@ -2,8 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { afterEach, beforeEach, chai, describe, it, vi } from 'vitest';
-import { ChronicleClient } from '../../ChronicleClient.js';
-import { ChronicleOptions } from '../../ChronicleOptions.js';
+import { ChronicleClient, ChronicleOptions, ChronicleTlsConnectionFailed } from '../../index.js';
 
 chai.should();
 
@@ -90,6 +89,7 @@ describe('when connecting and the TLS setup does not work', () => {
         (outcome === undefined).should.be.true;
         await vi.advanceTimersByTimeAsync(1);
 
+        outcome!.error!.should.be.instanceOf(ChronicleTlsConnectionFailed);
         outcome!.error!.message.should.equal(`Could not establish a TLS connection to Chronicle or its token endpoint: ${code}`);
         outcome!.error!.cause!.should.equal(failure);
     });
@@ -129,6 +129,18 @@ describe('when connecting and the TLS setup does not work', () => {
         await vi.advanceTimersByTimeAsync(connectTimeout);
         outcome!.at.should.equal(connectTimeout);
         outcome!.error!.cause!.should.equal(failure);
+    });
+
+    it('should end a waiting attempt at a timeout longer than one timer can wait', async () => {
+        const longTimeout = 2_147_483_647 + 60_000;
+        client.dispose();
+        client = create(longTimeout);
+        transport.connect.mockImplementationOnce(failHandshake(tlsFailure('CERT_HAS_EXPIRED'))).mockImplementation(() => new Promise(() => {}));
+        getEventStores();
+        await vi.advanceTimersByTimeAsync(longTimeout - 1);
+        (outcome === undefined).should.be.true;
+        await vi.advanceTimersByTimeAsync(1);
+        outcome!.at.should.equal(longTimeout);
     });
 
     it('should let an attempt finish when its TLS handshake has completed by the timeout', async () => {

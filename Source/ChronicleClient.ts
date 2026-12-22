@@ -580,14 +580,21 @@ export class ChronicleClient implements IChronicleClient {
     private limitAttempt(deadline: number): AttemptLimit {
         let expire!: (reason: Error) => void;
         const expired = new Promise<never>((_resolve, reject) => { expire = reject; });
+        let timer: ReturnType<typeof setTimeout>;
         const limit = { reached: false, expired, release: () => clearTimeout(timer) };
-        const timer = setTimeout(() => {
-            if (this._isDisposed || this._timing.now() < deadline || this._connection.tlsHandshake?.established) return;
+        const wait = () => {
+            // A longer delay overflows the timer, which then fires at once, so a longer wait takes several timers.
+            timer = setTimeout(end, Math.min(Math.max(0, deadline - this._timing.now()), 2_147_483_647));
+        };
+        const end = () => {
+            if (this._isDisposed) return;
+            if (this._timing.now() < deadline) return wait();
+            if (this._connection.tlsHandshake?.established) return;
             limit.reached = true;
             this._connection.disconnect();
             expire(new Error('The connection attempt ran out of time.'));
-            // A longer delay overflows the timer, which then fires at once.
-        }, Math.min(Math.max(0, deadline - this._timing.now()), 2_147_483_647));
+        };
+        wait();
         return limit;
     }
 
