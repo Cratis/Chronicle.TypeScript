@@ -2,7 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { isIPv4 } from 'node:net';
-import { status, type Channel, type ChannelCredentials, type ChannelOptions } from '@grpc/grpc-js';
+import { connectivityState, status, type Channel, type ChannelCredentials, type ChannelOptions } from '@grpc/grpc-js';
 import { createLogger } from '../logging/createLogger.js';
 import type { IChronicleLogger } from '../logging/IChronicleLogger.js';
 import { traceContextMiddleware } from './TraceContextMiddleware.js';
@@ -39,7 +39,7 @@ import {
     type ConnectionServiceClient
 } from '@cratis/chronicle.contracts';
 import { ComplianceDefinition } from '../compliance/ComplianceContracts.js';
-import { createChannel, createClientFactory } from 'nice-grpc';
+import { createChannel, createClientFactory, type ClientFactory } from 'nice-grpc';
 import type { CallOptions, ClientMiddleware, ClientMiddlewareCall } from 'nice-grpc-common';
 import { ClientError, Metadata } from 'nice-grpc-common';
 import { EventStoreSubscriptionsDefinition } from '../eventStoreSubscriptions/contracts.js';
@@ -51,6 +51,7 @@ import './encodeExplicitFalse.js';
 import { ChronicleTlsMaterial } from './ChronicleTlsMaterial.js';
 import { CompatibilityPreflight } from './CompatibilityPreflight.js';
 import { configureCallDeadline, validatedCallDeadline } from './defaultCallDeadline.js';
+import { isRetryableRead, retryReadModelCalls } from './retryReadModelCalls.js';
 import { formatServerAddress } from './formatServerAddress.js';
 import type { ILoadBalancerStrategy } from './ILoadBalancerStrategy.js';
 import { createLoadBalancerStrategy } from './LoadBalancerStrategyFactory.js';
@@ -459,7 +460,8 @@ export class ChronicleConnection implements ChronicleServices {
         const clients = createClientFactory();
         const deadlineAwareClients = this._callDeadline ? clients.use(this._callDeadline.middleware) : clients;
         const tracedClients = deadlineAwareClients.use(traceContextMiddleware);
-        const factory = tracedClients.use(this.createAuthMiddleware(tokenProvider));
+        const authenticate = this.createAuthMiddleware(tokenProvider);
+        const factory = tracedClients.use(authenticate);
         // A failed federation write can have an unknown outcome. Authenticate, but never resend it.
         const federationFactory = tracedClients.use(this.createAuthMiddleware(tokenProvider, neverResend));
         this._connections = factory.create(ConnectionServiceDefinition, this._channel);
@@ -485,9 +487,8 @@ export class ChronicleConnection implements ChronicleServices {
             reactors: observation.reactors,
             reducers: observation.reducers,
             projections: factory.create(ProjectionsDefinition, this._channel),
-            readModels: factory.create(ReadModelsDefinition, this._channel),
+            ...this.createReadModelClients(tracedClients, this._channel, authenticate),
             readModelExplorer: factory.create(ReadModelExplorerDefinition, this._channel),
-            materializedReadModels: factory.create(MaterializedReadModelsDefinition, this._channel),
             jobs: factory.create(JobsDefinition, this._channel),
             patterns: factory.create(PatternsDefinition, this._channel),
             webhooks: factory.create(WebhooksDefinition, this._channel),
@@ -504,6 +505,15 @@ export class ChronicleConnection implements ChronicleServices {
         };
         // Published in the same synchronous step as the channel and clients it identifies.
         this._transportGeneration++;
+    }
+
+    private createReadModelClients(clients: ClientFactory, channel: Channel, authenticate: ClientMiddleware): Pick<ChronicleServices, 'readModels' | 'materializedReadModels'> {
+        const isClosed = () => this._isDisposed || channel.getConnectivityState(false) === connectivityState.SHUTDOWN;
+        const factory = clients.use(retryReadModelCalls(authenticate, isClosed, this._callDeadline?.timeoutFor));
+        return {
+            readModels: factory.create(ReadModelsDefinition, channel),
+            materializedReadModels: factory.create(MaterializedReadModelsDefinition, channel)
+        };
     }
 
     /**
@@ -734,9 +744,13 @@ function resendUnless(nonResendable: ReadonlySet<string>): RejectedCallHandler {
     return (call, error, attempt) => nonResendable.has(call.method.path) ? rejectWithoutRetry(error, attempt) : retryUnauthenticated(call, error, attempt);
 }
 
+function isUnauthenticated(error: unknown): boolean {
+    return (error as { code?: number })?.code === status.UNAUTHENTICATED;
+}
+
 /** Rethrows a failure without resending the call. An unauthenticated call still refreshes the token, so the caller's own retry can succeed. */
 async function* rejectWithoutRetry(error: unknown, { options, tokenProvider, token, tokenFailure }: AuthenticationAttempt): AsyncGenerator<never, never, undefined> {
-    if ((error as { code?: number })?.code !== status.UNAUTHENTICATED) throw error;
+    if (!isUnauthenticated(error)) throw error;
     if (token) {
         try {
             await acquireTokenUnlessAborted(() => tokenProvider.refresh(), options.signal);
@@ -755,23 +769,33 @@ const neverResend: RejectedCallHandler = (_call, error, attempt) => rejectWithou
 async function* retryUnauthenticated<Request, Response>(
     call: ClientMiddlewareCall<Request, Response>,
     error: unknown,
-    { options, tokenProvider, token, tokenFailure }: AuthenticationAttempt
+    attempt: AuthenticationAttempt
 ): AsyncGenerator<Response, Response | void, undefined> {
-    if ((error as { code?: number })?.code !== status.UNAUTHENTICATED) throw error;
-    if (token && isUnaryCall(call)) {
-        try {
-            const refreshed = await acquireTokenUnlessAborted(() => tokenProvider.refresh(), options.signal);
-            if (refreshed) {
-                const metadata = withMetadata(options.metadata, 'authorization', `Bearer ${refreshed}`);
-                return yield* call.next(call.request, { ...options, metadata });
-            }
-        } catch (refreshError) {
-            throwIfAborted(options.signal);
-            tokenFailure = toError(refreshError);
-        }
-        tokenFailure ??= tokenProvider.lastTokenFailure;
+    if (!isUnauthenticated(error)) throw error;
+    if (!attempt.token || !isUnaryCall(call)) throwUnauthenticated(error, attempt.tokenFailure);
+
+    const { options } = attempt;
+    const refreshed = await refreshForResend(error, attempt);
+    try {
+        const metadata = withMetadata(options.metadata, 'authorization', `Bearer ${refreshed}`);
+        return yield* call.next(call.request, { ...options, metadata });
+    } catch (resendError) {
+        // A retryable read owns its resend outcome; don't replace it with the earlier authentication error.
+        if (isRetryableRead(call)) throw resendError;
+        throwIfAborted(options.signal);
+        throwUnauthenticated(error, toError(resendError));
     }
-    throwUnauthenticated(error, tokenFailure);
+}
+
+async function refreshForResend(error: unknown, { options, tokenProvider, tokenFailure }: AuthenticationAttempt): Promise<string> {
+    try {
+        const refreshed = await acquireTokenUnlessAborted(() => tokenProvider.refresh(), options.signal);
+        if (refreshed) return refreshed;
+    } catch (refreshError) {
+        throwIfAborted(options.signal);
+        tokenFailure = toError(refreshError);
+    }
+    throwUnauthenticated(error, tokenFailure ?? tokenProvider.lastTokenFailure);
 }
 
 /** Throws the unauthenticated error, wrapped with the token failure that explains it when there is one. */
