@@ -12,6 +12,7 @@ import { correlationIdManager } from '../correlation/index.js';
 import { resolveEventSubject } from '../compliance/resolveEventSubject.js';
 import type { AppendOptions } from './AppendOptions.js';
 import type { PreparedEvent } from './PreparedEvent.js';
+import { skipSubclassMemberCheck } from './subclassMemberWarning.js';
 
 /** The correlation id of the current execution context. */
 export function currentCorrelationId() {
@@ -22,9 +23,11 @@ export function currentCorrelationId() {
  * The production client and in-process scenario share the single-append serialization boundary.
  * A prepared event supplies its captured type, content, subject and static tags instead of serializing again.
  */
-export function prepareSingleAppend(source: { readonly event: object; readonly prepared?: PreparedEvent }, options?: AppendOptions) {
+export function prepareSingleAppend(source: { readonly event: object; readonly prepared?: PreparedEvent }, options?: AppendOptions,
+    checkSubclassMembers = skipSubclassMemberCheck) {
     const { prepared } = source;
-    const eventType = prepared?.eventType ?? getEventTypeFor(source.event.constructor as Function);
+    const eventConstructor = prepared ? undefined : source.event.constructor;
+    const eventType = prepared ? prepared.eventType : getEventTypeFor(eventConstructor!);
     const correlationId = options?.correlationId === undefined
         ? currentCorrelationId()
         : Guid.as(options.correlationId);
@@ -35,5 +38,6 @@ export function prepareSingleAppend(source: { readonly event: object; readonly p
     const causationChain = causationManager.run(CausationType.appendEvent, { eventType: eventType.id.value },
         () => causationManager.getCurrentChain());
     const identity = identityProvider.getCurrent();
+    checkSubclassMembers(source.event, eventConstructor);
     return { eventType, correlationId, content, tags, namedTags, causationChain, identity, subject };
 }

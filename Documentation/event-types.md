@@ -14,6 +14,8 @@ If you need to distinguish an event from an arbitrary command response, call `is
 
 Once the type is registered, [append an instance to the event log](./event-log.md) and check the append result. Registration describes what Chronicle can store; it is not evidence that an event was accepted. [Events and event logs](/chronicle/events/) explains where those instances live. When the event's shape needs to change, follow [Event evolution](/chronicle/understanding-event-evolution/) for naming, generations, and schema changes rather than treating a new class definition as a migration.
 
+When an event property is declared with a class type, Chronicle stores the fields in that class's schema, not fields that exist only on a subclass. The TypeScript client warns once per event type and property path when a subclass instance has fields that won't be stored. To store those fields, declare the property with the subclass itself using `@field(Subclass)`.
+
 ## Public events and the outbox
 
 Use `@publicEvent` to include an event type in the store's public contract. The client registers it with public visibility, as it does any event type declared for an event store with `@eventStore`, matching the .NET client. Other event types register as private. The kernel refuses manual outbox appends of private event types.

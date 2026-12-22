@@ -25,4 +25,7 @@ export interface ImportTarget {
 
     /** Resolves named tags before staging an event for import. */
     readonly resolveEventTags?: (event: EventForEventSourceId, tags: readonly NamedTag[]) => readonly NamedTag[];
+
+    /** Checks the original event for subclass members outside its declared schema. */
+    readonly checkSubclassMembers?: (event: object, eventConstructor: Function) => void;
 }

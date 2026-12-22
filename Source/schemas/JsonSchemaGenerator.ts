@@ -4,6 +4,7 @@
 import 'reflect-metadata';
 import { conceptAsTypeKey, Constructor, Fields, Guid, typeKeyOf } from '@cratis/fundamentals';
 import { ComplianceSchemaMetadata, JsonSchema, SecuritySchemaMetadata } from './JsonSchema.js';
+import { schemaDeclaredTypes } from './schemaDeclaredTypes.js';
 import { TypeIntrospector } from '../types/index.js';
 import { conceptValueType } from '../types/conceptValueType.js';
 import { getChildrenFromMetadata } from '../projections/modelBound/childrenFrom.js';
@@ -88,15 +89,14 @@ export class JsonSchemaGenerator {
 
         // Legacy decorators retain the minimal schema fallback for members with no
         // runtime type metadata. Standard decorators reject unresolved types above.
-        if (Object.keys(schemaProperties).length === 0) {
-            return this.createEmptySchema(target.name);
-        }
-
-        return {
+        const names = Object.keys(schemaProperties);
+        const schema = names.length === 0 ? this.createEmptySchema(target.name) : {
             ...this.createEmptySchema(target.name),
             properties: schemaProperties,
-            required: Object.keys(schemaProperties),
+            required: names,
         };
+        schemaDeclaredTypes.set(schema, target);
+        return schema;
     }
 
     private static mapRuntimeTypeToSchema(runtimeType: Function | undefined, declaringType?: Function, propertyName?: string, requireResolvedTypes = false): JsonSchema {
