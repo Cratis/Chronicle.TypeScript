@@ -11,6 +11,12 @@ export type ReconnectRequestedHandler = (reason: string, error: unknown) => void
  * Represents the lifecycle state for a Chronicle connection.
  */
 export class ConnectionLifecycle {
+    private static readonly _disconnectCleanup = new FinalizationRegistry<{ handlers: WeakRef<Set<DisconnectedHandler>>; callback: DisconnectedHandler }>(
+        ({ handlers, callback }) => handlers.deref()?.delete(callback));
+
+    private static readonly _failureCleanup = new FinalizationRegistry<{ handlers: WeakRef<Set<(error: Error) => Promise<void>>>; callback: (error: Error) => Promise<void> }>(
+        ({ handlers, callback }) => handlers.deref()?.delete(callback));
+
     private readonly _onConnected = new Set<ConnectedHandler>();
     private readonly _onDisconnected = new Set<DisconnectedHandler>();
     private readonly _onFailed = new Set<(error: Error) => Promise<void>>();
@@ -59,6 +65,21 @@ export class ConnectionLifecycle {
         return () => this._onDisconnected.delete(handler);
     }
 
+    /** @internal Cleans up observations on disconnect without keeping a discarded owner alive. */
+    onOwnerDisconnected<T extends object>(owner: T, handle: (owner: T) => Promise<void>): () => void {
+        const reference = new WeakRef(owner);
+        const callback = async () => {
+            const current = reference.deref();
+            if (current) await handle(current);
+        };
+        const unsubscribe = this.onDisconnected(callback);
+        ConnectionLifecycle._disconnectCleanup.register(owner, { handlers: new WeakRef(this._onDisconnected), callback }, reference);
+        return () => {
+            ConnectionLifecycle._disconnectCleanup.unregister(reference);
+            unsubscribe();
+        };
+    }
+
     /**
      * Registers a callback for when something asks the whole client to reconnect.
      * @param handler - Callback to invoke with the reason and the error behind the request.
@@ -102,6 +123,21 @@ export class ConnectionLifecycle {
     onFailed(handler: (error: Error) => Promise<void>): () => void {
         this._onFailed.add(handler);
         return () => this._onFailed.delete(handler);
+    }
+
+    /** @internal Watches for a terminal failure without keeping a discarded owner alive. */
+    onOwnerFailed<T extends object>(owner: T, handle: (owner: T, error: Error) => Promise<void>): () => void {
+        const reference = new WeakRef(owner);
+        const callback = async (error: Error) => {
+            const current = reference.deref();
+            if (current) await handle(current, error);
+        };
+        const unsubscribe = this.onFailed(callback);
+        ConnectionLifecycle._failureCleanup.register(owner, { handlers: new WeakRef(this._onFailed), callback }, reference);
+        return () => {
+            ConnectionLifecycle._failureCleanup.unregister(reference);
+            unsubscribe();
+        };
     }
 
     /** Stops recovery and notifies observers of the terminal connection failure. */

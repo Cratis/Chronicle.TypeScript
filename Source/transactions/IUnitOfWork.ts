@@ -11,6 +11,8 @@ import type { TransactionalAppendOptions } from './TransactionalAppendOptions.js
 import { AppendResult } from '../eventSequences/AppendResult.js';
 import type { DecisionConflict } from '../readModels/decisionReads/DecisionConflict.js';
 import type { IDecisionRead } from '../readModels/decisionReads/IDecisionRead.js';
+import type { EffectKey } from '../occurrences/EffectKey.js';
+import type { EffectReceiptResult } from '../occurrences/EffectReceiptResult.js';
 
 /**
  * Represents a unit of work for buffering event appends and committing them as transactions.
@@ -24,6 +26,17 @@ export interface IUnitOfWork {
 
     /** Whether all append operations in this unit of work succeeded. */
     readonly isSuccess: boolean;
+
+    /** The durable effect receipt returned by commit, when a receipt was requested and recorded or already existed. */
+    readonly effectReceipt?: EffectReceiptResult;
+
+    /**
+     * Records the effect receipt atomically with the staged events at commit. Without staged events or guards,
+     * records a NoEvents outcome. Calling again with the same key replaces the response.
+     * @param key - The effect under the occurrence's current lease.
+     * @param response - An optional JSON response to store in the receipt.
+     */
+    useEffectReceipt?(key: EffectKey, response?: unknown): void;
 
     /** Whether a protected decision read has been enrolled. */
     readonly hasEnrolledDecisionReads?: boolean;

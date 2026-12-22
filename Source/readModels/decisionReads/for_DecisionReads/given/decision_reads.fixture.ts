@@ -2,7 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { field, Guid, type Constructor } from '@cratis/fundamentals';
-import type { AppendManyResponse, ProjectionDefinition, ReadModelDefinition } from '@cratis/chronicle.contracts';
+import type { AppendManyOnce, AppendManyResponse, ProjectionDefinition, ReadModelDefinition } from '@cratis/chronicle.contracts';
 import { vi } from 'vitest';
 import type { IClientArtifactsProvider } from '../../../../artifacts/IClientArtifactsProvider.js';
 import type { ChronicleConnection } from '../../../../connection/ChronicleConnection.js';
@@ -59,9 +59,12 @@ export function decisionReadsContext() {
         Response: Pick<AppendManyResponse, 'SequenceNumbers' | 'IsSuccess'> & { ConcurrencyViolations?: Partial<AppendManyResponse['ConcurrencyViolations'][number]>[] };
     }> => ({ Response: { SequenceNumbers: [], IsSuccess: true } }));
     const appendAfterReconnect = vi.fn(async (_request: object) => ({ Response: { SequenceNumbers: [], IsSuccess: true } }));
+    const appendOnce = vi.fn(async (_request: AppendManyOnce): Promise<{ Response: object }> =>
+        ({ Response: { SequenceNumbers: [], Outcomes: [], IsSuccess: true } }));
+    const hasKernelCapability = vi.fn(async (_capability: string) => true);
     const connection = {
         transportGeneration: 1,
-        hasKernelCapability: vi.fn(async () => true),
+        hasKernelCapability,
         projections: {
             register: async ({ Projections }: { Projections: ProjectionDefinition[] }) => {
                 for (const projection of Projections) definitions.set(projection.Identifier, projection);
@@ -76,7 +79,7 @@ export function decisionReadsContext() {
             },
             getDefinitions: readModelDefinitions, getInstanceByKey: fold, dehydrateSession: dehydrate
         },
-        eventSequences: { tailSequenceNumber: tail, appendManyForEventSources: append }
+        eventSequences: { tailSequenceNumber: tail, appendManyForEventSources: append, appendManyOnce: appendOnce }
     } as unknown as ChronicleConnection;
     const projections = new Projections('store', 'ns', connection, artifacts, 'sink');
     const reader = (store = 'store', namespace = 'ns', manager?: IUnitOfWorkManager) =>
@@ -87,6 +90,7 @@ export function decisionReadsContext() {
         builder.from(AccountClosed, from => from.set(model => model.balance).to(event => event.balance)));
     return {
         artifacts, projections, models, definitions, reader, sequence, registerFor, readModelDefinitions, projectionDefinitions, tail, fold, dehydrate, append, appendAfterReconnect,
+        appendOnce, hasKernelCapability,
         setFoldPosition(log: bigint, matching: bigint) { boundary = log; last = matching; },
         reconnect() {
             const reconnected = connection as unknown as { transportGeneration: number; eventSequences: object };

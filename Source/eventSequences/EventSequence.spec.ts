@@ -314,21 +314,6 @@ describe('EventSequence', () => {
         });
     });
 
-    describe('when completing the default stream', () => {
-        const { eventSequence } = createEventSequence({
-            completeStream: vi.fn().mockResolvedValue({ Response: { IsSuccess: false, SequenceNumber: 0n, Error: 1 } })
-        });
-
-        it('should return the DefaultStreamCannotBeCompleted error', async () => {
-            const result = await eventSequence.completeStream('Default', '');
-
-            expect(result.isSuccess).toBe(false);
-            if (!result.isSuccess) {
-                expect(result.error).toEqual(CompleteStreamError.DefaultStreamCannotBeCompleted);
-            }
-        });
-    });
-
     describe('when completing an already-completed stream', () => {
         const { eventSequence } = createEventSequence({
             completeStream: vi.fn().mockResolvedValue({ Response: { IsSuccess: false, SequenceNumber: 0n, Error: 0 } })

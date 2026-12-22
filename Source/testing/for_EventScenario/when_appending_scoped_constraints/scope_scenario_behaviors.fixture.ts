@@ -69,9 +69,20 @@ export function scopeScenarioBehaviors(
             ...Array.from({ length: 7 }, (_, index) => `composite-${index + 1}`),
             ...Array.from({ length: 7 }, (_, index) => `folded-${index + 1}`),
             ...Array.from({ length: 7 }, (_, index) => ['property', 'cycle', 'once'].map(kind => `${kind}-${index + 1}`)).flat(),
-            'property-delimiter-alias', 'cycle-delimiter-alias'
+            'property-delimiter-alias', 'cycle-delimiter-alias', 'unicode-exact-stream-id', 'unicode-folded-stream-id'
         ]);
         should(fixture.expected.cases.map(test => test.name)).deep.equal(fixture.scopeCases.map(test => test.name));
+    });
+
+    it.each(['unicode-exact-stream-id', 'unicode-folded-stream-id'])('should reject %s keys when a second scope is selected', async kind => {
+        const scenario = new EventScenario({ artifacts: { eventTypes: [types.string], constraints: constraints({
+            perEventSourceType: true, perEventStreamType: false, perEventStreamId: true
+        }, kind) } });
+        await scenario.append('A', new types.string('Ä'), { streamId: 'North' }).then(
+            () => { throw new Error('Unmeasured combined scope succeeded'); },
+            error => should(error).instanceOf(UnsupportedEventSequenceOperation));
+        should(scenario.appendedEvents.length).equal(0);
+        should((await scenario.eventLog.getNextSequenceNumber()).value).equal(0n);
     });
 
     for (const [caseIndex, test] of fixture.scopeCases.entries()) {
@@ -80,7 +91,8 @@ export function scopeScenarioBehaviors(
                 'should match kernel violations, routes, hashes, atomic history and notifications', async () => {
                 const definition = test.constraintDefinitions[0];
                 const selected = Object.keys(test.eventSchemas).map(alias => types[alias]);
-                const selectedConstraints = constraints(definition.scope, test.name.split('-')[0]);
+                const kind = test.name.startsWith('unicode-') ? test.name : test.name.split('-')[0];
+                const selectedConstraints = constraints(definition.scope, kind);
                 assertArtifacts(types, selectedConstraints, test);
                 const scenario = new EventScenario({ artifacts: { eventTypes: selected, constraints: selectedConstraints } });
                 const notifications = scenario.eventLog.appendOperations[Symbol.asyncIterator]();

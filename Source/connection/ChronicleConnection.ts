@@ -18,12 +18,14 @@ import {
     EventTypesDefinition,
     ExternalServicesDefinition,
     FailedPartitionsDefinition,
+    FederationDefinition,
     IdentitiesDefinition,
     ImportsDefinition,
     JobsDefinition,
     MaterializedReadModelsDefinition,
     MultiplexedObservationDefinition,
     NamespacesDefinition,
+    OccurrencesDefinition,
     ObserversDefinition,
     PatternsDefinition,
     ProjectionsDefinition,
@@ -47,6 +49,7 @@ import { ChronicleServices } from './ChronicleServices.js';
 import './encodeExplicitFalse.js';
 import { ChronicleTlsMaterial } from './ChronicleTlsMaterial.js';
 import { CompatibilityPreflight } from './CompatibilityPreflight.js';
+import { configureCallDeadline, validatedCallDeadline } from './defaultCallDeadline.js';
 import { formatServerAddress } from './formatServerAddress.js';
 import type { ILoadBalancerStrategy } from './ILoadBalancerStrategy.js';
 import { createLoadBalancerStrategy } from './LoadBalancerStrategyFactory.js';
@@ -89,6 +92,9 @@ export interface ChronicleConnectionOptions {
      */
     connectTimeout?: number;
 
+    /** Default deadline for ordinary unary calls in milliseconds. Infinity disables it. */
+    defaultCallDeadline?: number;
+
     /**
      * Whether reactors and reducers share one multiplexed stream when the kernel supports it. Defaults to true; turn it
      * off to observe with one call per reactor and reducer, as against a kernel that does not advertise the capability.
@@ -124,6 +130,7 @@ export interface ChronicleConnectionOptions {
  */
 export class ChronicleConnection implements ChronicleServices {
     private _channel!: Channel;
+    private readonly _callDeadline: ReturnType<typeof configureCallDeadline>;
     private _closedChannel?: Channel;
     private _services!: ChronicleServices;
     private _connections!: ConnectionServiceClient;
@@ -143,6 +150,7 @@ export class ChronicleConnection implements ChronicleServices {
     private _isDisposed = false;
 
     constructor(private readonly _options: ChronicleConnectionOptions) {
+        this._callDeadline = configureCallDeadline(validatedCallDeadline(_options.defaultCallDeadline));
         if (_options.connectionString) {
             this._connectionString = typeof _options.connectionString === 'string'
                 ? new ChronicleConnectionString(_options.connectionString)
@@ -211,6 +219,11 @@ export class ChronicleConnection implements ChronicleServices {
         return this._services.eventSequences;
     }
 
+    /** @internal Event-sequence calls whose durable first-writer outcome must not be hidden by a resend. */
+    get receiptedEventSequences() {
+        return this._services.receiptedEventSequences;
+    }
+
     get eventSources() {
         return this._services.eventSources;
     }
@@ -271,6 +284,10 @@ export class ChronicleConnection implements ChronicleServices {
         return this._services.webhooks;
     }
 
+    get occurrences() {
+        return this._services.occurrences;
+    }
+
     get eventSeeding() {
         return this._services.eventSeeding;
     }
@@ -289,6 +306,10 @@ export class ChronicleConnection implements ChronicleServices {
 
     get imports() {
         return this._services.imports;
+    }
+
+    get federation() {
+        return this._services.federation;
     }
 
     get connections(): ConnectionServiceClient {
@@ -394,7 +415,8 @@ export class ChronicleConnection implements ChronicleServices {
         // retry policy that resends an append the kernel already committed, storing it twice.
         const channelOptions: ChannelOptions = {
             'grpc.service_config_disable_resolution': 1,
-            'grpc.enable_retries': 0
+            'grpc.enable_retries': 0,
+            'grpc.service_config': this._callDeadline?.serviceConfig
         };
 
         if (this._options.maxReceiveMessageSize !== undefined) {
@@ -422,7 +444,12 @@ export class ChronicleConnection implements ChronicleServices {
         this._channel = createChannel(serverAddress, credentials, channelOptions);
 
         // nice-grpc invokes the last middleware first: auth retries re-enter propagation.
-        const factory = createClientFactory().use(traceContextMiddleware).use(this.createAuthMiddleware(tokenProvider));
+        const clients = createClientFactory();
+        const deadlineAwareClients = this._callDeadline ? clients.use(this._callDeadline.middleware) : clients;
+        const tracedClients = deadlineAwareClients.use(traceContextMiddleware);
+        const factory = tracedClients.use(this.createAuthMiddleware(tokenProvider));
+        // A failed federation write can have an unknown outcome. Authenticate, but never resend it.
+        const federationFactory = tracedClients.use(this.createAuthMiddleware(tokenProvider, neverResend));
         this._connections = factory.create(ConnectionServiceDefinition, this._channel);
         this._compatibility = new CompatibilityPreflight(this._connections, this._options.connectTimeout ?? 10_000, this._connectionString.skipCompatibilityCheck);
         const eventSequenceFactory = factory.use(this._compatibility.middleware());
@@ -435,6 +462,8 @@ export class ChronicleConnection implements ChronicleServices {
             recommendations: factory.create(RecommendationsDefinition, this._channel),
             identities: factory.create(IdentitiesDefinition, this._channel),
             eventSequences: eventSequenceFactory.create(EventSequencesDefinition, this._channel),
+            receiptedEventSequences: tracedClients.use(this.createAuthMiddleware(tokenProvider, neverResend))
+                .use(this._compatibility.middleware()).create(EventSequencesDefinition, this._channel),
             eventTypes: factory.create(EventTypesDefinition, this._channel),
             eventSources: factory.create(EventSourcesDefinition, this._channel),
             constraints: factory.create(ConstraintsDefinition, this._channel),
@@ -450,11 +479,16 @@ export class ChronicleConnection implements ChronicleServices {
             jobs: factory.create(JobsDefinition, this._channel),
             patterns: factory.create(PatternsDefinition, this._channel),
             webhooks: factory.create(WebhooksDefinition, this._channel),
+            // Recording an occurrence or an effect receipt can have an unknown outcome. Authenticate, but never resend it.
+            occurrences: tracedClients
+                .use(this.createAuthMiddleware(tokenProvider, resendUnless(nonResendableOccurrenceCalls)))
+                .create(OccurrencesDefinition, this._channel),
             eventSeeding: factory.create(EventSeedingDefinition, this._channel),
             server: factory.create(ServerDefinition, this._channel),
             compliance: factory.create(ComplianceDefinition as any, this._channel) as any,
             externalServices: factory.create(ExternalServicesDefinition, this._channel),
-            imports: factory.create(ImportsDefinition, this._channel)
+            imports: factory.create(ImportsDefinition, this._channel),
+            federation: federationFactory.create(FederationDefinition, this._channel)
         };
         // Published in the same synchronous step as the channel and clients it identifies.
         this._transportGeneration++;
@@ -579,7 +613,7 @@ export class ChronicleConnection implements ChronicleServices {
         return provider;
     }
 
-    private createAuthMiddleware(tokenProvider: ITokenProvider): ClientMiddleware {
+    private createAuthMiddleware(tokenProvider: ITokenProvider, onRejectedCall: RejectedCallHandler = retryUnauthenticated): ClientMiddleware {
         const connectionString = this._connectionString;
         const logger = createLogger('@cratis/chronicle/ChronicleConnection', this.logger);
         const loggedFailures = new WeakSet<Error>();
@@ -600,7 +634,7 @@ export class ChronicleConnection implements ChronicleServices {
             try {
                 return yield* call.next(call.request, options);
             } catch (error) {
-                return yield* retryUnauthenticated(call, error, { options, tokenProvider, token, tokenFailure });
+                return yield* onRejectedCall(call, error, { options, tokenProvider, token, tokenFailure });
             }
         };
     }
@@ -670,6 +704,40 @@ interface AuthenticationAttempt {
     token: string | undefined;
     tokenFailure: Error | undefined;
 }
+
+/** Handles a call the kernel rejected. */
+type RejectedCallHandler = <Request, Response>(
+    call: ClientMiddlewareCall<Request, Response>,
+    error: unknown,
+    attempt: AuthenticationAttempt
+) => AsyncGenerator<Response, Response | void, undefined>;
+
+// Writes whose first attempt may have been committed; an automatic resend would report a duplicate as the outcome.
+const nonResendableOccurrenceCalls = new Set([OccurrencesDefinition.methods.recordOccurrence,
+    OccurrencesDefinition.methods.recordEffectReceipt, OccurrencesDefinition.methods.recordLifecycleOccurrence]
+    .map(method => `/${OccurrencesDefinition.fullName}/${method.name}`));
+
+/** Retries unauthenticated calls as usual, except the named methods, which are rejected without being resent. */
+function resendUnless(nonResendable: ReadonlySet<string>): RejectedCallHandler {
+    return (call, error, attempt) => nonResendable.has(call.method.path) ? rejectWithoutRetry(error, attempt) : retryUnauthenticated(call, error, attempt);
+}
+
+/** Rethrows a failure without resending the call. An unauthenticated call still refreshes the token, so the caller's own retry can succeed. */
+async function* rejectWithoutRetry(error: unknown, { options, tokenProvider, token, tokenFailure }: AuthenticationAttempt): AsyncGenerator<never, never, undefined> {
+    if ((error as { code?: number })?.code !== status.UNAUTHENTICATED) throw error;
+    if (token) {
+        try {
+            await acquireTokenUnlessAborted(() => tokenProvider.refresh(), options.signal);
+        } catch (refreshError) {
+            throwIfAborted(options.signal);
+            tokenFailure = toError(refreshError);
+        }
+    }
+    throwUnauthenticated(error, tokenFailure);
+}
+
+/** Never resends a rejected call. */
+const neverResend: RejectedCallHandler = (_call, error, attempt) => rejectWithoutRetry(error, attempt);
 
 /** Handles a failed call: an unauthenticated unary call is retried once with a refreshed token, other failures are rethrown. */
 async function* retryUnauthenticated<Request, Response>(

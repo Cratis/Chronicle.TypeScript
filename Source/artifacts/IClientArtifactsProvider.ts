@@ -7,6 +7,12 @@ import { Constructor } from '@cratis/fundamentals';
  * Defines a provider capable of returning discovered client artifact types.
  */
 export interface IClientArtifactsProvider {
+    /** The declared application trigger payload classes. */
+    readonly triggers?: Constructor[];
+
+    /** The declared occurrence handler classes. */
+    readonly occurrenceHandlers?: Constructor[];
+
     /** Gets discovered event type constructors. */
     readonly eventTypes: Constructor[];
 

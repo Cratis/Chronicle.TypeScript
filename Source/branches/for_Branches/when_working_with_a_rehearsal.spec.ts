@@ -55,7 +55,8 @@ describe('when using a rehearsal name that is not valid', () => {
         errors = await Promise.all([
             context.branches.registerRehearsal('Main').catch((error: unknown) => error),
             context.branches.forRehearsal('2nd').catch((error: unknown) => error),
-            context.branches.mergeRehearsal('production').catch((error: unknown) => error)
+            context.branches.mergeRehearsal('production').catch((error: unknown) => error),
+            context.branches.discardRehearsal('Main', true).catch((error: unknown) => error)
         ]);
     });
 

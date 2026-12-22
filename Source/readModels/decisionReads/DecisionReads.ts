@@ -1,19 +1,19 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { ProjectionCallObserver } from '../../EventStoreStartupTracker.js';
 import type { Constructor } from '@cratis/fundamentals';
 import type { IClientArtifactsProvider } from '../../artifacts/IClientArtifactsProvider.js';
 import type { ChronicleConnection } from '../../connection/ChronicleConnection.js';
 import type { EventForEventSourceId } from '../../eventSequences/EventForEventSourceId.js';
-import { EventSequence } from '../../eventSequences/EventSequence.js';
-import { EventSequenceId } from '../../eventSequences/EventSequenceId.js';
 import type { IEventSequence } from '../../eventSequences/IEventSequence.js';
 import type { Projections } from '../../projections/Projections.js';
 import type { IUnitOfWorkManager } from '../../transactions/IUnitOfWorkManager.js';
 import { getReadModelId } from '../readModel.js';
 import { assessDecisionRead, type DecisionReadAssessment } from './assessDecisionRead.js';
 import { checkDecisionReadAgreement } from './checkDecisionReadAgreement.js';
-import { collectDecisionReadScopes, getDecisionReadsTransportGeneration, protectDecisionRead } from './decisionReadScopes.js';
+import { appendManyGuardedBy } from './appendManyGuardedBy.js';
+import { protectDecisionRead } from './decisionReadScopes.js';
 import { getDecisionConflicts } from './getDecisionConflicts.js';
 import type { DecisionConflict } from './DecisionConflict.js';
 import type { DecisionRead } from './DecisionRead.js';
@@ -21,7 +21,6 @@ import type { DecisionReadAdmission } from './DecisionReadAdmission.js';
 import { DecisionReadRefusalReason } from './DecisionReadRefusalReason.js';
 import { DecisionReadRefused } from './DecisionReadRefused.js';
 import { DecisionReadRequiresUnitOfWork } from './DecisionReadRequiresUnitOfWork.js';
-import { DecisionReadTargetMismatch } from './DecisionReadTargetMismatch.js';
 import { foldDecisionRead } from './foldDecisionRead.js';
 import type { GuardedAppendResult } from './GuardedAppendResult.js';
 import type { IDecisionRead } from './IDecisionRead.js';
@@ -35,6 +34,9 @@ export class DecisionReads implements IDecisionReads {
     private readonly _assessments = new Map<Constructor, DecisionReadAssessment>();
     private readonly _agreements = new Map<Constructor, Promise<void>>();
     private _registrationVersion = -1;
+
+    /** @internal Tracks the projection interactions of a client-owned event store. */
+    observeProjectionCalls?: () => ProjectionCallObserver;
 
     constructor(
         private readonly _eventStore: string,
@@ -83,13 +85,7 @@ export class DecisionReads implements IDecisionReads {
 
     /** @inheritdoc */
     async appendMany(sequence: IEventSequence, events: EventForEventSourceId[], guardedBy: readonly IDecisionRead[]): Promise<GuardedAppendResult> {
-        if (sequence.id.value !== EventSequenceId.eventLog.value) throw new DecisionReadTargetMismatch();
-        if (guardedBy.length === 0) throw new Error('At least one decision read is required.');
-        if (!(sequence instanceof EventSequence)) throw new DecisionReadTargetMismatch();
-        const scopes = collectDecisionReadScopes(guardedBy, sequence);
-        const transportGeneration = getDecisionReadsTransportGeneration(guardedBy, sequence);
-
-        const result = await sequence.appendManyGuarded(events, scopes, undefined, [], transportGeneration);
+        const result = await appendManyGuardedBy(sequence, events, guardedBy);
         return {
             ...result,
             conflicts: this.getConflicts(result, guardedBy)
@@ -115,7 +111,7 @@ export class DecisionReads implements IDecisionReads {
     }
 
     private async ensureAgreement(type: Constructor, assessment: Extract<DecisionReadAssessment, { isAdmitted: true }>): Promise<void> {
-        const agreement = this._agreements.get(type) ?? checkDecisionReadAgreement(this._connection, this._eventStore, type, assessment);
+        const agreement = this._agreements.get(type) ?? checkDecisionReadAgreement(this._connection, this._eventStore, type, assessment, this.observeProjectionCalls?.());
         this._agreements.set(type, agreement);
         try {
             await agreement;

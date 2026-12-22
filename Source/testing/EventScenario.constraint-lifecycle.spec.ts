@@ -214,27 +214,47 @@ describe('fixture-backed unique-property lifecycle', () => {
     });
 
     it('rejects per-value retention without claiming kernel semantics', async () => {
-        class PerValueClaim { @field(String) key = 'Alpha'; }
-        eventType('PerValueClaim')(PerValueClaim);
-        class PerValueRelease { @field(String) key = 'Alpha'; }
-        eventType('PerValueRelease')(PerValueRelease);
+        class PerValueClaimed { @field(String) key = 'Alpha'; }
+        eventType('PerValueClaimed')(PerValueClaimed);
+        class PerValueReleased { @field(String) key = 'Alpha'; }
+        eventType('PerValueReleased')(PerValueReleased);
         class PerValueKey implements IConstraint {
             define(builder: IConstraintBuilder) {
-                builder.unique(key => key.on(PerValueClaim, event => event.key).withMode(UniqueConstraintMode.PerValue));
+                builder.unique(key => key.on(PerValueClaimed, event => event.key).withMode(UniqueConstraintMode.PerValue));
             }
         }
         constraint('PerValueKey')(PerValueKey);
-        class ValueNamingRemoval implements IConstraint {
+        class PerValueRemoval implements IConstraint {
             define(builder: IConstraintBuilder) {
-                builder.unique(key => key.on(PerValueClaim, event => event.key).removedWith(PerValueRelease, event => event.key));
+                builder.unique(key => key.on(PerValueClaimed, event => event.key).withMode(UniqueConstraintMode.PerValue)
+                    .removedWith(PerValueReleased, event => event.key));
             }
         }
-        constraint('ValueNamingRemoval')(ValueNamingRemoval);
-        for (const definition of [PerValueKey, ValueNamingRemoval]) {
+        constraint('PerValueRemoval')(PerValueRemoval);
+        for (const definition of [PerValueKey, PerValueRemoval]) {
             await unsupported(() => new EventScenario({ artifacts: {
-                eventTypes: [PerValueClaim, PerValueRelease], constraints: [definition]
-            } }), 'Per-value retention and removal events that name a value are not fixture-backed.');
+                eventTypes: [PerValueClaimed, PerValueReleased], constraints: [definition]
+            } }), 'Per-value retention is not fixture-backed.');
         }
+    });
+
+    it('releases a per-event-source claim with a removal event that names a value, as the kernel does', async () => {
+        class SeatClaimed { @field(String) key = 'Alpha'; }
+        eventType('SeatClaimed')(SeatClaimed);
+        class SeatReleased { @field(String) key = 'Other'; }
+        eventType('SeatReleased')(SeatReleased);
+        class SeatKey implements IConstraint {
+            define(builder: IConstraintBuilder) {
+                builder.unique(key => key.on(SeatClaimed, event => event.key).removedWith(SeatReleased, event => event.key));
+            }
+        }
+        constraint('SeatKey')(SeatKey);
+        const scenario = new EventScenario({ artifacts: { eventTypes: [SeatClaimed, SeatReleased], constraints: [SeatKey] } });
+        (await scenario.append('seat-1', new SeatClaimed())).isSuccess.should.be.true;
+        (await scenario.append('seat-2', new SeatClaimed())).isSuccess.should.be.false;
+        // The kernel ignores the named value outside per-value mode, so the release frees the source's claim.
+        (await scenario.append('seat-1', new SeatReleased())).isSuccess.should.be.true;
+        (await scenario.append('seat-2', new SeatClaimed())).isSuccess.should.be.true;
     });
 
     it('rejects unresolved removal names and unproven cross-definition interactions before mutation', async () => {

@@ -64,7 +64,8 @@ describe('when building a concurrency scope that expects no matching event', () 
 
 describe('when building a concurrency scope for an event source definition', () => {
     it('should narrow to the event source type, its stream and the stream identifier', () => {
-        new ConcurrencyScopeBuilder().forEventSource(ScopeAccountEventSource, 'Ledger', '2026').build().should.deep.equal({
+        // The definition link is a symbol property, so it is not one of the wire fields compared here.
+        Object.fromEntries(Object.entries(new ConcurrencyScopeBuilder().forEventSource(ScopeAccountEventSource, 'Ledger', '2026').build())).should.deep.equal({
             sequenceNumber: EventSequenceNumber.beforeFirst.value,
             eventSourceType: 'ScopeAccount',
             eventStreamType: 'Ledger',
@@ -74,6 +75,18 @@ describe('when building a concurrency scope for an event source definition', () 
 
     it('should keep the link to the definition', () => {
         const scope = new ConcurrencyScopeBuilder().forEventSource(ScopeAccountEventSource, 'Ledger').build();
+        getConcurrencyScopeDefinition(scope)!.should.equal(ScopeAccountEventSource);
+    });
+
+    it('should keep the link on a spread copy', () => {
+        const scope = new ConcurrencyScopeBuilder().forEventSource(ScopeAccountEventSource, 'Ledger').build();
+        getConcurrencyScopeDefinition({ ...scope, eventStreamId: 'copy' })!.should.equal(ScopeAccountEventSource);
+    });
+
+    it('should let a scope be updated in place with Object.assign', () => {
+        const scope = new ConcurrencyScopeBuilder().forEventSource(ScopeAccountEventSource, 'Ledger').build();
+        Object.assign(scope, { ...scope, eventStreamId: '2026' });
+        scope.eventStreamId!.should.equal('2026');
         getConcurrencyScopeDefinition(scope)!.should.equal(ScopeAccountEventSource);
     });
 

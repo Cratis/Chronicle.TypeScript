@@ -18,3 +18,6 @@ export { ReadModelScenario } from './ReadModelScenario.js';
 export { ReadModelScenarioGiven } from './ReadModelScenarioGiven.js';
 export { ReadModelScenarioGivenBuilder } from './ReadModelScenarioGivenBuilder.js';
 export { UnsupportedProjectionOperation } from './projections/UnsupportedProjectionOperation.js';
+export { EventStoreForTesting } from './EventStoreForTesting.js';
+export type { EventStoreForTestingOptions } from './EventStoreForTestingOptions.js';
+export { UnsupportedEventStoreOperation } from './UnsupportedEventStoreOperation.js';
