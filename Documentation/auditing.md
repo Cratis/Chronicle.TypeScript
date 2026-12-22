@@ -111,7 +111,7 @@ Node does not know your matched route. If your router exposes it, pass `routeTem
 
 #### Limit the recorded request details
 
-Causation is stored with the event and is not encrypted under a subject's key. Personal data in a URL therefore remains after that subject is erased. If your URLs can contain personal data, set `causationRequestDetails` to `routeTemplateOnly` in the optional fourth argument:
+Causation properties stored with an event are not encrypted under a subject's key. Erasing a subject therefore does not remove personal data from URLs already stored in causation. If your URLs can contain personal data, set `causationRequestDetails` to `routeTemplateOnly` in the optional fourth argument:
 
 ```typescript
 withRequestCausation(request, handler, { routeTemplate: '/orders/:id' }, { causationRequestDetails: 'routeTemplateOnly' });
@@ -122,7 +122,7 @@ withRequestCausation(request, handler, { routeTemplate: '/orders/:id' }, { causa
 | `all` (default) | All properties described above |
 | `routeTemplateOnly` | `method`, and `routeTemplate` when you supply it |
 
-Because Node does not know the matched route, you must supply the template yourself. Pass the pattern your router matched, never the actual path. Without a template, `routeTemplateOnly` records only the method. The setting applies to each call, so use it for every handler that needs it.
+Because Node does not know the matched route, you must supply the template yourself. Pass the pattern your router matched, never the actual path. Without a template, or when the template is not a string, `routeTemplateOnly` records only the method. The setting applies to each call, so use it for every handler that needs it.
 
 ## How causation flows into events
 

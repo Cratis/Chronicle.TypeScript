@@ -68,6 +68,21 @@ describe('when handling an HTTP request', () => {
         });
     });
 
+    it('should record only the method with reduced details when the route template is not a string', () => {
+        const request = new IncomingMessage(new Socket());
+        request.url = '/orders/123';
+        request.method = 'POST';
+
+        const entry = chronicle.withRequestCausation(
+            request,
+            () => chronicle.causationManager.getCurrentChain().at(-1)!,
+            { routeTemplate: { rawTarget: request.url } as unknown as string },
+            { causationRequestDetails: 'routeTemplateOnly' }
+        );
+
+        entry.properties.should.deep.equal({ method: 'POST' });
+    });
+
     it('should record the raw path when it contains a malformed escape', () => {
         const request = new IncomingMessage(new Socket());
         request.url = '/orders/caf%C3%A9%zz?view=summary';

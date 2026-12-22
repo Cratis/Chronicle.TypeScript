@@ -59,7 +59,8 @@ function decodeRequestPath(path: string): string {
 }
 
 function reducedRequestProperties({ method = '' }: IncomingMessage, { routeTemplate }: RequestRoute = {}): Record<string, string> {
-    return routeTemplate ? { method, routeTemplate } : { method };
+    // Some routers expose a pattern that is not a string, such as a regular expression.
+    return typeof routeTemplate === 'string' && routeTemplate ? { method, routeTemplate } : { method };
 }
 
 function requestProperties(request: IncomingMessage, route: string, query: string, matchedRoute: RequestRoute = {}): Record<string, string> {
