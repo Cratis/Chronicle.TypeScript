@@ -1,0 +1,732 @@
+{
+  "formatVersion": 1,
+  "kind": "kernelSemantics",
+  "license": "Copyright (c) Cratis. MIT; see LICENSE.",
+  "chronicle": {
+    "version": "19.266.0",
+    "commit": "1f80b51"
+  },
+  "tsContracts": {
+    "version": "19.31.10",
+    "descriptorSha256": "3c7f9abb4dd49c146371442a2ca500d721bcebd6a69a9e9f84c3400cb74d9555"
+  },
+  "definitionSource": "TypeScript fluent compiler output for one source-ID root with a typed string child collection, keyed by childId, and one join on childId keyed by the join event source ID.",
+  "normalization": "Oracle input only: omit definition LastUpdated registration metadata, retained above and asserted against unchanged client output; v19.30.0 ProjectionDefinitionComparer.cs:38,48-53 treats it as nonstructural metadata and projection evaluation does not read it (ProjectionFactory.cs, ProjectionPipeline.cs:121-131). Supply root NoAutoMapProperties [] only when the compiler omits it. Omit Tombstone only when exactly false on event-schema headers (kernel Concepts/Events/EventType.cs:12 defaults false); retain it on wire event keys and in client assertions. Every other field and all schema bodies compare exactly.",
+  "compilerLastUpdated": {
+    "Value": "2091-05-21T15:16:36.000Z"
+  },
+  "wireDefinition": {
+    "NoAutoMapProperties": [],
+    "EventSequenceId": "event-log",
+    "Identifier": "join-inside-children-fluent",
+    "ReadModel": "Root",
+    "IsActive": true,
+    "IsRewindable": true,
+    "InitialModelState": "{}",
+    "From": [
+      {
+        "Key": {
+          "Id": "ChildJoinOpened",
+          "Generation": 1,
+          "Tombstone": false
+        },
+        "Value": {
+          "Properties": {
+            "title": "title"
+          },
+          "Key": "$eventSourceId",
+          "ParentKey": ""
+        }
+      }
+    ],
+    "Join": [],
+    "Children": {
+      "children": {
+        "IdentifiedBy": "childId",
+        "From": [
+          {
+            "Key": {
+              "Id": "ChildJoinAdded",
+              "Generation": 1,
+              "Tombstone": false
+            },
+            "Value": {
+              "Properties": {},
+              "Key": "childId",
+              "ParentKey": ""
+            }
+          }
+        ],
+        "Join": [
+          {
+            "Key": {
+              "Id": "ChildJoinNamed",
+              "Generation": 1,
+              "Tombstone": false
+            },
+            "Value": {
+              "On": "childId",
+              "Properties": {
+                "name": "name"
+              },
+              "Key": "$eventSourceId"
+            }
+          }
+        ],
+        "Children": {},
+        "All": {
+          "Properties": {},
+          "IncludeChildren": false,
+          "AutoMap": 0
+        },
+        "RemovedWith": [],
+        "RemovedWithJoin": [],
+        "AutoMap": 0,
+        "Nested": {}
+      }
+    },
+    "FromEvery": [],
+    "All": {
+      "Properties": {},
+      "IncludeChildren": false,
+      "AutoMap": 0
+    },
+    "RemovedWith": [],
+    "RemovedWithJoin": [],
+    "Tags": [],
+    "AutoMap": 2,
+    "Nested": {}
+  },
+  "readModel": {
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Root",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "title": "Child",
+            "type": "object",
+            "properties": {
+              "childId": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "childId",
+              "label",
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "children"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "eventSchemas": [
+    {
+      "eventType": {
+        "Id": "ChildJoinOpened",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Opened",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "eventType": {
+        "Id": "ChildJoinAdded",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Added",
+        "type": "object",
+        "properties": {
+          "childId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "childId",
+          "label"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "eventType": {
+        "Id": "ChildJoinNamed",
+        "Generation": 1
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Named",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "events": [
+    {
+      "context": {
+        "eventType": {
+          "Id": "ChildJoinOpened",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "0",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "title": "First root"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "ChildJoinNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "shared",
+        "sequenceNumber": "1",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "name": "Before children"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "ChildJoinAdded",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "2",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "childId": "shared",
+        "label": "A child"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "ChildJoinAdded",
+          "Generation": 1
+        },
+        "eventSourceId": "A",
+        "sequenceNumber": "3",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "childId": "sibling",
+        "label": "A sibling"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "ChildJoinNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "shared",
+        "sequenceNumber": "4",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "name": "One matching root"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "ChildJoinOpened",
+          "Generation": 1
+        },
+        "eventSourceId": "B",
+        "sequenceNumber": "5",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "title": "Second root"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "ChildJoinAdded",
+          "Generation": 1
+        },
+        "eventSourceId": "B",
+        "sequenceNumber": "6",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "childId": "shared",
+        "label": "B child"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "ChildJoinNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "shared",
+        "sequenceNumber": "7",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "name": "Two matching roots"
+      }
+    },
+    {
+      "context": {
+        "eventType": {
+          "Id": "ChildJoinNamed",
+          "Generation": 1
+        },
+        "eventSourceId": "unknown",
+        "sequenceNumber": "8",
+        "occurred": "2025-01-01T00:00:00Z"
+      },
+      "content": {
+        "name": "No matching child"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "sequenceNumber": "0",
+      "engineState": {
+        "A": {
+          "children": [],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": []
+        }
+      }
+    },
+    {
+      "sequenceNumber": "1",
+      "engineState": {
+        "A": {
+          "children": [],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": []
+        }
+      }
+    },
+    {
+      "sequenceNumber": "2",
+      "engineState": {
+        "A": {
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "name": "Before children"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "name": "Before children"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sequenceNumber": "3",
+      "engineState": {
+        "A": {
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "name": "Before children"
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "name": "Before children"
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sequenceNumber": "4",
+      "engineState": {
+        "A": {
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "name": "One matching root"
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "name": "One matching root"
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sequenceNumber": "5",
+      "engineState": {
+        "A": {
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "name": "One matching root"
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        },
+        "B": {
+          "children": [],
+          "__initialized": true,
+          "id": "B",
+          "title": "Second root",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "name": "One matching root"
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ]
+        },
+        "B": {
+          "id": "B",
+          "title": "Second root",
+          "children": []
+        }
+      }
+    },
+    {
+      "sequenceNumber": "6",
+      "engineState": {
+        "A": {
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "name": "One matching root"
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        },
+        "B": {
+          "children": [
+            {
+              "childId": "shared",
+              "label": "B child",
+              "name": "One matching root"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "title": "Second root",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "name": "One matching root"
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ]
+        },
+        "B": {
+          "id": "B",
+          "title": "Second root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "B child",
+              "name": "One matching root"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sequenceNumber": "7",
+      "engineState": {
+        "A": {
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "name": "Two matching roots"
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        },
+        "B": {
+          "children": [
+            {
+              "childId": "shared",
+              "label": "B child",
+              "name": "Two matching roots"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "title": "Second root",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "name": "Two matching roots"
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ]
+        },
+        "B": {
+          "id": "B",
+          "title": "Second root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "B child",
+              "name": "Two matching roots"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sequenceNumber": "8",
+      "engineState": {
+        "A": {
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "name": "Two matching roots"
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ],
+          "__initialized": true,
+          "id": "A",
+          "title": "First root",
+          "__subject": "A"
+        },
+        "B": {
+          "children": [
+            {
+              "childId": "shared",
+              "label": "B child",
+              "name": "Two matching roots"
+            }
+          ],
+          "__initialized": true,
+          "id": "B",
+          "title": "Second root",
+          "__subject": "B"
+        }
+      },
+      "publicRead": {
+        "A": {
+          "id": "A",
+          "title": "First root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "A child",
+              "name": "Two matching roots"
+            },
+            {
+              "childId": "sibling",
+              "label": "A sibling"
+            }
+          ]
+        },
+        "B": {
+          "id": "B",
+          "title": "Second root",
+          "children": [
+            {
+              "childId": "shared",
+              "label": "B child",
+              "name": "Two matching roots"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

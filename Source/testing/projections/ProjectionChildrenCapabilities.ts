@@ -10,6 +10,7 @@ import { ProjectionValueChildrenCapabilities } from './ProjectionValueChildrenCa
 import { ProjectionContextChildKeyCapabilities } from './ProjectionContextChildKeyCapabilities.js';
 import { ProjectionCompositeChildKeyCapabilities } from './ProjectionCompositeChildKeyCapabilities.js';
 import { ProjectionNestedChildrenCapabilities } from './ProjectionNestedChildrenCapabilities.js';
+import { ProjectionChildJoinCapabilities } from './ProjectionChildJoinCapabilities.js';
 import type { ProjectionMappingValidation } from './ProjectionMappingValidation.js';
 
 /** Rejects an operation at a contract path, optionally naming the responsible declaration. */
@@ -41,6 +42,7 @@ export class ProjectionChildrenCapabilities {
             context.reject('InitialModelState', `children with initial model state ${kernelBacked}`);
         }
         if (ProjectionNestedChildrenCapabilities.supports(definition, children, context)) return;
+        if (ProjectionChildJoinCapabilities.supports(definition, children, context)) return;
         ProjectionContextChildKeyCapabilities.validate(children, context);
         ProjectionCompositeChildKeyCapabilities.validate(children, context);
         const owners = new Map<string, string>();
