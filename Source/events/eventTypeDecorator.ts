@@ -11,6 +11,7 @@ import { DecoratorType, TypeDiscoverer, TypeIntrospector } from '../types/index.
 import { JsonSchema, JsonSchemaGenerator } from '../schemas/index.js';
 import { ChronicleClassDecorator } from '../types/standardDecoratorMetadata.js';
 import { createDeferredSchema } from '../schemas/createDeferredSchema.js';
+import { eventSchemaDeclarations } from '../schemas/eventSchemaDeclarations.js';
 
 /** Metadata key used to store event type information on a class. */
 const EVENT_TYPE_METADATA_KEY = 'chronicle:eventType';
@@ -106,12 +107,12 @@ export function eventType(
                 return resolve().members;
             },
             get schema() {
-                return resolve().schema;
+                return validateEventSchema(resolve().schema);
             }
         } : {
             eventType: eventTypeInstance,
             members: members!,
-            schema: JsonSchemaGenerator.generate(constructor, members)
+            schema: validateEventSchema(JsonSchemaGenerator.generate(constructor, members))
         };
         Reflect.defineMetadata(EVENT_TYPE_METADATA_KEY, metadata, target);
         TypeDiscoverer.default.register(
@@ -176,4 +177,17 @@ export function getEventTypeJsonSchemaFor(target: Function): JsonSchema {
 export function getCompensatedEventTypeIdFor(target: Function): EventTypeId | undefined {
     const compensated = getCompensatedTypeFor(target);
     return compensated ? getEventTypeFor(compensated as unknown as Function).id : undefined;
+}
+
+/** Produces the event registration schema and its separate default proposals. */
+export function getEventTypeSchemaRegistration(target: Function) {
+    const schema = getEventTypeMetadata(target)?.schema ?? JsonSchemaGenerator.createEmptySchema(target.name);
+    const { schema: wire, propertyDefaults } = eventSchemaDeclarations(schema);
+    const compensation = getCompensatedEventTypeIdFor(target);
+    return { schema: JSON.stringify(compensation ? { ...wire, compensationFor: compensation.value } : wire), propertyDefaults };
+}
+
+function validateEventSchema(schema: JsonSchema): JsonSchema {
+    eventSchemaDeclarations(schema);
+    return schema;
 }

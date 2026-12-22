@@ -5,6 +5,8 @@ import { IClientArtifactsProvider } from './IClientArtifactsProvider.js';
 import { getEventTypeMetadata } from '../events/eventTypeDecorator.js';
 import { getReadModelMetadata } from '../readModels/readModel.js';
 import { JsonSchemaGenerator } from '../schemas/JsonSchemaGenerator.js';
+import { rejectReadModelEventOptions } from '../schemas/eventSchemaDeclarations.js';
+import { getPublishingSequenceFor } from '../sinks/publishToDecorator.js';
 
 /** Resolves every discovered schema before any registration can reach the Kernel. */
 export function validateArtifactSchemas(artifacts: IClientArtifactsProvider): void {
@@ -22,6 +24,12 @@ export function validateArtifactSchemas(artifacts: IClientArtifactsProvider): vo
 
     for (const type of artifacts.readModels) {
         try {
+            const event = getPublishingSequenceFor(type) !== undefined && getEventTypeMetadata(type);
+            if (event) {
+                void event.schema;
+                continue;
+            }
+            rejectReadModelEventOptions(type);
             const metadata = getReadModelMetadata(type);
             if (metadata) {
                 void metadata.schema;

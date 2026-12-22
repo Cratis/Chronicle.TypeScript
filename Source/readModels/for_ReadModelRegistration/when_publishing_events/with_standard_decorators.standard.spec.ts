@@ -12,6 +12,7 @@ import * as events from '../../../events/index.js';
 import { Projections } from '../../../projections/Projections.js';
 import { reducer } from '../../../reducers/reducer.js';
 import { Reducers } from '../../../reducers/Reducers.js';
+import { jsonSchemaProperty } from '../../../schemas/index.js';
 import * as sinks from '../../../sinks/index.js';
 
 @events.eventType()
@@ -65,7 +66,7 @@ describe('when projections and reducers publish events instead of storing read m
         @events.publicEvent
         @events.eventType()
         class OrderTotalPublished {
-            @field(Number) total = 0;
+            @field(Number) @jsonSchemaProperty({ nullable: true, default: 0 }) total = 0;
         }
         @events.eventType()
         @sinks.publishTo('sales-audit')
@@ -85,6 +86,8 @@ describe('when projections and reducers publish events instead of storing read m
             reducers.dispose();
         }
 
+        const schema = JSON.parse(registerMany.mock.calls[0][0].ReadModels[0].Schema!);
+        expect(schema.properties.total).toEqual({ type: 'number', format: '?' });
         expect(registerMany.mock.calls.flatMap(([request]) => request.ReadModels).map(model => [model.ObserverType, model.Sink])).toEqual([
             [ReadModelObserverType.Projection, expect.objectContaining({ TypeId: 'EventSequence', EventSequence: {
                 EventType: { Id: 'OrderTotalPublished', Generation: 1, Tombstone: false }, EventSequence: 'outbox', IsPublic: true
@@ -93,6 +96,25 @@ describe('when projections and reducers publish events instead of storing read m
                 EventType: { Id: 'OrderTotalAudited', Generation: 1, Tombstone: false }, EventSequence: 'sales-audit', IsPublic: false
             } })]
         ]);
+    });
+
+    it('should ignore nested event options in a read model but reject options on the root, including inherited ones', async () => {
+        class Amount {
+            @field(Number) @jsonSchemaProperty({ nullable: true, default: 0 }) value = 0;
+        }
+        class SharedAmount {
+            @field(Number) total = 0;
+            @field(Amount) amount = new Amount();
+        }
+        class InvalidReadModel extends Amount {
+            @field(Number) total = 0;
+        }
+        const { projections, registerMany } = context([]);
+        await registerProjection(projections, SharedAmount);
+        const schema = JSON.parse(registerMany.mock.calls[0][0].ReadModels[0].Schema!);
+        expect(schema.properties.amount.properties.value).toEqual({ type: 'number' });
+        await expect(registerProjection(projections, InvalidReadModel)).rejects.toThrow(/InvalidReadModel\.value/);
+        expect(registerMany).toHaveBeenCalledTimes(1);
     });
 
     it('should keep the configured sink when an event type has not opted into publishing', async () => {

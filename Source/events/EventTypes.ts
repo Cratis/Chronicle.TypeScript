@@ -10,7 +10,7 @@ import { getPublishingSequenceFor } from '../sinks/publishToDecorator.js';
 import { EventTypeId } from './EventTypeId.js';
 import { IEventTypes } from './IEventTypes.js';
 import { getEventStoreFor } from './eventStoreDecorator.js';
-import { getEventTypeMetadata, getEventTypeJsonSchemaFor } from './eventTypeDecorator.js';
+import { getEventTypeMetadata, getEventTypeSchemaRegistration } from './eventTypeDecorator.js';
 import { isPublicEventType } from './publicEventDecorator.js';
 import { EventMigrationBuilder } from './migrations/EventMigrationBuilder.js';
 import { EventTypeMigrators } from './migrations/EventTypeMigrators.js';
@@ -104,17 +104,22 @@ export class EventTypes implements IEventTypes {
                     return 0;
                 });
             const latest = sorted[sorted.length - 1];
+            const generations = sorted.map(({ type, metadata }) => {
+                const { schema, propertyDefaults } = getEventTypeSchemaRegistration(type);
+                return {
+                    Generation: metadata.eventType.generation.value,
+                    Schema: schema,
+                    ...(Object.keys(propertyDefaults).length ? { PropertyDefaults: propertyDefaults } : {})
+                };
+            });
             const registration = {
                 Type: {
                     Id: latest.metadata.eventType.id.value,
                     Generation: latest.metadata.eventType.generation.value,
                     Tombstone: latest.metadata.eventType.tombstone
                 },
-                Schema: JSON.stringify(getEventTypeJsonSchemaFor(latest.type)),
-                Generations: sorted.map(({ type, metadata }) => ({
-                    Generation: metadata.eventType.generation.value,
-                    Schema: JSON.stringify(getEventTypeJsonSchemaFor(type))
-                })),
+                Schema: generations[generations.length - 1].Schema,
+                Generations: generations,
                 Migrations: [] as {
                     FromGeneration: number;
                     ToGeneration: number;

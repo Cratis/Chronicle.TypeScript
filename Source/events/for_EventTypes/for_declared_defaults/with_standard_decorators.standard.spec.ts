@@ -1,0 +1,105 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import { ConceptAs, field, Guid, type Constructor } from '@cratis/fundamentals';
+import { describe, expect, it } from 'vitest';
+import { pii } from '../../../compliance/index.js';
+import { encrypted } from '../../../confidentiality/index.js';
+import { jsonSchemaProperty, type JsonSchemaPropertyOptions } from '../../../schemas/index.js';
+import { eventType, getEventTypeJsonSchemaFor } from '../../eventTypeDecorator.js';
+import { registrationFor } from './registration.js';
+
+const guid = Guid.parse('4e1142a4-1aff-4204-a117-8f0ab7a8fa00');
+const date = new Date('2025-02-01T12:00:00.000Z');
+class Quantity extends ConceptAs<number> { static readonly valueType = Number; }
+
+class Address {
+    @field(String) @jsonSchemaProperty({ default: 'Main' }) street = 'Main';
+}
+class Line {
+    @field(Quantity) @jsonSchemaProperty({ default: new Quantity(2) }) ['unit/~'] = new Quantity(2);
+}
+
+@eventType('order', 1)
+class OldOrder {
+    @field(String) @jsonSchemaProperty() name = '';
+}
+
+@eventType('order', 2)
+class Order {
+    @field(Number) @jsonSchemaProperty({ nullable: true, default: 0 }) discount?: number | null;
+    @field(Guid) @jsonSchemaProperty({ nullable: true, default: guid }) orderId = guid;
+    @field(Date) @jsonSchemaProperty({ default: date }) orderedAt = date;
+    @field(Address) @jsonSchemaProperty({ default: new Address() }) address = new Address();
+    @field(Array, { genericArguments: [Line] }) @jsonSchemaProperty({ default: [new Line()] }) lines = [new Line()];
+    @field(String) @pii() @jsonSchemaProperty({ default: 'redacted' }) customer = '';
+    @field(String) @encrypted() @jsonSchemaProperty({ default: 'redacted' }) code = '';
+}
+
+const cyclic: object[] = [];
+cyclic.push(cyclic);
+
+describe('when registering declared event defaults', () => {
+    it('should send the same schema text without options', async () => {
+        const { Schema, Generations } = await registrationFor(OldOrder).send();
+        const expected = '{"$schema":"https://json-schema.org/draft/2020-12/schema","title":"OldOrder","type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false}';
+        expect(Schema).toBe(expected);
+        expect(Generations).toEqual([{ Generation: 1, Schema: expected }]);
+    });
+
+    it('should send markers on the wire only and encoded defaults at their generation and schema paths', async () => {
+        const { Schema, Generations } = await registrationFor(OldOrder, Order).send();
+        const original = getEventTypeJsonSchemaFor(Order);
+        expect(JSON.parse(Schema!)).toEqual({
+            ...original,
+            properties: {
+                ...original.properties,
+                discount: { type: 'number', format: '?' },
+                orderId: { type: 'string', format: 'guid?' }
+            }
+        });
+        expect(original.properties?.discount.format).toBeUndefined();
+        expect(original.properties?.orderId.format).toBe('guid');
+        expect(Generations[0]).not.toHaveProperty('PropertyDefaults');
+        expect(Generations[1]).toEqual({ Generation: 2, Schema, PropertyDefaults: {
+            '/properties/discount': '0',
+            '/properties/orderId': JSON.stringify(guid.toString()),
+            '/properties/orderedAt': '"2025-02-01T12:00:00.000Z"',
+            '/properties/address': '{"street":"Main"}',
+            '/properties/address/properties/street': '"Main"',
+            '/properties/lines': '[{"unit/~":2}]',
+            '/properties/lines/items/properties/unit~1~0': '2',
+            '/properties/customer': '"redacted"',
+            '/properties/code': '"redacted"'
+        } });
+    });
+
+    it.each([
+        ['null', String, null, 'nullable'],
+        ['undefined', String, undefined, 'nullable'],
+        ['function', String, () => 'secret', 'JSON'],
+        ['symbol', String, Symbol('secret'), 'JSON'],
+        ['bigint', Number, 1n, 'JSON'],
+        ['NaN', Number, NaN, 'JSON'],
+        ['infinity', Number, Infinity, 'JSON'],
+        ['cycle', Array, cyclic, 'JSON'],
+        ['wrong primitive', Number, 'secret', 'declared type'],
+        ['wrong Guid', Guid, 'secret', 'declared type'],
+        ['wrong Date', Date, 'secret', 'declared type'],
+        ['wrong concept', Quantity, 'secret', 'declared type'],
+        ['wrong nested object', Address, { street: 1 }, 'declared type'],
+        ['wrong list item', Array, ['secret'], 'declared type'],
+        ['unresolved type', undefined, 'secret', 'type']
+    ] as const)('should reject %s before sending a request', async (_name, type, value, reason) => {
+        const memberType = type === Array ? field(Array, { genericArguments: [Number] }) : type ? field(type as Constructor) : undefined;
+        @eventType()
+        class Invalid {
+            @(memberType ?? jsonSchemaProperty())
+            @jsonSchemaProperty({ default: value } as JsonSchemaPropertyOptions)
+            value: unknown;
+        }
+        const { register, send } = registrationFor(Invalid);
+        await expect(send()).rejects.toThrow(new RegExp(`^(?!.*secret).*Invalid\\.value.*${reason}`));
+        expect(register).not.toHaveBeenCalled();
+    });
+});

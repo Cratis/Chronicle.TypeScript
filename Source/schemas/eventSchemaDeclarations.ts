@@ -1,0 +1,120 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import type { JsonSchema } from './JsonSchema.js';
+import { encodeEventPropertyDefault } from './eventPropertyDefault.js';
+import { declaredEventPropertyOptions, type JsonSchemaPropertyOptions } from './jsonSchemaProperty.js';
+import { elidedSchemaItems } from './JsonSchemaGenerator.js';
+import { schemaDeclaredTypes } from './schemaDeclaredTypes.js';
+
+interface EventSchemaDeclarations {
+    schema: JsonSchema;
+    propertyDefaults: Record<string, string>;
+}
+
+const registeredSchemas = new WeakMap<JsonSchema, EventSchemaDeclarations>();
+
+/** Builds the event wire schema without marking the SDK's structural schema. */
+export function eventSchemaDeclarations(schema: JsonSchema): EventSchemaDeclarations {
+    const cached = registeredSchemas.get(schema);
+    if (cached) return cached;
+
+    const result = { schema: structuredClone(schema), propertyDefaults: {} };
+    applyDeclarations(schema, result.schema, '', result.propertyDefaults);
+    registeredSchemas.set(schema, result);
+    return result;
+}
+
+/** Event declarations on a nested value class do not apply to its read-model use. */
+export function rejectReadModelEventOptions(type: Function): void {
+    const [first] = declaredEventPropertyOptions(type);
+    if (first) throw new TypeError(`${type.name}.${first[0]}: nullable and default are only supported for event members.`);
+}
+
+function applyDeclarations(original: JsonSchema, wire: JsonSchema, path: string, defaults: Record<string, string>): void {
+    const elided = elidedSchemaItems.get(original);
+    const hidden = elided && declaredEventPropertyOptions(elided.type)[0];
+    if (hidden) throw new TypeError(`${elided.type.name}.${hidden[0]}: the list item member is not represented in the event schema.`);
+
+    const type = schemaDeclaredTypes.get(original);
+    if (type) {
+        for (const [member, options] of declaredEventPropertyOptions(type)) {
+            const pointer = `${path}/properties/${escapePointerToken(member)}`;
+            const value = applyMemberDeclaration(type, member, options, original.properties, wire.properties);
+            if (value !== undefined) defaults[pointer] = value;
+        }
+    }
+
+    for (const [member, property] of Object.entries(original.properties ?? {})) {
+        applyDeclarations(property, wire.properties![member], `${path}/properties/${escapePointerToken(member)}`, defaults);
+    }
+    if (original.items) applyDeclarations(original.items, wire.items!, `${path}/items`, defaults);
+}
+
+function applyMemberDeclaration(
+    type: Function,
+    member: string,
+    options: JsonSchemaPropertyOptions,
+    original?: Record<string, JsonSchema>,
+    wire?: Record<string, JsonSchema>
+): string | undefined {
+    const name = `${type.name}.${member}`;
+    if (!original || !Object.hasOwn(original, member)) {
+        throw new TypeError(`${name}: the member has no resolved type in the event schema.`);
+    }
+    const property = original[member];
+    const format = property.format ?? '';
+    if (options.nullable && !format.endsWith('?')) wire![member].format = `${format}?`;
+    if (!Object.hasOwn(options, 'default')) return undefined;
+
+    const json = encodeEventPropertyDefault(type, member, options.default);
+    if (!fitsSchema(JSON.parse(json), property)) {
+        throw new TypeError(`${name}: the default does not fit the member's declared type.`);
+    }
+    return json;
+}
+
+function escapePointerToken(member: string): string {
+    return member.replaceAll('~', '~0').replaceAll('/', '~1');
+}
+
+function fitsSchema(value: unknown, schema: JsonSchema): boolean {
+    switch (schema.type) {
+        case 'array': return fitsArraySchema(value, schema);
+        case 'object': return isObject(value) && fitsObjectSchema(value, schema);
+        case 'string': return typeof value === 'string' && fitsStringFormat(value, schema.format);
+        case 'integer': return Number.isInteger(value);
+        case 'number': return Number.isFinite(value);
+        case 'boolean': return typeof value === 'boolean';
+        default: return false;
+    }
+}
+
+function fitsArraySchema(value: unknown, schema: JsonSchema): boolean {
+    if (!Array.isArray(value)) return false;
+    const items = elidedSchemaItems.get(schema)?.resolve() ?? schema.items;
+    return !items || value.every(item => fitsSchema(item, items));
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function fitsObjectSchema(value: Record<string, unknown>, schema: JsonSchema): boolean {
+    const properties = schema.properties;
+    if (!properties) return true;
+
+    const type = schemaDeclaredTypes.get(schema);
+    const nullable = new Set(type ? declaredEventPropertyOptions(type).filter(([, option]) => option.nullable).map(([name]) => name) : []);
+    if (schema.required?.some(name => !nullable.has(name) && !Object.hasOwn(value, name))) return false;
+    return Object.entries(value).every(([name, entry]) => {
+        if (!Object.hasOwn(properties, name)) return schema.additionalProperties !== false;
+        return entry === null ? nullable.has(name) : fitsSchema(entry, properties[name]);
+    });
+}
+
+function fitsStringFormat(value: string, format?: string): boolean {
+    if (format === 'guid') return /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(value);
+    if (format === 'date-time') return /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/i.test(value) && Number.isFinite(Date.parse(value));
+    return true;
+}

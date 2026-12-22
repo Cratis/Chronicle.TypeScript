@@ -4,6 +4,7 @@
 import 'reflect-metadata';
 import { conceptAsTypeKey, Constructor, Fields, Guid, typeKeyOf } from '@cratis/fundamentals';
 import { ComplianceSchemaMetadata, JsonSchema, SecuritySchemaMetadata } from './JsonSchema.js';
+import { schemaDeclaredTypes } from './schemaDeclaredTypes.js';
 import { TypeIntrospector } from '../types/index.js';
 import { conceptValueType } from '../types/conceptValueType.js';
 import { getChildrenFromMetadata } from '../projections/modelBound/childrenFrom.js';
@@ -13,6 +14,9 @@ import { ComplianceMetadataResolver } from '../compliance/ComplianceMetadataReso
 import { SecurityMetadata } from '../confidentiality/SecurityMetadata.js';
 import { SecurityMetadataResolver } from '../confidentiality/SecurityMetadataResolver.js';
 import { PIIAndEncryptedCombinedNotSupported } from '../confidentiality/PIIAndEncryptedCombinedNotSupported.js';
+
+/** List item types omitted by the legacy schema, available for validating event options. */
+export const elidedSchemaItems = new WeakMap<JsonSchema, { type: Function; resolve: () => JsonSchema }>();
 
 /**
  * Generates JSON schemas for class constructors using reflection metadata.
@@ -88,15 +92,14 @@ export class JsonSchemaGenerator {
 
         // Legacy decorators retain the minimal schema fallback for members with no
         // runtime type metadata. Standard decorators reject unresolved types above.
-        if (Object.keys(schemaProperties).length === 0) {
-            return this.createEmptySchema(target.name);
-        }
-
-        return {
+        const names = Object.keys(schemaProperties);
+        const schema = names.length === 0 ? this.createEmptySchema(target.name) : {
             ...this.createEmptySchema(target.name),
             properties: schemaProperties,
-            required: Object.keys(schemaProperties),
+            required: names,
         };
+        schemaDeclaredTypes.set(schema, target);
+        return schema;
     }
 
     private static mapRuntimeTypeToSchema(runtimeType: Function | undefined, declaringType?: Function, propertyName?: string, requireResolvedTypes = false): JsonSchema {
@@ -176,7 +179,7 @@ export class JsonSchemaGenerator {
         }
 
         const childrenMetadata = declaringType && propertyName ? getChildrenFromMetadata(declaringType.prototype, propertyName) : [];
-        if (!requireResolvedTypes && !childrenMetadata.length) return { type: 'array', items: { type: 'object' } }; // Legacy schema compatibility outside children.
+        if (!requireResolvedTypes && !childrenMetadata.length) return this.elideArrayElementType(elementType); // Legacy schema compatibility outside children.
         const items = this.mapRuntimeTypeToSchema(elementType, undefined, undefined, requireResolvedTypes);
         if (!requireResolvedTypes && childrenMetadata.length) {
             // Match buildChildrenEntry's identifier discovery, including members whose types are unresolved.
@@ -186,10 +189,16 @@ export class JsonSchemaGenerator {
                 members.find(name => name.toLowerCase() === 'id') ??
                 (eventKey !== undefined ? members.find(name => name.toLowerCase() === eventKey.toLowerCase()) : undefined) ?? '$eventSourceId';
             if (!items.properties || !Object.hasOwn(items.properties, identifiedBy)) {
-                return { type: 'array', items: { type: 'object' } };
+                return this.elideArrayElementType(elementType);
             }
         }
         return { type: 'array', items };
+    }
+
+    private static elideArrayElementType(elementType: Function): JsonSchema {
+        const schema: JsonSchema = { type: 'array', items: { type: 'object' } };
+        elidedSchemaItems.set(schema, { type: elementType, resolve: () => this.mapRuntimeTypeToSchema(elementType) });
+        return schema;
     }
 
     /**

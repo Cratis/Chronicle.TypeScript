@@ -14,6 +14,30 @@ If you need to distinguish an event from an arbitrary command response, call `is
 
 Once the type is registered, [append an instance to the event log](./event-log.md) and check the append result. Registration describes what Chronicle can store; it is not evidence that an event was accepted. [Events and event logs](/chronicle/events/) explains where those instances live. When the event's shape needs to change, follow [Event evolution](/chronicle/understanding-event-evolution/) for naming, generations, and schema changes rather than treating a new class definition as a migration.
 
+## Add a member without a new generation
+
+Starting with Chronicle **19.268.0**, when you add a non-nullable text, object, or list member to an existing event generation, declare a default or use a new generation. A nullable member can be added without a default. Use `@jsonSchemaProperty({ nullable: true })` to declare nullability; TypeScript's `?` and `| null` are not available to the kernel at runtime. Declaring both `nullable` and `default` is allowed.
+
+```typescript
+import { eventType, jsonSchemaProperty } from '@cratis/chronicle';
+import { field } from '@cratis/fundamentals';
+
+@eventType('invoice-issued')
+class InvoiceIssued {
+    @field(String) invoiceId = '';
+    @field(String) @jsonSchemaProperty({ nullable: true }) note?: string | null;
+    @field(String) @jsonSchemaProperty({ default: 'NOK' }) currency = 'NOK';
+}
+```
+
+The option supplies the default for older events that lack the added member. The initializer supplies it for new instances in TypeScript. Write the same default in both places; the client cannot check that they match. If a member is already registered without a recorded default, the kernel ignores a default proposed for it. To change a recorded default, use a new generation. The kernel refuses an in-place addition of an `@pii` or `@encrypted` member with a non-null default; use a nullable member or a new generation instead.
+
+### Null values are stored as null
+
+With `nullable: true`, an omitted or null number or boolean stays null instead of becoming `0` or `false`. In a composite unique constraint, a null member no longer contributes a value to the claim. An earlier claim with the old `0` or `false` value does not block a new claim for the otherwise identical combination with null. The upgrade does not rewrite events already stored.
+
+Chronicle **19.226.1** and later tolerate the nullability marker on already registered types. Older kernels refuse it as a changed schema. Event registrations without schema options are unaffected.
+
 ## Public events and the outbox
 
 Use `@publicEvent` to include an event type in the store's public contract. The client registers it with public visibility, as it does any event type declared for an event store with `@eventStore`, matching the .NET client. Other event types register as private. The kernel refuses manual outbox appends of private event types.
