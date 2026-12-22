@@ -62,11 +62,6 @@ describe('when connecting and the TLS setup does not work', () => {
         throw unavailable('the TLS handshake failed');
     };
 
-    /** Leaves an attempt waiting until its channel is closed. */
-    const hang = () => new Promise<void>((_resolve, reject) => {
-        transport.disconnect.mockImplementationOnce(() => reject(new DOMException('Disconnected.', 'AbortError')));
-    });
-
     beforeEach(() => {
         vi.useFakeTimers();
         transport.connect.mockReset();
@@ -95,7 +90,7 @@ describe('when connecting and the TLS setup does not work', () => {
         (outcome === undefined).should.be.true;
         await vi.advanceTimersByTimeAsync(1);
 
-        outcome!.error!.message.should.equal(`Could not establish a TLS connection to Chronicle: ${code}`);
+        outcome!.error!.message.should.equal(`Could not establish a TLS connection to Chronicle or its token endpoint: ${code}`);
         outcome!.error!.cause!.should.equal(failure);
     });
 
@@ -127,9 +122,9 @@ describe('when connecting and the TLS setup does not work', () => {
         outcome!.should.not.have.property('error');
     });
 
-    it('should end an attempt that is still connecting at the timeout', async () => {
+    it('should reject at the timeout when an attempt waits for something that closing the channel does not end', async () => {
         const failure = tlsFailure('CERT_HAS_EXPIRED');
-        transport.connect.mockImplementationOnce(failHandshake(failure)).mockImplementation(hang);
+        transport.connect.mockImplementationOnce(failHandshake(failure)).mockImplementation(() => new Promise(() => {}));
         getEventStores();
         await vi.advanceTimersByTimeAsync(connectTimeout);
         outcome!.at.should.equal(connectTimeout);
@@ -169,6 +164,23 @@ describe('when connecting and the TLS setup does not work', () => {
         (outcome === undefined).should.be.true;
         await vi.advanceTimersByTimeAsync(connectTimeout);
         outcome!.should.have.property('error');
+    });
+
+    it('should accept a connect timeout that is longer than a timer can wait', async () => {
+        client.dispose();
+        client = create(4_294_967_295);
+        transport.connect.mockImplementationOnce(failHandshake(tlsFailure('CERT_HAS_EXPIRED')))
+            .mockImplementation(() => new Promise(resolve => setTimeout(resolve, 5_000)));
+        getEventStores();
+        await vi.advanceTimersByTimeAsync(10_000);
+        outcome!.should.not.have.property('error');
+    });
+
+    it('should keep retrying a server that reports an internal error during the handshake', async () => {
+        transport.connect.mockImplementation(failHandshake(tlsFailure('ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR')));
+        getEventStores();
+        await vi.advanceTimersByTimeAsync(120_000);
+        (outcome === undefined).should.be.true;
     });
 
     it.each([

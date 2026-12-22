@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createSecureServer } from 'node:http2';
 import { createServer } from 'node:http';
-import { connect as connectTcp, type AddressInfo } from 'node:net';
+import { connect as connectTcp, createServer as createTcpServer, type AddressInfo } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TLSSocket } from 'node:tls';
@@ -114,6 +114,25 @@ describe.skipIf(!openSslAvailable)('when connecting a gRPC channel over TLS', ()
         const { code, established, failure } = await connect('localhost', 'addresses', validated('addresses'), { requestCert: true });
         expect(code).toBe(14);
         expect({ established, failure }).toEqual({ established: false, failure: 'ERR_SSL_TLSV13_ALERT_CERTIFICATE_REQUIRED' });
+    });
+
+    it('should close the socket of a handshake the server never answers when the channel closes', async () => {
+        let opened!: () => void;
+        let ended!: () => void;
+        const accepted = new Promise<void>(resolve => { opened = resolve; });
+        const disconnected = new Promise<void>(resolve => { ended = resolve; });
+        const silent = createTcpServer(socket => {
+            socket.on('error', () => {}).on('close', () => ended()).resume();
+            opened();
+        });
+        await new Promise<void>(resolve => silent.listen(0, '127.0.0.1', resolve));
+        const address = `127.0.0.1:${(silent.address() as AddressInfo).port}`;
+        const client = new Client(address, new ChronicleConnectionString(`chronicle://${address}`).createCredentials());
+        client.waitForReady(Date.now() + 5000, () => {});
+        await accepted;
+        client.close();
+        await disconnected;
+        silent.close();
     });
 
     describe('through a proxy', () => {

@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { isIP } from 'node:net';
+import { isIP, type Socket } from 'node:net';
 import type { ChannelCredentials } from '@grpc/grpc-js';
 
 /** The outcome of the latest TLS handshake made with a set of channel credentials. */
@@ -21,11 +21,12 @@ interface TlsConnector {
 const handshakes = new WeakMap<ChannelCredentials, TlsHandshake>();
 
 /**
- * Adapts the TLS connector of gRPC channel credentials in two ways that `@grpc/grpc-js` has no option for:
+ * Adapts the TLS connector of gRPC channel credentials in three ways that `@grpc/grpc-js` has no option for:
  *
  * - An IP address is not sent as the TLS server name, which RFC 6066 does not allow and Node.js 26 refuses. The
  *   certificate is still verified: against the target name override when there is one, and otherwise against the host.
  * - The outcome of the handshake is kept for {@link tlsHandshakeOf}, because gRPC reports it only as text.
+ * - A handshake the server never answers ends when the channel closes. Otherwise its socket stays open.
  * @param credentials - The credentials to adapt.
  * @returns The same credentials.
  */
@@ -40,10 +41,16 @@ export function adaptTlsConnector(credentials: ChannelCredentials): ChannelCrede
         const connector = createSecureConnector.apply(credentials, args);
         const options = (connector as TlsConnector).connectionOptions;
         if (options?.servername && isIP(options.servername) !== 0) delete options.servername;
-        const connect = connector.connect;
+        const { connect, destroy } = connector;
+        const pending = new Set<Socket>();
+        connector.destroy = () => {
+            pending.forEach(socket => socket.destroy());
+            destroy.call(connector);
+        };
         connector.connect = async socket => {
+            pending.add(socket);
             try {
-                const connection = await connect.call(connector, socket);
+                const connection = await Promise.race([connect.call(connector, socket), closed(socket)]);
                 Object.assign(handshake, { established: true, failure: undefined });
                 // With TLS 1.3 a server refuses a client certificate only after the client has completed its handshake.
                 connection.socket.once('error', error => {
@@ -53,6 +60,8 @@ export function adaptTlsConnector(credentials: ChannelCredentials): ChannelCrede
             } catch (error) {
                 failed(error);
                 throw error;
+            } finally {
+                pending.delete(socket);
             }
         };
         return connector;
@@ -67,6 +76,12 @@ export function adaptTlsConnector(credentials: ChannelCredentials): ChannelCrede
  */
 export function tlsHandshakeOf(credentials: ChannelCredentials): TlsHandshake | undefined {
     return handshakes.get(credentials);
+}
+
+/** Rejects when the socket closes. An error that closes it is reported first. */
+function closed(socket: Socket): Promise<never> {
+    return new Promise((_resolve, reject) => socket.once('close',
+        () => setImmediate(() => reject(new Error('The connection closed during the TLS handshake.')))));
 }
 
 function isTlsAlert(error: unknown): boolean {

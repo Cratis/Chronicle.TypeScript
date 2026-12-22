@@ -420,6 +420,8 @@ export class ChronicleConnection implements ChronicleServices {
 
     private async createClients(signal: AbortSignal): Promise<void> {
         const build = ++this._latestBuild;
+        // A failure to find or select a server is not a failure of the previous channel's handshake.
+        this._tlsHandshake = undefined;
         // The client decides every resend itself: a resolver-supplied service config could otherwise enable a
         // retry policy that resends an append the kernel already committed, storing it twice.
         const channelOptions: ChannelOptions = {

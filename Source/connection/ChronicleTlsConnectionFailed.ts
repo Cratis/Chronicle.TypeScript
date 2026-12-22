@@ -10,7 +10,7 @@ export class ChronicleTlsConnectionFailed extends Error {
      * @param cause - The TLS failure of the last connection attempt. The message holds only its code.
      */
     constructor(cause: TlsFailure) {
-        super(`Could not establish a TLS connection to Chronicle: ${cause.code}`, { cause });
+        super(`Could not establish a TLS connection to Chronicle or its token endpoint: ${cause.code}`, { cause });
         this.name = 'ChronicleTlsConnectionFailed';
     }
 }
