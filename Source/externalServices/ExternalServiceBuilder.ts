@@ -1,10 +1,12 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { readFileSync } from 'node:fs';
 import {
     type ExternalServiceDefinition,
     type ExternalServiceEndpoint,
     ExternalServiceEndpointType,
+    GrpcSchemaSource,
     type OneOfBasicAuthorizationBearerTokenAuthorizationOAuthAuthorization
 } from '@cratis/chronicle.contracts';
 import type { DatabaseSettings } from './DatabaseSettings.js';
@@ -28,6 +30,7 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
     private _database = '';
     private _username = '';
     private _password = '';
+    private _grpcDescriptorSet: Buffer | undefined;
 
     /** @inheritdoc */
     http(url: string): IExternalServiceBuilder {
@@ -40,6 +43,27 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
     grpc(url: string): IExternalServiceBuilder {
         this._type = grpcEndpointType;
         this._url = url;
+        return this;
+    }
+
+    /** @inheritdoc */
+    withGrpcDescriptorSet(descriptorSet: Uint8Array): IExternalServiceBuilder {
+        if (descriptorSet.length === 0) {
+            throw new Error('A gRPC descriptor set cannot be empty.');
+        }
+
+        this._grpcDescriptorSet = Buffer.from(descriptorSet);
+        return this;
+    }
+
+    /** @inheritdoc */
+    withGrpcDescriptorSetFile(path: string): IExternalServiceBuilder {
+        return this.withGrpcDescriptorSet(readFileSync(path));
+    }
+
+    /** @inheritdoc */
+    withGrpcReflection(): IExternalServiceBuilder {
+        this._grpcDescriptorSet = undefined;
         return this;
     }
 
@@ -100,9 +124,14 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
      * @param id - The identifier of the external service.
      * @param name - The human-readable name of the external service.
      * @returns The built external service definition.
+     * @throws {Error} A gRPC descriptor set was given to an endpoint that is not gRPC.
      */
     build(id: string, name: string): ExternalServiceDefinition {
-        const endpoint: ExternalServiceEndpoint = { Type: this._type, Http: undefined, Database: undefined };
+        if (this._grpcDescriptorSet !== undefined && this._type !== grpcEndpointType) {
+            throw new Error(`The external service '${name}' has a gRPC descriptor set, but it is not a gRPC endpoint.`);
+        }
+
+        const endpoint: ExternalServiceEndpoint = { Type: this._type, Http: undefined, Database: undefined, Schema: undefined };
 
         if (this._type === ExternalServiceEndpointType.Http || this._type === grpcEndpointType) {
             endpoint.Http = {
@@ -110,6 +139,10 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
                 Authorization: this._authorization,
                 Headers: Object.fromEntries(this._headers)
             };
+
+            if (this._grpcDescriptorSet !== undefined) {
+                endpoint.Schema = { Source: GrpcSchemaSource.Descriptor, FileDescriptorSet: this._grpcDescriptorSet };
+            }
         } else {
             endpoint.Database = {
                 Host: this._host,
