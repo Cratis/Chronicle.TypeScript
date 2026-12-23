@@ -26,7 +26,7 @@ export interface IExternalServiceBuilder {
      * Describes the messages of a gRPC endpoint with a protobuf descriptor set, so the kernel never asks the server for
      * them and the server needs no gRPC reflection. It is a snapshot of the `.proto` the client has: what is registered
      * is what the kernel reads with, so register again when the service changes (a client does on every connection).
-     * Building fails for an endpoint that is not gRPC. Needs Chronicle 19.271.
+     * Building fails for an endpoint that is not gRPC. Needs Chronicle 19.273.
      * @param descriptorSet - A serialized `google.protobuf.FileDescriptorSet` of the service and every file it imports,
      * as `protoc --descriptor_set_out=spectrum.desc --include_imports spectrum.proto` writes it. It cannot be empty.
      * @returns The builder for chaining.

@@ -68,7 +68,7 @@ await eventStore.externalServices.register('Spectrum', builder => builder
     .withBearerToken(token));
 ```
 
-What the client registers is what the kernel reads with, so register again when the service changes (a client does on every connection). `withGrpcDescriptorSet(bytes)` takes the bytes and `withGrpcReflection()` goes back to the default. Descriptor sets need Chronicle 19.271.
+What the client registers is what the kernel reads with, so register again when the service changes (a client does on every connection). `withGrpcDescriptorSet(bytes)` takes the bytes and `withGrpcReflection()` goes back to the default. Descriptor sets need Chronicle 19.273.
 
 A kernel without gRPC external services refuses the endpoint type.
 
