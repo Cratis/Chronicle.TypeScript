@@ -33,8 +33,11 @@ export function jsonSchemaProperty(options?: JsonSchemaPropertyOptions): Chronic
     return decorateProperty((target: object, propertyKey: string | symbol) => {
         const type = target.constructor;
         const member = propertyKey.toString();
-        TypeIntrospector.trackProperty(type, member);
-        if (!options || (!Object.hasOwn(options, 'nullable') && !Object.hasOwn(options, 'default'))) return;
+        if (!options || (!Object.hasOwn(options, 'nullable') && !Object.hasOwn(options, 'default'))) {
+            TypeIntrospector.trackProperty(type, member);
+            return;
+        }
+        TypeIntrospector.trackPropertyInPlace(type, member);
 
         // The standard transform gives us a metadata object rather than the owning constructor.
         // Validate at schema resolution in that case, when the class name is available.

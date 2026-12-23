@@ -34,6 +34,8 @@ class InvoiceIssued {
 
 The option supplies the default for older events that lack the added member. The initializer supplies it for new instances in TypeScript. Write the same default in both places; the client cannot check that they match. If a member is already registered without a recorded default, the kernel ignores a default proposed for it. To change a recorded default, use a new generation. The kernel refuses an in-place addition of an `@pii` or `@encrypted` member with a non-null default; use a nullable member or a new generation instead.
 
+Keep the members that are already registered in the same order. The kernel compares the order of required members and refuses the registration when it changes. Adding `nullable` or `default` to a member declared with `@field` keeps its place. If the member already has `@jsonSchemaProperty()` without options, keep that decorator and add a second one with the options; replacing it can move the member.
+
 Kernels before **19.268.0** ignore `default`. When they read older events that lack the member, they return those events without it.
 
 Use these options only on event members. Declaring them on a read model class, including inherited members, causes registration to fail. If an event and a read model share a nested class, its options apply to the event but are ignored in the read model.

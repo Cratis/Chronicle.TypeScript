@@ -57,6 +57,24 @@ describe('when registering declared event defaults', () => {
         expect(Generations).toEqual([{ Generation: 1, Schema: expected }]);
     });
 
+    it('should keep the member order of a schema when options are added to an existing member', async () => {
+        const required = async (type: Constructor) => JSON.parse((await registrationFor(type).send()).Schema!).required;
+        @eventType('order')
+        class Before {
+            @field(String) name = '';
+            @field(Number) discount?: number | null;
+            @field(String) @pii() customer = '';
+        }
+        @eventType('order')
+        class After {
+            @field(String) name = '';
+            @field(Number) @jsonSchemaProperty({ nullable: true }) discount?: number | null;
+            @field(String) @pii() @jsonSchemaProperty({ default: 'redacted' }) customer = '';
+        }
+        expect(await required(Before)).toEqual(['customer', 'name', 'discount']);
+        expect(await required(After)).toEqual(['customer', 'name', 'discount']);
+    });
+
     it('should send an adjustment made to the public schema after the class was decorated', async () => {
         @eventType()
         class Counted {
