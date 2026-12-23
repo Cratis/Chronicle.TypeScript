@@ -32,8 +32,9 @@ class Line {
 
 @eventType('order', 1)
 class OldOrder {
-    @field(String) @jsonSchemaProperty() name = '';
-    @field(String) note = '';
+    @field(String) @jsonSchemaProperty() name = 'initial name';
+    @field(String) note = 'initial note';
+    @field(String) @jsonSchemaProperty({ nullable: true }) memo: string | null = 'initial memo';
 }
 
 @eventType('order', 2)
@@ -51,16 +52,16 @@ const cyclic: object[] = [];
 cyclic.push(cyclic);
 
 describe('when registering declared event defaults', () => {
-    it('should send the same schema without options', async () => {
+    it('should omit default proposals for initialized members without a default option', async () => {
         const { Schema, Generations } = await registrationFor(OldOrder).send();
         const schema = JSON.parse(Schema!);
         expect(schema).toEqual({
             $schema: 'https://json-schema.org/draft/2020-12/schema', title: 'OldOrder', type: 'object',
-            properties: { name: { type: 'string' }, note: { type: 'string' } },
-            required: ['name', 'note'], additionalProperties: false
+            properties: { name: { type: 'string' }, note: { type: 'string' }, memo: { type: 'string', format: '?' } },
+            required: ['name', 'note', 'memo'], additionalProperties: false
         });
-        expect(Object.keys(schema.properties)).toEqual(['name', 'note']);
-        expect(Generations).toEqual([{ Generation: 1, Schema }]);
+        expect(Object.keys(schema.properties)).toEqual(['name', 'note', 'memo']);
+        expect(Generations).toStrictEqual([{ Generation: 1, Schema }]);
     });
 
     it('should propose the default as it was when it was declared', async () => {
@@ -123,7 +124,9 @@ describe('when registering declared event defaults', () => {
     });
 
     it('should send markers on the wire only and encoded defaults at their generation and schema paths', async () => {
-        const { Schema, Generations } = await registrationFor(OldOrder, Order).send();
+        const { register, send } = registrationFor(OldOrder, Order);
+        const { Schema, Generations } = await send();
+        const firstRegistration = structuredClone(register.mock.calls[0]);
         const original = getEventTypeJsonSchemaFor(Order);
         expect(JSON.parse(Schema!)).toEqual({
             ...original,
@@ -147,6 +150,9 @@ describe('when registering declared event defaults', () => {
             '/properties/customer': '"redacted"',
             '/properties/code': '"redacted"'
         } });
+
+        await send();
+        expect(register.mock.calls[1]).toStrictEqual(firstRegistration);
     });
 
     it.each([
