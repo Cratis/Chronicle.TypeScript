@@ -36,7 +36,11 @@ The option supplies the default for older events that lack the added member. The
 
 Keep the members that are already registered in the same order. The kernel compares the order of required members and refuses the registration when it changes. Adding `nullable` or `default` to a member declared with `@field` keeps its place. If the member already has `@jsonSchemaProperty()` without options, keep that decorator and add a second one with the options; replacing it can move the member.
 
-Kernels before **19.268.0** ignore `default`. When they read older events that lack the member, they return those events without it.
+Kernels before **19.268.0** do not know `default`. What they do depends on the change:
+
+- A new member that is required and not nullable is refused, with or without a default. The registration fails.
+- A new nullable member is accepted, but older events are returned without it. They do not get the default.
+- A default added to a member that is already registered is ignored, and the registration succeeds. Chronicle **19.268.0** and later also ignore it when no default was recorded for that member.
 
 Use these options only on event members. Declaring them on a read model class, including inherited members, causes registration to fail. If an event and a read model share a nested class, its options apply to the event but are ignored in the read model.
 

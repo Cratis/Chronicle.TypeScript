@@ -4,8 +4,8 @@
 import { JsonSerializer } from '@cratis/fundamentals';
 import { TypeIntrospector } from '../types/TypeIntrospector.js';
 import type { JsonSchema } from './JsonSchema.js';
-import { encodeEventPropertyDefault } from './eventPropertyDefault.js';
-import { declaredEventPropertyOptions, type JsonSchemaPropertyOptions } from './jsonSchemaProperty.js';
+import { requireEventPropertyDefault } from './eventPropertyDefault.js';
+import { declaredEventPropertyOptions, type DeclaredEventPropertyOptions } from './jsonSchemaProperty.js';
 import { elidedSchemaItems, getArrayElementType } from './JsonSchemaGenerator.js';
 import { schemaDeclaredTypes } from './schemaDeclaredTypes.js';
 
@@ -30,7 +30,7 @@ export function validateEventSchema(schema: JsonSchema): JsonSchema {
  * The result is not kept: the structural schema is public and can be adjusted until it is registered.
  */
 export function eventSchemaDeclarations(schema: JsonSchema): EventSchemaDeclarations {
-    const result = { schema: structuredClone(schema), propertyDefaults: {} };
+    const result = { schema: JSON.parse(JSON.stringify(schema)) as JsonSchema, propertyDefaults: {} };
     applyDeclarations(schema, result.schema, '', result.propertyDefaults);
     return result;
 }
@@ -55,9 +55,11 @@ function applyDeclarations(original: JsonSchema, wire: JsonSchema, path: string,
     }
 
     for (const [member, property] of Object.entries(original.properties ?? {})) {
-        applyDeclarations(property, wire.properties![member], `${path}/properties/${escapePointerToken(member)}`, defaults);
+        // A user can blank a member of the public schema. JSON has no place for it, so neither has the wire schema.
+        const wireProperty = wire.properties?.[member];
+        if (wireProperty) applyDeclarations(property, wireProperty, `${path}/properties/${escapePointerToken(member)}`, defaults);
     }
-    if (original.items) applyDeclarations(original.items, wire.items!, `${path}/items`, defaults);
+    if (original.items && wire.items) applyDeclarations(original.items, wire.items, `${path}/items`, defaults);
 }
 
 function rejectElidedItemOptions(type: Function, visited: Set<Function>): void {
@@ -68,7 +70,8 @@ function rejectElidedItemOptions(type: Function, visited: Set<Function>): void {
     if (first) throw new TypeError(`${type.name}.${first[0]}: the list item member is not represented in the event schema.`);
 
     // Follow declared types rather than generating a schema for the elided subtree: it can be recursive.
-    for (const [name, memberType] of TypeIntrospector.getMembers(type)) {
+    // Only declarations are read. This runs for every event, and must not construct a class nobody asked to be constructed.
+    for (const [name, memberType] of TypeIntrospector.getDeclaredMembers(type)) {
         const nestedType = !memberType || memberType === Array ? getArrayElementType(type, name) : memberType;
         if (nestedType) rejectElidedItemOptions(nestedType, visited);
     }
@@ -77,7 +80,7 @@ function rejectElidedItemOptions(type: Function, visited: Set<Function>): void {
 function applyMemberDeclaration(
     type: Function,
     member: string,
-    options: JsonSchemaPropertyOptions,
+    options: DeclaredEventPropertyOptions,
     original?: Record<string, JsonSchema>,
     wire?: Record<string, JsonSchema>
 ): string | undefined {
@@ -88,9 +91,9 @@ function applyMemberDeclaration(
     const property = original[member];
     const format = property.format ?? '';
     if (options.nullable && !format.endsWith('?')) wire![member].format = `${format}?`;
-    if (!Object.hasOwn(options, 'default')) return undefined;
+    if (!options.default) return undefined;
 
-    const json = encodeEventPropertyDefault(type, member, options.default);
+    const json = requireEventPropertyDefault(type, member, options.default);
     if (!fitsSchema(JSON.parse(json), property)) {
         throw new TypeError(`${name}: the default does not fit the member's declared type.`);
     }
@@ -102,6 +105,7 @@ function escapePointerToken(member: string): string {
 }
 
 function fitsSchema(value: unknown, schema: JsonSchema): boolean {
+    if (schema.enum && !schema.enum.some(allowed => allowed === value)) return false;
     switch (schema.type) {
         case 'array': return fitsArraySchema(value, schema);
         case 'object': return isObject(value) && fitsObjectSchema(value, schema);

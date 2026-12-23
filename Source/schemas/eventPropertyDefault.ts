@@ -3,11 +3,13 @@
 
 import { JsonSerializer } from '@cratis/fundamentals';
 
+/** A default as it was when it was declared: its JSON, or why it has none. */
+export type EncodedEventPropertyDefault = { readonly json: string } | { readonly problem: string };
+
 /** Encodes one default as the same JSON value an event member would carry. */
-export function encodeEventPropertyDefault(target: Function, member: string, value: unknown): string {
-    const name = `${target.name}.${member}`;
+export function encodeEventPropertyDefault(value: unknown): EncodedEventPropertyDefault {
     if (value === null || value === undefined) {
-        throw new TypeError(`${name}: use nullable instead of a null or undefined default.`);
+        return { problem: 'use nullable instead of a null or undefined default.' };
     }
 
     try {
@@ -15,12 +17,18 @@ export function encodeEventPropertyDefault(target: Function, member: string, val
             // The event serializer handles arrays as member values, not as root instances.
             const encoded = JsonSerializer.serialize({ value });
             const json = encoded.slice('{"value":'.length, -1);
-            if (encoded.startsWith('{"value":') && json !== 'null') return json;
+            if (encoded.startsWith('{"value":') && json !== 'null') return { json };
         }
     } catch {
         // Converter errors may contain the default. Do not include them in the diagnostic.
     }
-    throw new TypeError(`${name}: the default cannot be written as JSON.`);
+    return { problem: 'the default cannot be written as JSON.' };
+}
+
+/** Gets the JSON of a declared default, or throws an error that names its member. */
+export function requireEventPropertyDefault(target: Function, member: string, encoded: EncodedEventPropertyDefault): string {
+    if ('problem' in encoded) throw new TypeError(`${target.name}.${member}: ${encoded.problem}`);
+    return encoded.json;
 }
 
 function isJsonWritable(value: unknown, ancestors: WeakSet<object>): boolean {

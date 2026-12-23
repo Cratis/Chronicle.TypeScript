@@ -72,16 +72,11 @@ export class TypeIntrospector {
         const propertyNames = new Set<string>([
             ...this.getTracked(TRACKED_PROPERTIES_METADATA_KEY, target),
             ...fieldTypes.keys(),
-            ...Object.keys(defaultValues),
-            ...this.getTracked(POSITION_KEEPING_PROPERTIES_METADATA_KEY, target)
+            ...Object.keys(defaultValues)
         ]);
 
         for (const property of propertyNames) {
-            let runtimeType = fieldTypes.get(property);
-            if (!runtimeType || runtimeType === Object) {
-                const reflected = Reflect.getMetadata('design:type', target.prototype, property) as Function | undefined;
-                if (reflected && reflected !== Object) runtimeType = reflected;
-            }
+            let runtimeType = this.getDeclaredType(target, property, fieldTypes);
             if (!runtimeType || runtimeType === Object) {
                 runtimeType = this.getRuntimeTypeFromValue(defaultValues[property]) ?? runtimeType;
             }
@@ -102,7 +97,33 @@ export class TypeIntrospector {
             members.set(parameterName, constructorParameterTypes[index] ?? resolvedType);
         }
 
+        // Last, so that these never move a member found in any other way.
+        for (const property of this.getTracked(POSITION_KEEPING_PROPERTIES_METADATA_KEY, target)) {
+            members.set(property, members.get(property) ?? this.getDeclaredType(target, property, fieldTypes));
+        }
+
         return members;
+    }
+
+    /**
+     * Gets the members declared with decorators and their runtime types, without constructing the class.
+     * @param target - The class constructor to inspect.
+     * @returns A map of member name to runtime type.
+     */
+    static getDeclaredMembers(target: Function): Map<string, Function | undefined> {
+        const fieldTypes = this.getFieldTypes(target);
+        const names = new Set([...this.getTrackedProperties(target), ...fieldTypes.keys()]);
+        return new Map([...names].map(name => [name, this.getDeclaredType(target, name, fieldTypes)]));
+    }
+
+    private static getDeclaredType(target: Function, property: string, fieldTypes: ReadonlyMap<string, Function | undefined>): Function | undefined {
+        const fieldType = fieldTypes.get(property);
+        if (fieldType && fieldType !== Object) {
+            return fieldType;
+        }
+
+        const reflected = Reflect.getMetadata('design:type', target.prototype, property) as Function | undefined;
+        return reflected && reflected !== Object ? reflected : fieldType;
     }
 
     private static track(metadataKey: string, target: Function, propertyName: string): void {

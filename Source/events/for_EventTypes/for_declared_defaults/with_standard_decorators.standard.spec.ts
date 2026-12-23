@@ -33,6 +33,7 @@ class Line {
 @eventType('order', 1)
 class OldOrder {
     @field(String) @jsonSchemaProperty() name = '';
+    @field(String) note = '';
 }
 
 @eventType('order', 2)
@@ -50,11 +51,42 @@ const cyclic: object[] = [];
 cyclic.push(cyclic);
 
 describe('when registering declared event defaults', () => {
-    it('should send the same schema text without options', async () => {
+    it('should send the same schema without options', async () => {
         const { Schema, Generations } = await registrationFor(OldOrder).send();
-        const expected = '{"$schema":"https://json-schema.org/draft/2020-12/schema","title":"OldOrder","type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false}';
-        expect(Schema).toBe(expected);
-        expect(Generations).toEqual([{ Generation: 1, Schema: expected }]);
+        const schema = JSON.parse(Schema!);
+        expect(schema).toEqual({
+            $schema: 'https://json-schema.org/draft/2020-12/schema', title: 'OldOrder', type: 'object',
+            properties: { name: { type: 'string' }, note: { type: 'string' } },
+            required: ['name', 'note'], additionalProperties: false
+        });
+        expect(Object.keys(schema.properties)).toEqual(['name', 'note']);
+        expect(Generations).toEqual([{ Generation: 1, Schema }]);
+    });
+
+    it('should propose the default as it was when it was declared', async () => {
+        const tags = ['new'];
+        @eventType()
+        class Tagged {
+            @field(Array, { genericArguments: [String] }) @jsonSchemaProperty({ default: tags }) tags: string[] = [];
+        }
+        tags.push('changed');
+        const { Generations } = await registrationFor(Tagged).send();
+        expect(Generations[0].PropertyDefaults).toEqual({ '/properties/tags': '["new"]' });
+    });
+
+    it.each([['open', true], ['lost', false]])('should check the default %s against the values the final schema allows', async (value, accepted) => {
+        @eventType()
+        class Limited {
+            @field(String) @jsonSchemaProperty({ default: value }) state = value;
+        }
+        const { register, send } = registrationFor(Limited);
+        getEventTypeJsonSchemaFor(Limited).properties!.state.enum = ['open', 'closed'];
+        if (accepted) {
+            expect((await send()).Generations[0].PropertyDefaults).toEqual({ '/properties/state': '"open"' });
+        } else {
+            await expect(send()).rejects.toThrow(/Limited\.state.*declared type/);
+            expect(register).not.toHaveBeenCalled();
+        }
     });
 
     it('should keep the member order of a schema when options are added to an existing member', async () => {
@@ -82,10 +114,11 @@ describe('when registering declared event defaults', () => {
         }
         const values = { type: 'object', additionalProperties: false, properties: { note: { type: 'string' } } };
         getEventTypeJsonSchemaFor(Counted).properties!.values = values;
+        getEventTypeJsonSchemaFor(Counted).properties!.removed = undefined!;
 
         const { Schema, Generations } = await registrationFor(Counted).send();
 
-        expect(JSON.parse(Schema!).properties.values).toEqual(values);
+        expect(JSON.parse(Schema!).properties).toEqual({ values });
         expect(Generations[0].Schema).toBe(Schema);
     });
 
