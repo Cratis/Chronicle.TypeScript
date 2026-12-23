@@ -18,7 +18,7 @@ When an event property is declared with a class type, Chronicle stores the field
 
 ## Add a member without a new generation
 
-Starting with Chronicle **19.268.0**, when you add a non-nullable text, object, or list member to an existing event generation, declare a default or use a new generation. A nullable member can be added without a default. Use `@jsonSchemaProperty({ nullable: true })` to declare nullability; TypeScript's `?` and `| null` are not available to the kernel at runtime. Declaring both `nullable` and `default` is allowed.
+Use Chronicle **19.270.0** or later for declared defaults. When you add a non-nullable text, object, or list member to an existing event generation, declare a default or use a new generation. A nullable member can be added without a default; older events that lack the member are returned without it and receive no default. Use `@jsonSchemaProperty({ nullable: true })` to declare nullability; TypeScript's `?` and `| null` are not available to the kernel at runtime. Declaring both `nullable` and `default` is allowed.
 
 ```typescript
 import { eventType, jsonSchemaProperty } from '@cratis/chronicle';
@@ -35,6 +35,8 @@ class InvoiceIssued {
 The option supplies the default for older events that lack the added member. The initializer supplies it for new instances in TypeScript. Write the same default in both places; the client cannot check that they match. If a member is already registered without a recorded default, the kernel ignores a default proposed for it. To change a recorded default, use a new generation. The kernel refuses an in-place addition of an `@pii` or `@encrypted` member with a non-null default; use a nullable member or a new generation instead.
 
 Keep the members that are already registered in the same order. The kernel compares the order of required members and refuses the registration when it changes. Adding `nullable` or `default` to a member declared with `@field` keeps its place. If the member already has `@jsonSchemaProperty()` without options, keep that decorator and add a second one with the options; replacing it can move the member.
+
+Chronicle **19.268.0** introduced support for declared defaults, but registering the same fractional default again can fail before **19.270.0**.
 
 Kernels before **19.268.0** do not know `default`. What they do depends on the change:
 

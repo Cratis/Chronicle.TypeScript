@@ -16,7 +16,7 @@
         "publish-version": "node ./publish-version.js"
     },
     "dependencies": {
-        "@cratis/chronicle.contracts": "19.269.0",
+        "@cratis/chronicle.contracts": "19.270.0",
         "glob": "^13.0.6"
     },
     "devDependencies": {

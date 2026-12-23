@@ -78,7 +78,7 @@ jobs:
     # delivery specification asserts.
     services:
       chronicle:
-        image: cratis/chronicle:19.251.0-development
+        image: cratis/chronicle:19.270.0-development
         # Host ports below 32768, where Linux starts taking ports for outgoing connections.
         ports:
           - 15000:35000
@@ -137,6 +137,7 @@ jobs:
         working-directory: ./Source
         env:
           CHRONICLE_INTEGRATION_CONNECTION_STRING: chronicle://chronicle-dev-client:chronicle-dev-secret@localhost:15000
+          CHRONICLE_INTEGRATION_DECLARED_DEFAULTS: '1'
         run: yarn test:integration --exclude '**/when_starting_at_the_tail.integration.spec.ts' --exclude '**/when_pinning_event_generations.integration.spec.ts' --exclude '**/when_subscribing_with_from_all_events.integration.spec.ts'
 
       - name: Start-at-tail specification
