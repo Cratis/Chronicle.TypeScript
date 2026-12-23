@@ -44,7 +44,7 @@ Use these options only on event members. Declaring them on a read model class, i
 
 With `nullable: true`, an omitted or null number or boolean stays null instead of becoming `0` or `false`. In a composite unique constraint, a null member no longer contributes a value to the claim. An earlier claim with the old `0` or `false` value does not block a new claim for the otherwise identical combination with null. The upgrade does not rewrite events already stored.
 
-Chronicle **19.226.1** and later tolerate the nullability marker on already registered types. Older kernels refuse it as a changed schema. Event registrations without schema options are unaffected.
+Chronicle **19.226.1** and later tolerate the nullability marker on already registered types. Older kernels refuse it as a changed schema. The marker stays when you go back to an earlier version of your application, so null values keep being stored as null. Event registrations without schema options are unaffected.
 
 ## Public events and the outbox
 
