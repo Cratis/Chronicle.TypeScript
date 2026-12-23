@@ -95,7 +95,7 @@ async function expectConflictingCurrencyRefused(eventStore: string): Promise<voi
         }
 
         const generations = ensureQuerySuccess('read recorded event type generations',
-            await service.allEventTypeGenerations({ EventStore: eventStore }));
+            await service.allEventTypeGenerations({ EventStore: eventStore, EventTypeId: eventTypeId }));
         const invoice = generations.find(generation => generation.Type?.Id === eventTypeId && generation.Type.Generation === 1);
         expect(JSON.parse(invoice!.Schema).properties.currency.default).toBe('NOK');
     } finally {
@@ -141,11 +141,12 @@ describe.skipIf(!enabled)('when evolving declared event defaults against a kerne
             const { eventLog } = await unmarkedClient.getEventStore(eventStore);
             const [older] = await eventLog.getForEventSourceIdAndEventTypes(oldSource, [UnmarkedInvoiceIssued]);
             expect(older.content).toMatchObject({ invoice: 'older', quantity: 3, currency: 'NOK', taxRate: 0.1 });
+            expect(older.content).not.toHaveProperty('note');
 
             await expectConflictingCurrencyRefused(eventStore);
             // Event-log content is the parsed kernel payload, not a deserialized invoice with initializers.
             const [afterRefusal] = await eventLog.getForEventSourceIdAndEventTypes(oldSource, [UnmarkedInvoiceIssued]);
-            expect(afterRefusal.content).toMatchObject({ invoice: 'older', quantity: 3, currency: 'NOK', taxRate: 0.1 });
+            expect(afterRefusal.content).toStrictEqual(older.content);
         } finally {
             await unmarkedClient.dispose();
         }
