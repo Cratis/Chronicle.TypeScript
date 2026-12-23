@@ -78,9 +78,10 @@ jobs:
     # delivery specification asserts.
     services:
       chronicle:
-        image: cratis/chronicle:19.251.0-development
+        image: cratis/chronicle:19.270.0-development
+        # Host ports below 32768, where Linux starts taking ports for outgoing connections.
         ports:
-          - 35000:35000
+          - 15000:35000
         # The webhook delivery specifications run an HTTP receiver in the job (on the runner host); this lets the
         # kernel reach it as host.docker.internal, the same address Docker Desktop provides locally.
         options: --add-host=host.docker.internal:host-gateway
@@ -88,13 +89,13 @@ jobs:
       chronicle-tail:
         image: cratis/chronicle:19.245.0-development
         ports:
-          - 35001:35000
+          - 15001:35000
       # A kernel that applies child all-event mappings from the child's own All block without copying root mappings
       # into new children (Chronicle 19.78.1 or later), for the from-all-events specification that asserts it.
       chronicle-child-mappings:
         image: cratis/chronicle:19.245.0-development
         ports:
-          - 35002:35000
+          - 15002:35000
 
     steps:
       - name: Checkout code
@@ -124,24 +125,25 @@ jobs:
         run: yarn compile
 
       - name: Wait for the kernel
-        run: timeout 180 bash -c 'until curl -skf https://localhost:35000/health > /dev/null; do sleep 2; done'
+        run: timeout 180 bash -c 'until curl -skf https://localhost:15000/health > /dev/null; do sleep 2; done'
 
       - name: Wait for the kernel that honors StartAtTail
-        run: timeout 180 bash -c 'until curl -skf https://localhost:35001/health > /dev/null; do sleep 2; done'
+        run: timeout 180 bash -c 'until curl -skf https://localhost:15001/health > /dev/null; do sleep 2; done'
 
       - name: Wait for the kernel that owns child all-event mappings
-        run: timeout 180 bash -c 'until curl -skf https://localhost:35002/health > /dev/null; do sleep 2; done'
+        run: timeout 180 bash -c 'until curl -skf https://localhost:15002/health > /dev/null; do sleep 2; done'
 
       - name: Kernel-backed specifications
         working-directory: ./Source
         env:
-          CHRONICLE_INTEGRATION_CONNECTION_STRING: chronicle://chronicle-dev-client:chronicle-dev-secret@localhost:35000
+          CHRONICLE_INTEGRATION_CONNECTION_STRING: chronicle://chronicle-dev-client:chronicle-dev-secret@localhost:15000
+          CHRONICLE_INTEGRATION_DECLARED_DEFAULTS: '1'
         run: yarn test:integration --exclude '**/when_starting_at_the_tail.integration.spec.ts' --exclude '**/when_pinning_event_generations.integration.spec.ts' --exclude '**/when_subscribing_with_from_all_events.integration.spec.ts'
 
       - name: Start-at-tail specification
         working-directory: ./Source
         env: &chronicle-tail-connection
-          CHRONICLE_INTEGRATION_CONNECTION_STRING: chronicle://chronicle-dev-client:chronicle-dev-secret@localhost:35001
+          CHRONICLE_INTEGRATION_CONNECTION_STRING: chronicle://chronicle-dev-client:chronicle-dev-secret@localhost:15001
         run: yarn test:integration reactors/for_Reactors/against_a_kernel/when_starting_at_the_tail
 
       - name: Pinned generation-delivery specification
@@ -152,5 +154,5 @@ jobs:
       - name: Child all-event mapping specification
         working-directory: ./Source
         env:
-          CHRONICLE_INTEGRATION_CONNECTION_STRING: chronicle://chronicle-dev-client:chronicle-dev-secret@localhost:35002
+          CHRONICLE_INTEGRATION_CONNECTION_STRING: chronicle://chronicle-dev-client:chronicle-dev-secret@localhost:15002
         run: yarn test:integration projections/for_ProjectionDefinitionCompiler/against_a_kernel/when_subscribing_with_from_all_events

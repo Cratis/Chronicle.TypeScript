@@ -15,6 +15,26 @@ import { SecurityMetadata } from '../confidentiality/SecurityMetadata.js';
 import { SecurityMetadataResolver } from '../confidentiality/SecurityMetadataResolver.js';
 import { PIIAndEncryptedCombinedNotSupported } from '../confidentiality/PIIAndEncryptedCombinedNotSupported.js';
 
+/** List item types omitted by the legacy schema, available for validating event options. */
+export const elidedSchemaItems = new WeakMap<JsonSchema, { type: Function; resolve: () => JsonSchema }>();
+
+/**
+ * Resolves the element type from an explicit `@childrenFrom` child type, then from
+ * `@field(Array, { genericArguments: [...] })`. TypeScript erases generic type arguments
+ * at runtime, so an explicit declaration is needed to recover the element type.
+ * @param declaringType - The class constructor that declares the array property.
+ * @param propertyName - The array property name.
+ * @returns The element type constructor, or undefined when it cannot be resolved.
+ */
+export function getArrayElementType(declaringType: Function | undefined, propertyName: string | undefined): Function | undefined {
+    if (!declaringType || !propertyName) {
+        return undefined;
+    }
+
+    const field = Fields.getFieldsForType(declaringType as Constructor).find(candidate => candidate.name === propertyName);
+    return getChildrenFromMetadata(declaringType.prototype, propertyName).find(metadata => metadata.childType)?.childType ?? field?.genericArguments?.[0];
+}
+
 /**
  * Generates JSON schemas for class constructors using reflection metadata.
  */
@@ -152,7 +172,7 @@ export class JsonSchemaGenerator {
      * @returns The array schema, with the element's own compliance metadata carried onto `items` when the element is a PII concept.
      */
     private static mapArrayTypeToSchema(declaringType: Function | undefined, propertyName: string | undefined, requireResolvedTypes: boolean): JsonSchema {
-        const elementType = this.getArrayElementType(declaringType, propertyName);
+        const elementType = getArrayElementType(declaringType, propertyName);
 
         // An array whose element is a ConceptAs<T> loses its classification the moment it is put in
         // a list unless the element concept's own compliance/security metadata is carried onto the
@@ -176,7 +196,7 @@ export class JsonSchemaGenerator {
         }
 
         const childrenMetadata = declaringType && propertyName ? getChildrenFromMetadata(declaringType.prototype, propertyName) : [];
-        if (!requireResolvedTypes && !childrenMetadata.length) return { type: 'array', items: { type: 'object' } }; // Legacy schema compatibility outside children.
+        if (!requireResolvedTypes && !childrenMetadata.length) return this.elideArrayElementType(elementType); // Legacy schema compatibility outside children.
         const items = this.mapRuntimeTypeToSchema(elementType, undefined, undefined, requireResolvedTypes);
         if (!requireResolvedTypes && childrenMetadata.length) {
             // Match buildChildrenEntry's identifier discovery, including members whose types are unresolved.
@@ -186,27 +206,16 @@ export class JsonSchemaGenerator {
                 members.find(name => name.toLowerCase() === 'id') ??
                 (eventKey !== undefined ? members.find(name => name.toLowerCase() === eventKey.toLowerCase()) : undefined) ?? '$eventSourceId';
             if (!items.properties || !Object.hasOwn(items.properties, identifiedBy)) {
-                return { type: 'array', items: { type: 'object' } };
+                return this.elideArrayElementType(elementType);
             }
         }
         return { type: 'array', items };
     }
 
-    /**
-     * Resolves the element type from an explicit `@childrenFrom` child type, then from
-     * `@field(Array, { genericArguments: [...] })`. TypeScript erases generic type arguments
-     * at runtime, so an explicit declaration is needed to recover the element type.
-     * @param declaringType - The class constructor that declares the array property.
-     * @param propertyName - The array property name.
-     * @returns The element type constructor, or undefined when it cannot be resolved.
-     */
-    private static getArrayElementType(declaringType: Function | undefined, propertyName: string | undefined): Function | undefined {
-        if (!declaringType || !propertyName) {
-            return undefined;
-        }
-
-        const field = Fields.getFieldsForType(declaringType as Constructor).find(candidate => candidate.name === propertyName);
-        return getChildrenFromMetadata(declaringType.prototype, propertyName).find(metadata => metadata.childType)?.childType ?? field?.genericArguments?.[0];
+    private static elideArrayElementType(elementType: Function): JsonSchema {
+        const schema: JsonSchema = { type: 'array', items: { type: 'object' } };
+        elidedSchemaItems.set(schema, { type: elementType, resolve: () => this.mapRuntimeTypeToSchema(elementType) });
+        return schema;
     }
 
     /**
@@ -221,7 +230,7 @@ export class JsonSchemaGenerator {
             return false;
         }
 
-        const elementType = this.getArrayElementType(declaringType, propertyName);
+        const elementType = getArrayElementType(declaringType, propertyName);
         return elementType !== undefined && this.isConceptAs(elementType);
     }
 

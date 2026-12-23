@@ -16,6 +16,42 @@ Once the type is registered, [append an instance to the event log](./event-log.m
 
 When an event property is declared with a class type, Chronicle stores the fields in that class's schema, not fields that exist only on a subclass. The TypeScript client warns once per event type and property path when a subclass instance has fields that won't be stored. To store those fields, declare the property with the subclass itself using `@field(Subclass)`, or `genericArguments: [Subclass]` for a list.
 
+## Add a member without a new generation
+
+Use Chronicle **19.270.0** or later for declared defaults. When you add a non-nullable text, object, or list member to an existing event generation, declare a default or use a new generation. A nullable member can be added without a default; older events that lack the member are returned without it and receive no default. Use `@jsonSchemaProperty({ nullable: true })` to declare nullability; TypeScript's `?` and `| null` are not available to the kernel at runtime. Declaring both `nullable` and `default` is allowed.
+
+```typescript
+import { eventType, jsonSchemaProperty } from '@cratis/chronicle';
+import { field } from '@cratis/fundamentals';
+
+@eventType('invoice-issued')
+class InvoiceIssued {
+    @field(String) invoiceId = '';
+    @field(String) @jsonSchemaProperty({ nullable: true }) note?: string | null;
+    @field(String) @jsonSchemaProperty({ default: 'NOK' }) currency = 'NOK';
+}
+```
+
+The option supplies the default for older events that lack the added member. The initializer supplies it for new instances in TypeScript. Write the same default in both places; the client cannot check that they match. If a member is already registered without a recorded default, the kernel ignores a default proposed for it. To change a recorded default, use a new generation. The kernel refuses an in-place addition of an `@pii` or `@encrypted` member with a non-null default; use a nullable member or a new generation instead.
+
+Keep the members that are already registered in the same order. The kernel compares the order of required members and refuses the registration when it changes. Adding `nullable` or `default` to a member declared with `@field` keeps its place. If the member already has `@jsonSchemaProperty()` without options, keep that decorator and add a second one with the options; replacing it can move the member.
+
+Chronicle **19.268.0** introduced support for declared defaults, but registering the same fractional default again can fail before **19.270.0**.
+
+Kernels before **19.268.0** do not know `default`. What they do depends on the change:
+
+- A new member that is required and not nullable is refused, with or without a default. The registration fails.
+- A new nullable member is accepted, but older events are returned without it. They do not get the default.
+- A default added to a member that is already registered is ignored, and the registration succeeds. Chronicle **19.268.0** and later also ignore it when no default was recorded for that member.
+
+Use these options only on event members. Declaring them on a read model class, including inherited members, causes registration to fail. If an event and a read model share a nested class, its options apply to the event but are ignored in the read model.
+
+### Null values are stored as null
+
+With `nullable: true`, an omitted or null number or boolean stays null instead of becoming `0` or `false`. In a composite unique constraint, a null member no longer contributes a value to the claim. An earlier claim with the old `0` or `false` value does not block a new claim for the otherwise identical combination with null. The upgrade does not rewrite events already stored.
+
+Chronicle **19.226.1** and later tolerate the nullability marker on already registered types. Older kernels refuse it as a changed schema. The marker stays when you go back to an earlier version of your application, so null values keep being stored as null. Event registrations without schema options are unaffected.
+
 ## Public events and the outbox
 
 Use `@publicEvent` to include an event type in the store's public contract. The client registers it with public visibility, as it does any event type declared for an event store with `@eventStore`, matching the .NET client. Other event types register as private. The kernel refuses manual outbox appends of private event types.

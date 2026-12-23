@@ -4,7 +4,8 @@
 import { ReadModelObserverType } from '@cratis/chronicle.contracts';
 import { Constructor, Guid } from '@cratis/fundamentals';
 import { toContractsGuid } from '../connection/Guid.js';
-import { getEventTypeJsonSchemaFor } from '../events/eventTypeDecorator.js';
+import { getEventTypeSchemaRegistration } from '../events/eventTypeDecorator.js';
+import { rejectReadModelEventOptions } from '../schemas/eventSchemaDeclarations.js';
 import { eventPublicationSinkFor } from '../sinks/eventPublicationSinkFor.js';
 import { WellKnownSinks } from '../sinks/WellKnownSinks.js';
 import { getIndexesForType } from './indexDecorator.js';
@@ -26,6 +27,7 @@ interface ReadModelDefinitionOptions {
 /** Builds the registration payload shared by projections, reducers, and direct read-model registration. */
 export function buildReadModelDefinition(options: ReadModelDefinitionOptions) {
     const eventPublication = eventPublicationSinkFor(options.type, options.eventStore);
+    if (!eventPublication && options.type) rejectReadModelEventOptions(options.type);
     return {
         Type: {
             Identifier: options.identifier,
@@ -39,7 +41,7 @@ export function buildReadModelDefinition(options: ReadModelDefinitionOptions) {
                 ? { TypeId: WellKnownSinks.EventSequence, EventSequence: eventPublication }
                 : { TypeId: options.sinkTypeId })
         },
-        Schema: eventPublication && options.type ? JSON.stringify(getEventTypeJsonSchemaFor(options.type)) : options.schema,
+        Schema: eventPublication && options.type ? getEventTypeSchemaRegistration(options.type).schema : options.schema,
         Indexes: !eventPublication && options.type ? getIndexesForType(options.type) : [],
         ObserverType: options.observerType,
         ObserverIdentifier: options.observerIdentifier,

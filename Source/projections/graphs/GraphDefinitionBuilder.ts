@@ -61,7 +61,7 @@ export class GraphDefinitionBuilder {
             Join: [],
             Children: {},
             FromEvery: [],
-            All: { Properties: {}, IncludeChildren: false, AutoMap: AutoMap.Inherit, Key: '' },
+            All: { Properties: {}, IncludeChildren: false, AutoMap: AutoMap.Inherit, Key: '', UnmatchedJoinFallback: false },
             FromEventProperty: undefined,
             RemovedWith: [],
             RemovedWithJoin: [],
