@@ -47,6 +47,7 @@ function isService(definition: unknown): definition is TsProtoServiceDefinition 
 interface CallDeadlineConfiguration {
     serviceConfig: string;
     middleware: ClientMiddleware;
+    timeoutFor(path: string): number | undefined;
 }
 
 /** Uses the same method selection for native gRPC deadlines and their typed errors. */
@@ -62,7 +63,8 @@ export function configureCallDeadline(milliseconds: number): CallDeadlineConfigu
     const timedMethods = new Set(name.map(({ service, method }) => `/${service}/${method}`));
     return {
         serviceConfig: JSON.stringify({ methodConfig: [{ name, timeout }] }),
-        middleware: wrapDeadlineErrors(timedMethods, milliseconds)
+        middleware: wrapDeadlineErrors(timedMethods, milliseconds),
+        timeoutFor: path => timedMethods.has(path) ? milliseconds : undefined
     };
 }
 
@@ -72,8 +74,12 @@ function wrapDeadlineErrors(timedMethods: ReadonlySet<string>, milliseconds: num
         try {
             return yield* call.next(call.request, options);
         } catch (error) {
-            if (!(error instanceof ClientError) || error.code !== Status.DEADLINE_EXCEEDED) throw error;
+            if (!isUnwrappedDeadlineError(error)) throw error;
             throw new CallDeadlineExceeded(call.method.path, milliseconds, error);
         }
     };
+}
+
+function isUnwrappedDeadlineError(error: unknown): error is ClientError {
+    return error instanceof ClientError && error.code === Status.DEADLINE_EXCEEDED && !(error instanceof CallDeadlineExceeded);
 }
