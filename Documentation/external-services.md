@@ -51,13 +51,24 @@ The optional fourth argument is a space-delimited string forwarded unchanged. Ex
 
 ## Register a gRPC service
 
-A gRPC service is registered like an HTTP one, with the same authorization and headers; the headers are sent as call metadata. A capture on it names the method to call as its route (`package.Service/Method`), and Chronicle reads it through the server's reflection, so **the server must have gRPC server reflection enabled**. See [gRPC services](/chronicle/external-services/#grpc-services).
+A gRPC service is registered like an HTTP one, with the same authorization and headers; the headers are sent as call metadata. A capture on it names the method to call as its route (`package.Service/Method`), and Chronicle reads it through the server's reflection, so **the server must have gRPC server reflection enabled**, unless you give the service a descriptor set. See [gRPC services](/chronicle/external-services/#grpc-services).
 
 ```typescript
 await eventStore.externalServices.register('Spectrum', builder => builder
     .grpc('https://spectrum.example.com')
     .withBearerToken(token));
 ```
+
+A server without reflection is described by a protobuf descriptor set, written with `protoc --descriptor_set_out=spectrum.desc --include_imports spectrum.proto`. The kernel builds the method from it and never asks the server for its types:
+
+```typescript
+await eventStore.externalServices.register('Spectrum', builder => builder
+    .grpc('https://spectrum.example.com')
+    .withGrpcDescriptorSetFile('spectrum.desc')
+    .withBearerToken(token));
+```
+
+What the client registers is what the kernel reads with, so register again when the service changes (a client does on every connection). `withGrpcDescriptorSet(bytes)` takes the bytes and `withGrpcReflection()` goes back to the default. Descriptor sets need Chronicle 19.271.
 
 A kernel without gRPC external services refuses the endpoint type.
 

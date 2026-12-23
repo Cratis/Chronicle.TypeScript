@@ -13,13 +13,40 @@ export interface IExternalServiceBuilder {
     http(url: string): IExternalServiceBuilder;
 
     /**
-     * Configures the service as a gRPC endpoint a capture can call a method on. The server must have gRPC server
-     * reflection enabled, as the capture reads the method's types from it. Authorization and headers apply as for an
-     * HTTP endpoint, the headers being sent as call metadata.
+     * Configures the service as a gRPC endpoint a capture can call a method on. By default the kernel reads the
+     * method's types from the server's gRPC reflection, so the server must have it enabled; a server without it is
+     * described by {@link withGrpcDescriptorSet}. Authorization and headers apply as for an HTTP endpoint, the headers
+     * being sent as call metadata.
      * @param url - The base URL of the gRPC server, e.g. `https://spectrum.example.com`.
      * @returns The builder for chaining.
      */
     grpc(url: string): IExternalServiceBuilder;
+
+    /**
+     * Describes the messages of a gRPC endpoint with a protobuf descriptor set, so the kernel never asks the server for
+     * them and the server needs no gRPC reflection. It is a snapshot of the `.proto` the client has: what is registered
+     * is what the kernel reads with, so register again when the service changes (a client does on every connection).
+     * Building fails for an endpoint that is not gRPC. Needs Chronicle 19.271.
+     * @param descriptorSet - A serialized `google.protobuf.FileDescriptorSet` of the service and every file it imports,
+     * as `protoc --descriptor_set_out=spectrum.desc --include_imports spectrum.proto` writes it. It cannot be empty.
+     * @returns The builder for chaining.
+     */
+    withGrpcDescriptorSet(descriptorSet: Uint8Array): IExternalServiceBuilder;
+
+    /**
+     * Describes the messages of a gRPC endpoint with a descriptor set read from a file. The file is read now, so a
+     * missing file fails here and not when the service is registered. See {@link withGrpcDescriptorSet}.
+     * @param path - The path of the descriptor set file.
+     * @returns The builder for chaining.
+     */
+    withGrpcDescriptorSetFile(path: string): IExternalServiceBuilder;
+
+    /**
+     * Has the kernel ask the gRPC server for its messages through server reflection. That is the default; this undoes
+     * {@link withGrpcDescriptorSet}.
+     * @returns The builder for chaining.
+     */
+    withGrpcReflection(): IExternalServiceBuilder;
 
     /**
      * Configures basic authentication for an HTTP endpoint.
