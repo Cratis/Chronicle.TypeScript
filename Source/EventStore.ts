@@ -213,8 +213,10 @@ export class EventStore implements IEventStore {
         this.webhooks = new Webhooks(name.value, _connection, this.eventTypes, artifacts);
         this.subscriptions = new EventStoreSubscriptions(this.eventTypes, name.value, _connection);
         this._implicitSubscriptions = new ImplicitSubscriptions(this.subscriptions);
-        this._projections[subscribeForRuntimeProjections] = (definitions, register) => this._implicitSubscriptions.registerWith(
-            `runtime:${namespace.value}/${definitions.map(definition => definition.Identifier).join(',')}`, resolveProjectionSubscriptions(definitions), register);
+        this._projections[subscribeForRuntimeProjections] = (definitions, register) => {
+            const projectionId = definitions.map(definition => definition.Identifier).join(',');
+            return this._implicitSubscriptions.registerWith(`runtime:${namespace.value}/${projectionId}`, resolveProjectionSubscriptions(definitions), register, projectionId);
+        };
         this.seeding = new EventSeeding(name.value, _connection, artifacts, this.eventSources);
         this.externalServices = new ExternalServices(name.value, _connection);
         this.identities = new IdentityManager(name.value, namespace.value, _connection);

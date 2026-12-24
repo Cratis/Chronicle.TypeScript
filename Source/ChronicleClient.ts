@@ -20,6 +20,7 @@ import { permanentTlsFailureIn, type TlsFailure } from './connection/permanentTl
 import { clientVersion } from './connection/clientVersion.js';
 import { KernelKeepAlive } from './connection/KernelKeepAlive.js';
 import { EventStore } from './EventStore.js';
+import { ImplicitSubscriptionContributions } from './eventStoreSubscriptions/ImplicitSubscriptionContributions.js';
 import { ImplicitSubscriptions } from './eventStoreSubscriptions/ImplicitSubscriptions.js';
 import { FederationEnrollments } from './federation/FederationEnrollments.js';
 import { FederationPolicies } from './federation/FederationPolicies.js';
@@ -351,7 +352,10 @@ export class ChronicleClient implements IChronicleClient {
         created.configureStartup(mode, startup, ChronicleOptions.isShortLivedProcess(this.options));
         created.useScopeOpener((scopedNamespace, branch) => this.openScope(storeName, scopedNamespace, mode, branch));
         let implicitSubscriptions = this._implicitSubscriptions.get(storeName.value);
-        if (!implicitSubscriptions) this._implicitSubscriptions.set(storeName.value, implicitSubscriptions = new ImplicitSubscriptions(created.subscriptions, this.options.audiences));
+        if (!implicitSubscriptions) {
+            const contributions = new ImplicitSubscriptionContributions(this._connection, storeName.value, created.eventTypes, this.options.programIdentifier);
+            this._implicitSubscriptions.set(storeName.value, implicitSubscriptions = new ImplicitSubscriptions(created.subscriptions, this.options.audiences, contributions));
+        }
         created.useImplicitSubscriptions(implicitSubscriptions);
         const branchName = this._branchNames.get(`${storeName.value}/${namespaceName.value}`);
         if (branchName) created.runInBranch(branchName);
