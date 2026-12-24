@@ -267,21 +267,23 @@ These waits match the .NET client and are not configurable.
 
 When projections, reactors or reducers read events from another event store, the client subscribes the store to that source store and registers the subscription with the store's artifacts. The subscription is named after the source store, as in the .NET client, so every client of the store shares it.
 
-Set `ChronicleOptions.programIdentifier` to a name unique to the service, and the same for all its instances:
+How clients share it depends on the kernel:
 
-```typescript
-const options = ChronicleOptions.fromConnectionString(connectionString, { programIdentifier: 'order-service' });
-```
+- **Kernel 19.268.0 or newer** keeps what each client needs separately and forwards all of it. Services and replicas that need different event types never remove each other's, also when they register at the same time or when an older replica reconnects during a rolling deploy. This needs no configuration: `ChronicleOptions.programIdentifier` only makes it easier to see which service asked for what. The client does not need Read on the store.
+- **Older kernels** replace a subscription with the same name. Each registration therefore first reads the store's subscriptions, which requires Read on the store, and sends the event types they already forward along with its own. Two services registering at the same time can still lose each other's event types until one of them registers again. The client also does this while a cluster is being upgraded and cannot keep them separately yet.
 
-The kernel (19.268.0 or newer) then keeps what each service needs separately and forwards all of it. A service only replaces its own event types, and when registering a projection at runtime fails, the event types only that registration needed are withdrawn. The client does not need Read on the store for this. Two services with the same identifier replace each other's event types. When the kernel refuses for a reason not listed below, for example because an existing subscription lacks the configured audience filter, registration fails with `ImplicitSubscriptionRefused`.
+With either kernel, event types a service no longer needs keep being forwarded until the subscription is removed, because the client cannot tell whether another client needs them.
 
-Without a program identifier, or with an older kernel, the client registers the subscription directly. Because the kernel replaces a subscription with the same name, each registration first reads the store's subscriptions and keeps the event types they already forward. Two services registering at the same time can still lose each other's event types, and those of a failed runtime registration stay. The client never removes or narrows the subscription this way.
+:::caution[Do not downgrade the kernel below 19.268.0]
+Once a client has registered a subscription with kernel 19.268.0 or newer, older kernels cannot read what it recorded.
+:::
 
-The client sends nothing in these cases:
+Registration fails, and the client leaves the existing subscription as it is, in these cases:
 
-- It registers directly and may not read the store's subscriptions: `ImplicitSubscriptionCannotBeVerified`. Grant the client Read on the store.
+- With an older kernel, the client may not read the store's subscriptions: `ImplicitSubscriptionCannotBeVerified`. Grant the client Read on the store.
 - A subscription with that name reads another store: `ImplicitSubscriptionIdentifierInUse`.
 - The subscription is constrained by named tags, source namespaces or pinned generation delivery, which the client cannot express: `ImplicitSubscriptionIsConstrained`.
+- Kernel 19.268.0 or newer refuses for another reason, for example because the existing subscription lacks the configured audience filter: `ImplicitSubscriptionRefused`. Its `refusal` tells why.
 
 A subscription without event types receives no events. When you call `subscriptions.subscribe` without naming event types, the client uses every event type it knows. If it knows none, for example because none are registered yet, it logs a warning and still registers the subscription, which then receives nothing or keeps the event types it was registered with before. Name the event types with `withEventType` to avoid this.
 
@@ -296,7 +298,7 @@ if (readiness !== EventStoreSubscriptionReadiness.Ready) {
 
 The timeout is in milliseconds, and the kernel caps it at its configured subscription readiness timeout. A timeout of zero answers `NotReady` without checking. The answer is `Ready`, `NotReady`, or `Unknown` when the kernel is older than 19.255.0 and cannot check; `Unknown` does not mean the subscription is ready. `waitUntilReady` is optional on `IEventStoreSubscriptions` so that existing implementations keep compiling; the client's own implementation always has it.
 
-When a runtime projection registration fails, the client stops asking for its event types. Event types it already added stay on the subscription, and later registrations keep them, until the kernel tracks which client needs which event types ([Cratis/Chronicle#6547](https://github.com/Cratis/Chronicle/issues/6547)).
+When a runtime projection registration fails, the client stops asking for its event types. Kernel 19.268.0 or newer then stops forwarding those nothing else asked for; if the client cannot reach the kernel to withdraw them, it logs a warning and they stay. With an older kernel they always stay on the subscription.
 
 ## Short-lived processes
 
