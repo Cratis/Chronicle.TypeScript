@@ -2,11 +2,15 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { ObservationState, type PartitionResult } from '@cratis/chronicle.contracts';
+import { EventSequenceNumber } from '../../eventSequences/EventSequenceNumber.js';
 import type { PartitionOutcome } from './PartitionOutcome.js';
 import type { PartitionProblem } from './PartitionProblem.js';
 
-/** Sequence number reported when no event of a partition was observed successfully. */
-export const SEQUENCE_NUMBER_UNAVAILABLE = 4294967295n;
+/**
+ * Sequence number reported when no event was observed successfully: the kernel's 64-bit Unavailable. The kernel takes any
+ * other value as an event that was observed, and then never delivers the failed event again.
+ */
+export const SEQUENCE_NUMBER_UNAVAILABLE = EventSequenceNumber.unset.value;
 
 /**
  * Creates a {@link PartitionProblem} for a failure.

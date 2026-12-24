@@ -70,7 +70,7 @@ describe('when batch methods report outcomes for partitions of a page', () => {
     });
     it('should defer a partition from its first event in the batch, with the delay', () => {
         resultFor('throttled').State.should.equal(ObservationState.Deferred);
-        resultFor('throttled').LastSuccessfulObservation.should.equal(4294967295n);
+        resultFor('throttled').LastSuccessfulObservation.should.equal(18446744073709551615n);
         resultFor('throttled').RetryAfterMilliseconds.should.equal(1500n);
     });
     it('should fail every partition of a throwing batch method at its first event in that batch', () => {
@@ -80,7 +80,7 @@ describe('when batch methods report outcomes for partitions of a page', () => {
     });
     it('should settle a partition at the earliest problem any method reported', () => {
         resultFor('failed-late').State.should.equal(ObservationState.Failed);
-        resultFor('failed-late').LastSuccessfulObservation.should.equal(4294967295n);
+        resultFor('failed-late').LastSuccessfulObservation.should.equal(18446744073709551615n);
         resultFor('failed-late').ExceptionMessages.should.deep.equal(['Error: archive unavailable']);
     });
 });

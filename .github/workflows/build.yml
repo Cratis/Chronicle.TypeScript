@@ -75,10 +75,11 @@ jobs:
 
     # A development kernel (MongoDB included) that the kernel-backed specifications (*.integration.spec.ts) run against.
     # Chronicle 19.251.0 or later delivers webhooks with the decrypted Basic/Bearer credential, which the webhook
-    # delivery specification asserts.
+    # delivery specification asserts. Chronicle 19.265.0 or later advertises keyed-append-guards, which the lost-reply
+    # specification for guarded reactor effects needs.
     services:
       chronicle:
-        image: cratis/chronicle:19.251.0-development
+        image: cratis/chronicle:19.274.2-development
         ports:
           - 35000:35000
         # The webhook delivery specifications run an HTTP receiver in the job (on the runner host); this lets the
