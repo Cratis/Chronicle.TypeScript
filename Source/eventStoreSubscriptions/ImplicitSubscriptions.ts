@@ -112,6 +112,7 @@ export class ImplicitSubscriptions {
     private send(sources: readonly string[], contribute: Contribute): Promise<void> {
         // One at a time, each computing the union when it is sent, so an older union never lands after a newer one.
         return this.enqueue(async () => {
+            if (sources.length === 0) return;
             const contributed = await this.contribute(sources, contribute);
             const union = this.union();
             const needed = [...new Set(sources)].filter(source => union.has(source) && !contributed.has(source)).sort();
@@ -138,7 +139,7 @@ export class ImplicitSubscriptions {
     private async contribute(sources: readonly string[], contribute: Contribute): Promise<Set<string>> {
         const contributed = new Set<string>();
         const contributions = this._contributions;
-        if (!contributions || sources.length === 0 || !await contributions.isAvailable()) return contributed;
+        if (!contributions || !await contributions.isAvailable()) return contributed;
         for (const source of [...new Set(sources)].sort()) {
             if (await contribute(source, contributions)) contributed.add(source);
         }
