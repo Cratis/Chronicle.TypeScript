@@ -3,9 +3,7 @@
 
 import { ObservationState, type PartitionResult, type ReducerMessage } from '@cratis/chronicle.contracts';
 import { ArtifactCompletionFailed } from '../artifacts/ArtifactCompletionFailed.js';
-
-/** Sentinel sequence number sent back when no event was successfully processed. */
-export const SEQUENCE_NUMBER_UNAVAILABLE = 4294967295n;
+import { SEQUENCE_NUMBER_UNAVAILABLE } from '../observation/batches/PartitionSettlement.js';
 
 const stackOf = (error: unknown): string => error instanceof Error ? (error.stack ?? '') : '';
 

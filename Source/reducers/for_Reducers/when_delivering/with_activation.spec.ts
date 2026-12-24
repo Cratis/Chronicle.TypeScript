@@ -156,7 +156,7 @@ describe('when delivering reducer batches', () => {
             const result = await observe(CountingReducer, [batch([event(1, 1n)])], activator);
             result.acknowledgements[0]?.State.should.equal(ObservationState.Failed);
             result.acknowledgements[0]?.ExceptionMessages.should.deep.equal([`Error: ${message}`]);
-            result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(4294967295n);
+            result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(18446744073709551615n);
             result.acknowledgements[0]?.ReadModelState.should.equal('');
             dispose.mock.calls.length.should.equal(0);
         }
@@ -175,7 +175,7 @@ describe('when delivering reducer batches', () => {
             const result = await observe(CountingReducer, [batch([event(1, 1n)], ReplayState.BeginReplay)], activator);
             result.acknowledgements[0]?.State.should.equal(ObservationState.Failed);
             result.acknowledgements[0]?.ExceptionMessages.should.deep.equal([`Error: ${message}`]);
-            result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(4294967295n);
+            result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(18446744073709551615n);
             result.acknowledgements[0]?.ReadModelState.should.equal('');
             notifications.should.deep.equal([]);
             dispose.mock.calls.length.should.equal(0);
@@ -193,7 +193,7 @@ describe('when delivering reducer batches', () => {
         steps.should.deep.equal(['complete', 'dispose']);
         result.acknowledgements[0]?.State.should.equal(ObservationState.Failed);
         result.acknowledgements[0]?.ExceptionMessages.should.deep.equal(['ArtifactCompletionFailed: Artifact completion failed: Error: replay cleanup']);
-        result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(4294967295n);
+        result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(18446744073709551615n);
         result.acknowledgements[0]?.ReadModelState.should.equal('');
     });
 
@@ -224,7 +224,7 @@ describe('when delivering reducer batches', () => {
         steps.should.deep.equal(['complete', 'dispose']);
         result.acknowledgements[0]?.State.should.equal(ObservationState.Failed);
         result.acknowledgements[0]?.ExceptionMessages.should.deep.equal(['ArtifactCompletionFailed: Artifact completion failed: Error: scope cleanup']);
-        result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(4294967295n);
+        result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(18446744073709551615n);
         result.acknowledgements[0]?.ReadModelState.should.equal('');
     });
 

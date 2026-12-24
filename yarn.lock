@@ -52,14 +52,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@cratis/chronicle.contracts@npm:19.270.0":
-  version: 19.270.0
-  resolution: "@cratis/chronicle.contracts@npm:19.270.0"
+"@cratis/chronicle.contracts@npm:19.273.0":
+  version: 19.273.0
+  resolution: "@cratis/chronicle.contracts@npm:19.273.0"
   dependencies:
     "@bufbuild/protobuf": "npm:^2.17.0"
     "@grpc/grpc-js": "npm:^1.14.7"
     nice-grpc: "npm:^2.2.0"
-  checksum: 10c0/20cd510410ebc862290b5adbe63357552e155ccb29b05f91359fd18a7c0750b8664a0174dae5862ad0d876380ec8c5cf97fa0a555cb022ffc6c7d429ea3b4fbe
+  checksum: 10c0/d83aaeec4b54694fb00c1cb426ca6e881ef7888ebd826bdaf351bc98e1f3fc4b440b0064fa13d5ee433740d12cda7fc0f70eca73b9f665018bd46778b81e619d
   languageName: node
   linkType: hard
 
@@ -68,7 +68,7 @@ __metadata:
   resolution: "@cratis/chronicle@workspace:Source"
   dependencies:
     "@bufbuild/protobuf": "npm:^2.16.0"
-    "@cratis/chronicle.contracts": "npm:19.270.0"
+    "@cratis/chronicle.contracts": "npm:19.273.0"
     "@cratis/fundamentals": "npm:7.24.1"
     "@grpc/grpc-js": "npm:^1.14.5"
     "@opentelemetry/api": "npm:^1.9.1"
@@ -2068,7 +2068,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "chronicle-typescript-workspace@workspace:."
   dependencies:
-    "@cratis/chronicle.contracts": "npm:19.270.0"
+    "@cratis/chronicle.contracts": "npm:19.273.0"
     "@cratis/chronicle.contracts-oracle": "npm:@cratis/chronicle.contracts@19.31.10"
     glob: "npm:^13.0.6"
   languageName: unknown

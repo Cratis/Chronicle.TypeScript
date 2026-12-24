@@ -33,7 +33,7 @@ The fixture picks the first of:
 
 1. The `connectionString` option.
 2. The `CHRONICLE_INTEGRATION_CONNECTION_STRING` environment variable (or the variable named by `connectionStringEnvironmentVariable`). An empty value counts as unset.
-3. A kernel it starts itself, from `cratis/chronicle:19.251.0-development` by default, matching the primary CI kernel. Set `image` to use a different version.
+3. A kernel it starts itself, from `cratis/chronicle:19.274.2-development` by default, matching the primary CI kernel. Set `image` to use a different version.
 
 `fixture.ownsKernel` tells you whether the fixture started the kernel. `fixture.connectionString` is redacted for diagnostics; use `fixture.client` and `fixture.eventStore` to interact with the kernel. `stop()` always disposes the client, but stops the kernel only if the fixture started it; an already-running kernel keeps running. Calling `stop()` again does nothing.
 

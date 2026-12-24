@@ -45,7 +45,7 @@ describe('when a kernel without page delivery sends a single partition to a batc
     });
     it('should fail a deferral the kernel cannot take, and say why', () => {
         results[1].State.should.equal(ObservationState.Failed);
-        results[1].LastSuccessfulObservation.should.equal(4294967295n);
+        results[1].LastSuccessfulObservation.should.equal(18446744073709551615n);
         results[1].ExceptionMessages[0].should.contain('DeferralNotSupportedByKernel');
     });
 });
