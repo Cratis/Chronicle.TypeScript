@@ -8,6 +8,9 @@ import { getStandardMetadata } from './standardDecoratorMetadata.js';
 /** Metadata key for tracked schema properties on a target type. */
 const TRACKED_PROPERTIES_METADATA_KEY = 'chronicle:typeIntrospection:properties';
 
+/** Metadata key for properties that are tracked without changing where they come among the members. */
+const POSITION_KEEPING_PROPERTIES_METADATA_KEY = 'chronicle:typeIntrospection:positionKeepingProperties';
+
 /**
  * Provides reflection-based type introspection utilities for decorated Chronicle artifacts.
  */
@@ -18,12 +21,20 @@ export class TypeIntrospector {
      * @param propertyName - The property name to track.
      */
     static trackProperty(target: Function, propertyName: string): void {
-        const trackedProperties = this.getTrackedProperties(target);
-        if (trackedProperties.includes(propertyName)) {
-            return;
-        }
+        this.track(TRACKED_PROPERTIES_METADATA_KEY, target, propertyName);
+    }
 
-        Reflect.defineMetadata(TRACKED_PROPERTIES_METADATA_KEY, [...trackedProperties, propertyName], target);
+    /**
+     * Tracks a property name without moving it ahead of the other members of the type.
+     *
+     * Properties tracked with {@link trackProperty} come first, and that order is part of the schemas already
+     * stored for released decorators. Kernels compare the order of `required`, so a decorator meant for a property
+     * of an already registered event type must leave the property where its declaration put it.
+     * @param target - The class constructor to track the property for.
+     * @param propertyName - The property name to track.
+     */
+    static trackPropertyInPlace(target: Function, propertyName: string): void {
+        this.track(POSITION_KEEPING_PROPERTIES_METADATA_KEY, target, propertyName);
     }
 
     /**
@@ -32,10 +43,10 @@ export class TypeIntrospector {
      * @returns The tracked property names.
      */
     static getTrackedProperties(target: Function): string[] {
-        const legacy = Reflect.getMetadata(TRACKED_PROPERTIES_METADATA_KEY, target) as string[] | undefined ?? [];
-        const metadata = getStandardMetadata(target);
-        const standard = metadata ? Reflect.getMetadata(TRACKED_PROPERTIES_METADATA_KEY, metadata) as string[] | undefined ?? [] : [];
-        return [...new Set([...legacy, ...standard])];
+        return [...new Set([
+            ...this.getTracked(TRACKED_PROPERTIES_METADATA_KEY, target),
+            ...this.getTracked(POSITION_KEEPING_PROPERTIES_METADATA_KEY, target)
+        ])];
     }
 
     /**
@@ -59,17 +70,13 @@ export class TypeIntrospector {
         const fieldTypes = this.getFieldTypes(target);
 
         const propertyNames = new Set<string>([
-            ...this.getTrackedProperties(target),
+            ...this.getTracked(TRACKED_PROPERTIES_METADATA_KEY, target),
             ...fieldTypes.keys(),
             ...Object.keys(defaultValues)
         ]);
 
         for (const property of propertyNames) {
-            let runtimeType = fieldTypes.get(property);
-            if (!runtimeType || runtimeType === Object) {
-                const reflected = Reflect.getMetadata('design:type', target.prototype, property) as Function | undefined;
-                if (reflected && reflected !== Object) runtimeType = reflected;
-            }
+            let runtimeType = this.getDeclaredType(target, property, fieldTypes);
             if (!runtimeType || runtimeType === Object) {
                 runtimeType = this.getRuntimeTypeFromValue(defaultValues[property]) ?? runtimeType;
             }
@@ -90,7 +97,49 @@ export class TypeIntrospector {
             members.set(parameterName, constructorParameterTypes[index] ?? resolvedType);
         }
 
+        // Last, so that these never move a member found in any other way.
+        for (const property of this.getTracked(POSITION_KEEPING_PROPERTIES_METADATA_KEY, target)) {
+            members.set(property, members.get(property) ?? this.getDeclaredType(target, property, fieldTypes));
+        }
+
         return members;
+    }
+
+    /**
+     * Gets the members declared with decorators and their runtime types, without constructing the class.
+     * @param target - The class constructor to inspect.
+     * @returns A map of member name to runtime type.
+     */
+    static getDeclaredMembers(target: Function): Map<string, Function | undefined> {
+        const fieldTypes = this.getFieldTypes(target);
+        const names = new Set([...this.getTrackedProperties(target), ...fieldTypes.keys()]);
+        return new Map([...names].map(name => [name, this.getDeclaredType(target, name, fieldTypes)]));
+    }
+
+    private static getDeclaredType(target: Function, property: string, fieldTypes: ReadonlyMap<string, Function | undefined>): Function | undefined {
+        const fieldType = fieldTypes.get(property);
+        if (fieldType && fieldType !== Object) {
+            return fieldType;
+        }
+
+        const reflected = Reflect.getMetadata('design:type', target.prototype, property) as Function | undefined;
+        return reflected && reflected !== Object ? reflected : fieldType;
+    }
+
+    private static track(metadataKey: string, target: Function, propertyName: string): void {
+        const tracked = this.getTracked(metadataKey, target);
+        if (tracked.includes(propertyName)) {
+            return;
+        }
+
+        Reflect.defineMetadata(metadataKey, [...tracked, propertyName], target);
+    }
+
+    private static getTracked(metadataKey: string, target: Function): string[] {
+        const legacy = Reflect.getMetadata(metadataKey, target) as string[] | undefined ?? [];
+        const metadata = getStandardMetadata(target);
+        const standard = metadata ? Reflect.getMetadata(metadataKey, metadata) as string[] | undefined ?? [] : [];
+        return [...new Set([...legacy, ...standard])];
     }
 
     private static getFieldTypes(target: Function): Map<string, Function | undefined> {
