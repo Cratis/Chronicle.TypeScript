@@ -265,9 +265,21 @@ These waits match the .NET client and are not configurable.
 
 ### Subscriptions to other event stores
 
-When projections, reactors or reducers read events from another event store, the client subscribes the store to that source store and registers the subscription with the store's artifacts. The subscription is named after the source store, as in the .NET client, so every client of the store shares it. Because the kernel replaces a subscription with the same name, each registration first reads the store's subscriptions and keeps the event types they already forward. The client never removes or narrows the subscription, and it sends nothing in these cases:
+When projections, reactors or reducers read events from another event store, the client subscribes the store to that source store and registers the subscription with the store's artifacts. The subscription is named after the source store, as in the .NET client, so every client of the store shares it.
 
-- It may not read the store's subscriptions: `ImplicitSubscriptionCannotBeVerified`. Grant the client Read on the store.
+Set `ChronicleOptions.programIdentifier` to a name unique to the service, and the same for all its instances:
+
+```typescript
+const options = ChronicleOptions.fromConnectionString(connectionString, { programIdentifier: 'order-service' });
+```
+
+The kernel (19.268.0 or newer) then keeps what each service needs separately and forwards all of it. A service only replaces its own event types, and when registering a projection at runtime fails, the event types only that registration needed are withdrawn. The client does not need Read on the store for this. Two services with the same identifier replace each other's event types. When the kernel refuses for a reason not listed below, for example because an existing subscription lacks the configured audience filter, registration fails with `ImplicitSubscriptionRefused`.
+
+Without a program identifier, or with an older kernel, the client registers the subscription directly. Because the kernel replaces a subscription with the same name, each registration first reads the store's subscriptions and keeps the event types they already forward. Two services registering at the same time can still lose each other's event types, and those of a failed runtime registration stay. The client never removes or narrows the subscription this way.
+
+The client sends nothing in these cases:
+
+- It registers directly and may not read the store's subscriptions: `ImplicitSubscriptionCannotBeVerified`. Grant the client Read on the store.
 - A subscription with that name reads another store: `ImplicitSubscriptionIdentifierInUse`.
 - The subscription is constrained by named tags, source namespaces or pinned generation delivery, which the client cannot express: `ImplicitSubscriptionIsConstrained`.
 
