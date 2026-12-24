@@ -272,6 +272,8 @@ How clients share it depends on the kernel:
 - **Kernel 19.268.0 or newer** keeps what each client needs separately and forwards all of it. Services and replicas that need different event types never remove each other's, also when they register at the same time or when an older replica reconnects during a rolling deploy. This needs no configuration: `ChronicleOptions.programIdentifier` only makes it easier to see which service asked for what. The client does not need Read on the store.
 - **Older kernels** replace a subscription with the same name. Each registration therefore first reads the store's subscriptions, which requires Read on the store, and sends the event types they already forward along with its own. Two services registering at the same time can still lose each other's event types until one of them registers again. The client also does this while a cluster is being upgraded and cannot keep them separately yet.
 
+A client that skips the compatibility check (`skipCompatibilityCheck=true`) always registers subscriptions directly, as with an older kernel, even when the kernel is 19.268.0 or newer.
+
 With either kernel, event types a service no longer needs keep being forwarded until the subscription is removed, because the client cannot tell whether another client needs them.
 
 :::caution[Do not downgrade the kernel below 19.268.0]
