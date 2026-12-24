@@ -24,12 +24,16 @@ export class a_kernel_taking_contributions {
     readonly subscriptions = new Map<string, Subscription>();
     capabilities = ['event-store-subscription-contributions'];
 
+    /** Whether the connection has a client for the contributions of the kernel. */
+    servesContributions = true;
+
     /** The refusals to answer the next contributions with, before the kernel decides for itself again. */
     readonly refusals: Refusal[] = [];
 
     readonly contribute = vi.fn(async (request: ContributeToEventStoreSubscriptionRequest) => {
         const refusal = this.refusals.shift();
         if (refusal !== undefined) return answer(refusal);
+        if (request.Owner.trim() === '' || request.Owner.length > 256) return answer(Refusal.InvalidOwner);
         const types = request.EventTypes.map(type => type.Id);
         if (types.length === 0) return answer(Refusal.NoEventTypes);
         const existing = this.subscriptions.get(request.SubscriptionId);
@@ -69,19 +73,25 @@ export class a_kernel_taking_contributions {
 
     /**
      * Connects an application to the target store.
-     * @param programIdentifier - The program identifier of the application.
+     * @param programIdentifier - The program identifier of the application; `Unknown` when it has not set one.
      * @param client - The configured audiences and the event types the application knows.
      * @returns The implicit subscriptions of the application.
      */
     aClient(programIdentifier: string, { audiences, knownEventTypes = [] }: Client = {}): ImplicitSubscriptions {
+        const contributions = { contributeToEventStoreSubscription: this.contribute, withdrawEventStoreSubscriptionContribution: this.withdraw };
+        const served = () => this.servesContributions ? contributions : undefined;
+        let clientsReady = false;
         const connection = {
             logger: this.logger,
             getKernelVersion: async () => '19.273.0',
-            hasKernelCapability: async (capability: string) => this.capabilities.includes(capability),
+            hasKernelCapability: async (capability: string) => {
+                clientsReady = true;
+                return this.capabilities.includes(capability);
+            },
             eventStoreSubscriptions: { add: this.add, getSubscriptions: this.getSubscriptions },
-            eventStoreSubscriptionContributions: {
-                contributeToEventStoreSubscription: this.contribute,
-                withdrawEventStoreSubscriptionContribution: this.withdraw
+            get eventStoreSubscriptionContributions() {
+                if (!clientsReady) throw new Error('The connection has not created its clients yet.');
+                return served();
             }
         } as unknown as ChronicleConnection;
         const eventTypes = { all: knownEventTypes, hasFor: () => false } as unknown as IEventTypes;
@@ -100,12 +110,21 @@ export class a_kernel_taking_contributions {
     }
 
     /**
-     * Gets what each owner contributed to a subscription.
+     * Gets what each owner contributed to a subscription, whoever the owner is.
      * @param id - The subscription identifier.
-     * @returns The event type identifiers by owner.
+     * @returns The event type identifiers of each contribution, sorted.
      */
-    contributionsOf(id: string): Record<string, string[]> {
-        return Object.fromEntries(this.subscriptions.get(id)?.contributions ?? []);
+    contributionsOf(id: string): string[][] {
+        return [...this.subscriptions.get(id)?.contributions.values() ?? []].sort();
+    }
+
+    /**
+     * Gets who contributed to a subscription.
+     * @param id - The subscription identifier.
+     * @returns The owners, sorted.
+     */
+    ownersOf(id: string): string[] {
+        return [...this.subscriptions.get(id)?.contributions.keys() ?? []].sort();
     }
 }
 

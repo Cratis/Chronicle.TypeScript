@@ -25,6 +25,7 @@ vi.mock('../../connection/ChronicleConnection', () => ({
         constructor() {
             const known: Record<string, unknown> = {
                 logger: undefined,
+                hasKernelCapability: vi.fn().mockResolvedValue(false),
                 resetChannel: vi.fn().mockResolvedValue(undefined),
                 connect: vi.fn().mockResolvedValue(undefined),
                 disconnect: vi.fn(),

@@ -138,7 +138,7 @@ export class ImplicitSubscriptions {
     private async contribute(sources: readonly string[], contribute: Contribute): Promise<Set<string>> {
         const contributed = new Set<string>();
         const contributions = this._contributions;
-        if (!contributions || !await contributions.isAvailable()) return contributed;
+        if (!contributions || sources.length === 0 || !await contributions.isAvailable()) return contributed;
         for (const source of [...new Set(sources)].sort()) {
             if (await contribute(source, contributions)) contributed.add(source);
         }

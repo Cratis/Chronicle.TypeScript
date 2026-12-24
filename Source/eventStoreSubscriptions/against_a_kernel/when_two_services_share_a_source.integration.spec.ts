@@ -44,19 +44,20 @@ describe.skipIf(!connectionString)('when two services with different event types
     const clients: ChronicleClient[] = [];
     let target: IEventStore;
 
-    const aService = (programIdentifier: string, artifacts: Partial<IClientArtifactsProvider>) => {
+    // No program identifier, so both services have the same one.
+    const aService = (artifacts: Partial<IClientArtifactsProvider>) => {
         const client = new ChronicleClient(ChronicleOptions.fromConnectionString(connectionString!, {
-            programIdentifier, discoveryPatterns: [], clientArtifactsProvider: { ...noArtifacts, ...artifacts }
+            discoveryPatterns: [], clientArtifactsProvider: { ...noArtifacts, ...artifacts }
         }));
         clients.push(client);
         return client;
     };
 
     beforeAll(async () => {
-        await aService('producer', { eventTypes: [OrderPlaced, OrderShipped] }).getEventStore(producer);
+        await aService({ eventTypes: [OrderPlaced, OrderShipped] }).getEventStore(producer);
         [target] = await Promise.all([
-            aService('orders', { eventTypes: [OrderPlaced], reactors: [OrdersReactor] }).getEventStore(consumer),
-            aService('shipping', { eventTypes: [OrderShipped], reactors: [ShippingReactor] }).getEventStore(consumer)
+            aService({ eventTypes: [OrderPlaced], reactors: [OrdersReactor] }).getEventStore(consumer),
+            aService({ eventTypes: [OrderShipped], reactors: [ShippingReactor] }).getEventStore(consumer)
         ]);
     });
 

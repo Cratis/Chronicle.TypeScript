@@ -4,10 +4,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { EventTypeId } from '../../../events/index.js';
 import { ChronicleLogLevel } from '../../../logging/ChronicleLogLevel.js';
+import { ImplicitSubscriptionIsConstrained } from '../../index.js';
 import type { ImplicitSubscriptions } from '../../ImplicitSubscriptions.js';
 import { a_kernel_taking_contributions } from '../given/a_kernel_taking_contributions.js';
 
-const from = (...ids: string[]) => [{ sourceEventStore: 'other', eventTypes: ids.map(id => new EventTypeId(id)) }];
+const needing = (sourceEventStore: string, ...ids: string[]) => ({ sourceEventStore, eventTypes: ids.map(id => new EventTypeId(id)) });
+const from = (...ids: string[]) => [needing('other', ...ids)];
 const rejection = new Error('rejected');
 const rejected = () => Promise.reject(rejection);
 const accepted = async () => undefined;
@@ -20,30 +22,32 @@ describe('when the kernel takes contributions and a runtime registration fails',
         kernel = new a_kernel_taking_contributions();
         client = kernel.aClient('orders');
         await client.replace('pass:Default', from('planned'));
-        await kernel.aClient('shipping').registerWith('runtime:Default/late', from('shipped'), accepted, 'late');
     });
 
     it('should withdraw only what that registration contributed', async () => {
-        await expect(client.registerWith('runtime:Default/late', from('abandoned'), rejected, 'late')).rejects.toBe(rejection);
+        await expect(client.registerWith('runtime:Default/late', from('abandoned'), rejected)).rejects.toBe(rejection);
 
-        expect(kernel.contributionsOf('other')).toEqual({ orders: ['planned'], 'shipping/projection/late': ['shipped'] });
+        expect(kernel.contributionsOf('other')).toEqual([['planned']]);
+        expect(kernel.logger.log).not.toHaveBeenCalled();
     });
 
-    it('should restore what an earlier registration of the same projection contributed', async () => {
-        await client.registerWith('runtime:Default/late', from('earlier'), accepted, 'late');
+    it.each([
+        { whose: 'another client with the same program identifier', other: () => kernel.aClient('orders') },
+        { whose: 'the same client', other: () => client }
+    ])('should keep an identical registration of $whose', async ({ other }) => {
+        await other().registerWith('runtime:Default/late', from('late'), accepted);
 
-        await expect(client.registerWith('runtime:Default/late', from('abandoned'), rejected, 'late')).rejects.toBe(rejection);
+        await expect(client.registerWith('runtime:Default/late', from('late'), rejected)).rejects.toBe(rejection);
 
-        expect(kernel.contributionsOf('other')['orders/projection/late']).toEqual(['earlier']);
-        expect(kernel.withdraw).not.toHaveBeenCalled();
+        expect(kernel.contributionsOf('other')).toEqual([['late'], ['planned']]);
     });
 
-    it('should keep what the same projection needs in another namespace', async () => {
-        await client.registerWith('runtime:tenant-a/late', from('first'), accepted, 'late');
+    it('should not contribute its event types again on later passes', async () => {
+        await expect(client.registerWith('runtime:Default/late', from('abandoned'), rejected)).rejects.toBe(rejection);
 
-        await expect(client.registerWith('runtime:tenant-b/late', from('second'), rejected, 'late')).rejects.toBe(rejection);
+        await client.replace('pass:Default', from('planned'));
 
-        expect(kernel.contributionsOf('other')['orders/projection/late']).toEqual(['first']);
+        expect(kernel.eventTypesOf('other')).toEqual(['planned']);
     });
 
     it('should withdraw a contribution whose answer was lost', async () => {
@@ -51,18 +55,27 @@ describe('when the kernel takes contributions and a runtime registration fails',
         const contribute = kernel.contribute.getMockImplementation()!;
         kernel.contribute.mockImplementationOnce(async request => { await contribute(request); throw lost; });
 
-        await expect(client.registerWith('runtime:Default/late', from('abandoned'), accepted, 'late')).rejects.toBe(lost);
+        await expect(client.registerWith('runtime:Default/late', from('abandoned'), accepted)).rejects.toBe(lost);
 
-        expect(kernel.contributionsOf('other')).not.toHaveProperty('orders/projection/late');
+        expect(kernel.contributionsOf('other')).toEqual([['planned']]);
+    });
+
+    it('should withdraw what other sources recorded when one is refused', async () => {
+        kernel.subscriptions.set('second', { source: 'second', tags: [{ Name: 'audience', Value: 'theirs' }], direct: ['existing'], contributions: new Map() });
+
+        await expect(client.registerWith('runtime:Default/late', [...from('abandoned'), needing('second', 'abandoned')], accepted))
+            .rejects.toBeInstanceOf(ImplicitSubscriptionIsConstrained);
+
+        expect(kernel.contributionsOf('other')).toEqual([['planned']]);
     });
 
     it('should report why registration failed, and log it, when withdrawing fails too', async () => {
         kernel.withdraw.mockRejectedValueOnce(new Error('unavailable'));
 
-        await expect(client.registerWith('runtime:Default/late', from('abandoned'), rejected, 'late')).rejects.toBe(rejection);
+        await expect(client.registerWith('runtime:Default/late', from('abandoned'), rejected)).rejects.toBe(rejection);
 
         expect(kernel.logger.log).toHaveBeenCalledWith(expect.objectContaining({
-            level: ChronicleLogLevel.Warn, attributes: expect.objectContaining({ sourceEventStore: 'other', projectionId: 'late' })
+            level: ChronicleLogLevel.Warn, attributes: expect.objectContaining({ targetEventStore: 'target', sourceEventStore: 'other' })
         }));
     });
 });

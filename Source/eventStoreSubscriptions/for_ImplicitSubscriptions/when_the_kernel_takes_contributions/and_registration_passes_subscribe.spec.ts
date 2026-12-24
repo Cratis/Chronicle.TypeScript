@@ -18,12 +18,12 @@ describe('when the kernel takes contributions and registration passes subscribe'
 
     beforeEach(() => { kernel = new a_kernel_taking_contributions(); });
 
-    it('should keep the event types of clients with different owners, without reading the target store', async () => {
+    it('should keep the event types of every client, without reading the target store', async () => {
         const [orders, shipping] = [kernel.aClient('orders'), kernel.aClient('shipping')];
 
         await Promise.all([orders.replace('pass:Default', [from('other', 'placed')]), shipping.replace('pass:Default', [from('other', 'shipped')])]);
 
-        expect(kernel.contributionsOf('other')).toEqual({ orders: ['placed'], shipping: ['shipped'] });
+        expect(kernel.contributionsOf('other')).toEqual([['placed'], ['shipped']]);
         expect(kernel.getSubscriptions).not.toHaveBeenCalled();
         expect(kernel.add).not.toHaveBeenCalled();
     });
@@ -34,13 +34,13 @@ describe('when the kernel takes contributions and registration passes subscribe'
         await client.replace('pass:tenant-a', [from('other', 'first')]);
         await client.replace('pass:tenant-b', [from('other', 'second')]);
 
-        expect(kernel.contributionsOf('other')).toEqual({ orders: ['first', 'second'] });
+        expect(kernel.contributionsOf('other')).toContainEqual(['first', 'second']);
     });
 
     it('should contribute every event type the client knows when a pass names none', async () => {
         await kernel.aClient('orders', { knownEventTypes: [KnownFirst, KnownSecond] }).replace('pass:Default', [from('other')]);
 
-        expect(kernel.contributionsOf('other')).toEqual({ orders: ['known-first', 'known-second'] });
+        expect(kernel.contributionsOf('other')).toEqual([['known-first', 'known-second']]);
     });
 
     it('should contribute the configured audiences as the filter', async () => {
@@ -52,11 +52,11 @@ describe('when the kernel takes contributions and registration passes subscribe'
     it('should contribute the pass and the runtime projections again after the kernel lost them', async () => {
         const client = kernel.aClient('orders');
         await client.replace('pass:Default', [from('other', 'planned')]);
-        await client.registerWith('runtime:Default/late', [from('other', 'late')], async () => undefined, 'late');
+        await client.registerWith('runtime:Default/late', [from('other', 'late')], async () => undefined);
         kernel.subscriptions.clear();
 
         await client.replace('pass:Default', [from('other', 'planned')]);
 
-        expect(kernel.contributionsOf('other')).toEqual({ orders: ['planned'], 'orders/projection/late': ['late'] });
+        expect(kernel.contributionsOf('other')).toEqual([['late'], ['planned']]);
     });
 });

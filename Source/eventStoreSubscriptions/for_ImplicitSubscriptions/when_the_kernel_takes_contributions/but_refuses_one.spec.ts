@@ -34,7 +34,7 @@ describe('when the kernel takes contributions but refuses one', () => {
 
         await kernel.aClient('orders').replace('pass:Default', planned);
 
-        expect(kernel.contributionsOf('other')).toEqual({ orders: ['placed'] });
+        expect(kernel.contributionsOf('other')).toEqual([['placed']]);
     });
 
     it.each([
