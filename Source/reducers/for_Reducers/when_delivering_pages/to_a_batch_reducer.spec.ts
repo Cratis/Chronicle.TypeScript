@@ -106,6 +106,6 @@ describe('when delivering a page to a reducer with a batch method', () => {
         resultFor('rejected').State.should.equal(ObservationState.Failed);
         resultFor('rejected').ExceptionMessages.should.deep.equal(['Error: overdrawn']);
         resultFor('rejected').ReadModelState.should.equal('');
-        resultFor('rejected').LastSuccessfulObservation.should.equal(4294967295n);
+        resultFor('rejected').LastSuccessfulObservation.should.equal(18446744073709551615n);
     });
 });

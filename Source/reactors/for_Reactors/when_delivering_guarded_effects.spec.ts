@@ -108,7 +108,7 @@ describe('when delivering guarded reactor effects to a guard-aware kernel', () =
         const results = await kernel.deliver('guarded-ledger', [delivery(40n, 7n), delivery(41n, 7n)]);
 
         partitionStates(results).should.deep.equal([
-            ['trigger', ObservationState.Failed, 4294967295n], ['trigger', ObservationState.Success, 7n]
+            ['trigger', ObservationState.Failed, 18446744073709551615n], ['trigger', ObservationState.Success, 7n]
         ]);
         kernel.appendOnce.mock.calls.map(([request]) => guardBoundary(request)).should.deep.equal([7n, 8n]);
         [...kernel.committed.values()].map(({ event }) => [event.EventSourceId, JSON.parse(event.Content)])
@@ -124,7 +124,7 @@ describe('when delivering guarded reactor effects to a guard-aware kernel', () =
         const results = await kernel.deliver('guarded-ledger', [delivery(40n, 7n), delivery(41n, 7n)]);
 
         partitionStates(results).should.deep.equal([
-            ['trigger', ObservationState.Failed, 4294967295n], ['trigger', ObservationState.Success, 7n]
+            ['trigger', ObservationState.Failed, 18446744073709551615n], ['trigger', ObservationState.Success, 7n]
         ]);
         const keys = kernel.appendOnce.mock.calls.map(([request]) => request.Events.map(_ => _.IdempotencyKey));
         keys.should.have.length(2);

@@ -3,7 +3,7 @@
 
 import { chai, describe, it } from 'vitest';
 import { ObservationState } from '@cratis/chronicle.contracts';
-import { failedAt, settlePartition, SEQUENCE_NUMBER_UNAVAILABLE } from '../PartitionSettlement.js';
+import { failedAt, settlePartition } from '../PartitionSettlement.js';
 
 chai.should();
 
@@ -27,5 +27,5 @@ describe('when settling a partition', () => {
     });
 
     it('should report no observed event when it fails at its first event', () =>
-        settlePartition('a', sequenceNumbers, [failedAt('a', 3n, new Error('first'))]).lastSuccessfulObservation.should.equal(SEQUENCE_NUMBER_UNAVAILABLE));
+        settlePartition('a', sequenceNumbers, [failedAt('a', 3n, new Error('first'))]).lastSuccessfulObservation.should.equal(18446744073709551615n));
 });

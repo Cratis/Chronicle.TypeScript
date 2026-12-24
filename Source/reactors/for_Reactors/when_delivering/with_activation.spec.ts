@@ -347,7 +347,7 @@ describe('when delivering reactor batches', () => {
             const result = await observe(ActivationReactor, [delivery([event('one', 1n)])], 'tenant-a', activator);
             result.acknowledgements[0]?.State.should.equal(ObservationState.Failed);
             result.acknowledgements[0]?.ExceptionMessages.should.deep.equal([`Error: ${message}`]);
-            result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(4294967295n);
+            result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(18446744073709551615n);
             observed.should.deep.equal([]);
             dispose.mock.calls.length.should.equal(0);
         }
@@ -366,7 +366,7 @@ describe('when delivering reactor batches', () => {
             const result = await observe(ActivationReactor, [delivery([event('one', 1n)], ReplayState.BeginReplay)], 'tenant-a', activator);
             result.acknowledgements[0]?.State.should.equal(ObservationState.Failed);
             result.acknowledgements[0]?.ExceptionMessages.should.deep.equal([`Error: ${message}`]);
-            result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(4294967295n);
+            result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(18446744073709551615n);
             observed.should.deep.equal([]);
             dispose.mock.calls.length.should.equal(0);
         }
@@ -420,7 +420,7 @@ describe('when delivering reactor batches', () => {
         steps.should.deep.equal(['complete', 'dispose']);
         result.acknowledgements[0]?.State.should.equal(ObservationState.Failed);
         result.acknowledgements[0]?.ExceptionMessages.should.deep.equal(['ArtifactCompletionFailed: Artifact completion failed: Error: replay cleanup']);
-        result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(4294967295n);
+        result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(18446744073709551615n);
     });
 
     it('should preserve both replay notification and completion errors', async () => {
@@ -461,7 +461,7 @@ describe('when delivering reactor batches', () => {
         const result = await observe(ActivationReactor, [delivery([event('one', 1n), event('two', 2n)])], 'tenant-a', activator);
         steps.should.deep.equal(['complete', 'dispose']);
         result.acknowledgements[0]?.State.should.equal(ObservationState.Failed);
-        result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(4294967295n);
+        result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(18446744073709551615n);
         result.acknowledgements[0]?.ExceptionMessages.should.deep.equal(['ArtifactCompletionFailed: Artifact completion failed: Error: scope cleanup']);
     });
 
@@ -475,7 +475,7 @@ describe('when delivering reactor batches', () => {
         result.acknowledgements[0]?.ExceptionMessages.should.deep.equal([
             'Error: append rejected', 'ArtifactCompletionFailed: Artifact completion failed: Error: scope cleanup'
         ]);
-        result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(4294967295n);
+        result.acknowledgements[0]?.LastSuccessfulObservation.should.equal(18446744073709551615n);
     });
 
     it('should leave a processing failure unchanged when legacy disposal also fails', async () => {
