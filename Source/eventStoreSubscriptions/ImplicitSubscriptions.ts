@@ -7,13 +7,14 @@ import { NamedTag } from '../events/NamedTag.js';
 import { EventTypeId } from '../events/EventTypeId.js';
 import type { EventStoreSubscriptionDefinition } from './EventStoreSubscriptionDefinition.js';
 import type { IEventStoreSubscriptionBuilder } from './IEventStoreSubscriptionBuilder.js';
-import type { ImplicitSubscriptionContributions, TemporaryContribution } from './ImplicitSubscriptionContributions.js';
+import type { ImplicitSubscriptionContributions } from './ImplicitSubscriptionContributions.js';
 import { ImplicitSubscriptionCannotBeVerified } from './ImplicitSubscriptionCannotBeVerified.js';
 import { ImplicitSubscriptionIdentifierInUse } from './ImplicitSubscriptionIdentifierInUse.js';
 import { ImplicitSubscriptionIsConstrained } from './ImplicitSubscriptionIsConstrained.js';
 import { ImplicitSubscriptionWouldBeNarrowed } from './ImplicitSubscriptionWouldBeNarrowed.js';
 import { prepareFilteredSubscription, type IEventStoreSubscriptions } from './IEventStoreSubscriptions.js';
 import type { ImplicitSubscription } from './resolveImplicitSubscriptions.js';
+import type { TemporaryContribution } from './TemporaryContribution.js';
 
 /** Contributes to one source store. Answers false when it needs a direct subscription instead. */
 type Contribute = (source: string, contributions: ImplicitSubscriptionContributions) => Promise<boolean>;

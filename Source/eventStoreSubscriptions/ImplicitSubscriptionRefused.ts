@@ -2,19 +2,16 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import type { EventStoreSubscriptionConstraint } from './EventStoreSubscriptionDefinition.js';
-
-/** Why the kernel refused to record what an application needs from a source event store. */
-export type ImplicitSubscriptionRefusal =
-    'kernelOwnedEventStore' | 'invalidOwner' | 'constrained' | 'conflictingPin' | 'contended' | 'noEventTypes' | 'unknown';
+import { ImplicitSubscriptionRefusal } from './ImplicitSubscriptionRefusal.js';
 
 const descriptions: Record<ImplicitSubscriptionRefusal, string> = {
-    kernelOwnedEventStore: 'the source or target event store is reserved for the kernel',
-    invalidOwner: 'the kernel does not accept the owner name the client derived from the program identifier',
-    constrained: 'the existing subscription does not have the configured audience filter',
-    conflictingPin: 'the existing subscription pins another generation of an event type',
-    contended: 'other clients kept changing the subscription at the same time',
-    noEventTypes: 'it names no event types',
-    unknown: 'the kernel gave a reason this client does not know'
+    [ImplicitSubscriptionRefusal.kernelOwnedEventStore]: 'the source or target event store is reserved for the kernel',
+    [ImplicitSubscriptionRefusal.invalidOwner]: 'the kernel does not accept the owner name the client derived from the program identifier',
+    [ImplicitSubscriptionRefusal.constrained]: 'the existing subscription does not have the configured audience filter',
+    [ImplicitSubscriptionRefusal.conflictingPin]: 'the existing subscription pins another generation of an event type',
+    [ImplicitSubscriptionRefusal.contended]: 'other clients kept changing the subscription at the same time',
+    [ImplicitSubscriptionRefusal.noEventTypes]: 'it names no event types',
+    [ImplicitSubscriptionRefusal.unknown]: 'the kernel gave a reason this client does not know'
 };
 
 /**

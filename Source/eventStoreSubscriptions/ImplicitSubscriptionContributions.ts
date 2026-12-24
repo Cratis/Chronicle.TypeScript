@@ -21,7 +21,9 @@ import type { EventStoreSubscriptionConstraint } from './EventStoreSubscriptionD
 import { EventStoreSubscriptionId } from './EventStoreSubscriptionId.js';
 import { ImplicitSubscriptionIdentifierInUse } from './ImplicitSubscriptionIdentifierInUse.js';
 import { ImplicitSubscriptionIsConstrained } from './ImplicitSubscriptionIsConstrained.js';
-import { ImplicitSubscriptionRefused, type ImplicitSubscriptionRefusal } from './ImplicitSubscriptionRefused.js';
+import { ImplicitSubscriptionRefusal } from './ImplicitSubscriptionRefusal.js';
+import { ImplicitSubscriptionRefused } from './ImplicitSubscriptionRefused.js';
+import type { TemporaryContribution } from './TemporaryContribution.js';
 
 const contributionsCapability = 'event-store-subscription-contributions';
 
@@ -29,27 +31,18 @@ const contributionsCapability = 'event-store-subscription-contributions';
 const maxIdentifierLength = 200;
 
 const refusals: Partial<Record<RefusalContract, ImplicitSubscriptionRefusal>> = {
-    [RefusalContract.KernelOwnedEventStore]: 'kernelOwnedEventStore',
-    [RefusalContract.InvalidOwner]: 'invalidOwner',
-    [RefusalContract.Constrained]: 'constrained',
-    [RefusalContract.ConflictingPin]: 'conflictingPin',
-    [RefusalContract.Contended]: 'contended',
-    [RefusalContract.NoEventTypes]: 'noEventTypes'
+    [RefusalContract.KernelOwnedEventStore]: ImplicitSubscriptionRefusal.kernelOwnedEventStore,
+    [RefusalContract.InvalidOwner]: ImplicitSubscriptionRefusal.invalidOwner,
+    [RefusalContract.Constrained]: ImplicitSubscriptionRefusal.constrained,
+    [RefusalContract.ConflictingPin]: ImplicitSubscriptionRefusal.conflictingPin,
+    [RefusalContract.Contended]: ImplicitSubscriptionRefusal.contended,
+    [RefusalContract.NoEventTypes]: ImplicitSubscriptionRefusal.noEventTypes
 };
 
 const constraints: Partial<Record<ConstraintContract, EventStoreSubscriptionConstraint>> = {
     [ConstraintContract.NamedTags]: 'namedTags',
     [ConstraintContract.GenerationDelivery]: 'pinnedGenerationDelivery'
 };
-
-/** What one runtime registration contributes until its outcome is known. */
-export interface TemporaryContribution {
-    /** An owner no other registration has, so withdrawing it never takes anything from others. */
-    readonly owner: string;
-
-    /** The source stores the kernel may have recorded it for. */
-    readonly sources: Set<string>;
-}
 
 /**
  * Records what is needed from each source store as contributions. The kernel forwards the union of all contributions, and
@@ -137,7 +130,7 @@ export class ImplicitSubscriptionContributions {
     async keep(temporary: TemporaryContribution, needsFrom: (source: string) => readonly (readonly EventTypeId[])[], filterFor: (source: string) => readonly NamedTag[]): Promise<void> {
         for (const source of temporary.sources) {
             await this.logFailure(temporary, source, async () => {
-                if (!await this.tryContribute(source, needsFrom(source), filterFor(source))) throw new ImplicitSubscriptionRefused(source, 'unknown');
+                if (!await this.tryContribute(source, needsFrom(source), filterFor(source))) throw new ImplicitSubscriptionRefused(source, ImplicitSubscriptionRefusal.unknown);
                 await this.withdrawFrom(source, temporary);
             });
         }
@@ -150,7 +143,7 @@ export class ImplicitSubscriptionContributions {
             SubscriptionId: source,
             Owner: owner
         }));
-        if (!response?.Accepted) throw response ? refusedBy(source, response, false) : new ImplicitSubscriptionRefused(source, 'unknown');
+        if (!response?.Accepted) throw response ? refusedBy(source, response, false) : new ImplicitSubscriptionRefused(source, ImplicitSubscriptionRefusal.unknown);
     }
 
     private async logFailure({ owner }: TemporaryContribution, sourceEventStore: string, action: () => Promise<void>): Promise<void> {
@@ -201,5 +194,5 @@ function refusedBy(source: string, { Refusal, Constraints }: ContributeToEventSt
     // With a filter of our own, the kernel's answer does not tell whether the existing subscription has another filter or none.
     const existingIsConstrained = !filtered || !constrainedBy.includes('namedTags');
     if (Refusal === RefusalContract.Constrained && existingIsConstrained) return new ImplicitSubscriptionIsConstrained(source, constrainedBy);
-    return new ImplicitSubscriptionRefused(source, refusals[Refusal] ?? 'unknown', constrainedBy);
+    return new ImplicitSubscriptionRefused(source, refusals[Refusal] ?? ImplicitSubscriptionRefusal.unknown, constrainedBy);
 }
