@@ -6,9 +6,11 @@ import {
     EventStoreSubscriptionConstraint as ConstraintContract,
     EventStoreSubscriptionContributionRefusal as RefusalContract,
     type CommandResultContributeToEventStoreSubscriptionResponse,
-    type ContributeToEventStoreSubscriptionResponse
+    type ContributeToEventStoreSubscriptionResponse,
+    type EventStoreSubscriptionContributionsClient
 } from '@cratis/chronicle.contracts';
 import { ClientError, Status } from 'nice-grpc-common';
+import { createHash, randomUUID } from 'node:crypto';
 import { ensureCommandResponse } from '../connection/callResults.js';
 import type { ChronicleConnection } from '../connection/index.js';
 import type { EventTypeId, IEventTypes } from '../events/index.js';
@@ -23,8 +25,8 @@ import { ImplicitSubscriptionRefused, type ImplicitSubscriptionRefusal } from '.
 
 const contributionsCapability = 'event-store-subscription-contributions';
 
-/** The program identifier an application has when it does not configure one. */
-const unnamedProgram = 'Unknown';
+/** The kernel accepts owners of 256 characters; this leaves room for the longest suffix. */
+const maxIdentifierLength = 200;
 
 const refusals: Partial<Record<RefusalContract, ImplicitSubscriptionRefusal>> = {
     [RefusalContract.KernelOwnedEventStore]: 'kernelOwnedEventStore',
@@ -40,110 +42,132 @@ const constraints: Partial<Record<ConstraintContract, EventStoreSubscriptionCons
     [ConstraintContract.GenerationDelivery]: 'pinnedGenerationDelivery'
 };
 
+/** What one runtime registration contributes until its outcome is known. */
+export interface TemporaryContribution {
+    /** An owner no other registration has, so withdrawing it never takes anything from others. */
+    readonly owner: string;
+
+    /** The source stores the kernel may have recorded it for. */
+    readonly sources: Set<string>;
+}
+
 /**
- * Records what this application needs from each source store as a contribution of its own. The kernel forwards the union of
- * all contributions and replaces only the contribution of the same owner, so clients never overwrite each other.
+ * Records what is needed from each source store as contributions. The kernel forwards the union of all contributions, and
+ * replaces only the contribution of the same owner.
  *
- * The owner is the program identifier, so every instance of an application shares one contribution and a new deployment
- * replaces what the previous one needed. An application without its own identifier cannot name an owner: all of those would
- * replace each other's contribution, so contributions are not used for them.
+ * The owner is derived from the program identifier and the content: the same content is the same contribution, whichever
+ * replica or registration sends it, and different content never replaces another. So an older replica that registers again
+ * during a rolling deploy, or a service with the same program identifier, cannot remove event types others need. For the
+ * same reason a contribution is never withdrawn once what needs it is registered: another client may rely on it.
+ *
+ * A runtime registration may still fail, and contributes under an owner of its own until it has succeeded.
  */
 export class ImplicitSubscriptionContributions {
-    /** What this client may have recorded on the kernel, so that it only withdraws that. */
-    private readonly _recorded = new Set<string>();
+    private readonly _ownerPrefix: string;
     private readonly _logger: ReturnType<typeof createLogger>;
 
     constructor(
         private readonly _connection: ChronicleConnection,
         private readonly _targetEventStore: string,
         private readonly _eventTypes: IEventTypes,
-        private readonly _programIdentifier: string
+        programIdentifier: string
     ) {
+        this._ownerPrefix = programIdentifier.length <= maxIdentifierLength ? programIdentifier : `sha256:${sha256(programIdentifier)}`;
         this._logger = createLogger('@cratis/chronicle/ImplicitSubscriptionContributions', _connection.logger);
     }
 
-    /** Whether the application can name an owner and the connected kernel takes contributions. */
+    /** Whether the connected kernel takes contributions. */
     async isAvailable(): Promise<boolean> {
-        const named = this._programIdentifier.trim() !== '' && this._programIdentifier !== unnamedProgram;
-        return named && await this._connection.hasKernelCapability(contributionsCapability);
+        // The capability check waits for the connection's clients; until then the connection has no services to look at.
+        return await this._connection.hasKernelCapability(contributionsCapability) && !!this._connection.eventStoreSubscriptionContributions;
+    }
+
+    /** Starts the contribution of a runtime registration, with an owner unique to this attempt. */
+    begin(): TemporaryContribution {
+        return { owner: `${this._ownerPrefix}/registering/${randomUUID()}`, sources: new Set() };
     }
 
     /**
-     * Contributes everything an owner needs from a source store, replacing what it contributed before.
-     * @param projectionId - The projection registered at runtime that needs it, or undefined for the registration pass.
+     * Contributes event types from a source store.
      * @param source - The source store.
-     * @param needs - The event types each part of the owner needs; an empty list means every event type this client knows.
+     * @param needs - The event types of each part; an empty list means every event type this client knows.
      * @param namedTags - The filter the subscription must have.
+     * @param temporary - The runtime registration to contribute for; without it, the contribution is there to stay.
      * @returns True when the kernel recorded it; false when the subscription must be registered directly.
      */
-    async tryContribute(projectionId: string | undefined, source: string, needs: readonly (readonly EventTypeId[])[], namedTags: readonly NamedTag[]): Promise<boolean> {
+    async tryContribute(source: string, needs: readonly (readonly EventTypeId[])[], namedTags: readonly NamedTag[], temporary?: TemporaryContribution): Promise<boolean> {
         const eventTypes = this.expand(source, needs);
         // The kernel refuses a contribution without event types; a direct subscription still accepts it, with a warning.
         if (eventTypes.length === 0) return false;
 
-        const owner = this.ownerOf(projectionId);
-        const key = keyOf(owner, source);
-        const alreadyRecorded = this._recorded.has(key);
-        // Recorded up front: when the call fails without an answer, the kernel may still have it.
-        this._recorded.add(key);
-        const response = await this.send('contribute to event store subscription', () => this._connection.eventStoreSubscriptionContributions.contributeToEventStoreSubscription({
+        // Added up front: when the call fails without an answer, the kernel may still have recorded it.
+        temporary?.sources.add(source);
+        const response = await this.send('contribute to event store subscription', contributions => contributions.contributeToEventStoreSubscription({
             EventStore: source,
             TargetEventStore: this._targetEventStore,
             SubscriptionId: source,
-            Owner: owner,
+            Owner: temporary?.owner ?? `${this._ownerPrefix}/${fingerprintOf(eventTypes, namedTags)}`,
             EventTypes: eventTypes.map(Id => ({ Id, Generation: 1, Tombstone: false })),
             GenerationDelivery: EventGenerationDelivery.Compatibility,
             NamedTags: namedTags.map(tag => ({ Name: tag.name, Value: tag.value }))
         }));
         if (response?.Accepted) return true;
 
-        if (!alreadyRecorded) this._recorded.delete(key);
+        temporary?.sources.delete(source);
         if (!response || response.Refusal === RefusalContract.NotYetAvailable) return false;
         throw refusedBy(source, response, namedTags.length > 0);
     }
 
     /**
-     * Restores what an owner needs from a source store after one of its registrations failed: the rest of its needs, or
-     * nothing at all. Does nothing when this client recorded no contribution. A failure is logged and never thrown, so it
-     * cannot hide why the registration failed.
-     * @param projectionId - The projection whose registration failed.
-     * @param source - The source store.
-     * @param needs - What the owner still needs; empty when it needs nothing.
-     * @param namedTags - The filter the subscription must have.
+     * Withdraws the contribution of a runtime registration from every source store. A failure is logged and never thrown: it
+     * only leaves the subscription forwarding more event types than needed, and must not hide the outcome of the registration.
+     * @param temporary - The contribution to withdraw.
      */
-    async restore(projectionId: string, source: string, needs: readonly (readonly EventTypeId[])[], namedTags: readonly NamedTag[]): Promise<void> {
-        if (!this._recorded.has(keyOf(this.ownerOf(projectionId), source))) return;
-        try {
-            if (!await this.isAvailable()) return;
-            if (needs.length > 0) await this.tryContribute(projectionId, source, needs, namedTags);
-            else await this.withdraw(projectionId, source);
-        } catch (error) {
-            this._logger.warn('Could not restore the event store subscription contribution of a projection that failed to register; the subscription may forward more event types than needed', {
-                targetEventStore: this._targetEventStore,
-                sourceEventStore: source,
-                projectionId,
-                error
+    async withdraw(temporary: TemporaryContribution): Promise<void> {
+        for (const source of temporary.sources) await this.logFailure(temporary, source, () => this.withdrawFrom(source, temporary));
+    }
+
+    /**
+     * Replaces the contribution of a runtime registration that succeeded with one that stays. A source store keeps the
+     * temporary contribution when the kernel does not record the other one, which is logged and never thrown.
+     * @param temporary - The contribution to replace.
+     * @param needsFrom - Gets the event types the registration needs from a source store.
+     * @param filterFor - Gets the filter the subscription to a source store must have.
+     */
+    async keep(temporary: TemporaryContribution, needsFrom: (source: string) => readonly (readonly EventTypeId[])[], filterFor: (source: string) => readonly NamedTag[]): Promise<void> {
+        for (const source of temporary.sources) {
+            await this.logFailure(temporary, source, async () => {
+                if (!await this.tryContribute(source, needsFrom(source), filterFor(source))) throw new ImplicitSubscriptionRefused(source, 'unknown');
+                await this.withdrawFrom(source, temporary);
             });
         }
     }
 
-    private async withdraw(projectionId: string, source: string): Promise<void> {
-        const owner = this.ownerOf(projectionId);
-        const response = await this.send('withdraw event store subscription contribution', () => this._connection.eventStoreSubscriptionContributions.withdrawEventStoreSubscriptionContribution({
+    private async withdrawFrom(source: string, { owner }: TemporaryContribution): Promise<void> {
+        const response = await this.send('withdraw event store subscription contribution', contributions => contributions.withdrawEventStoreSubscriptionContribution({
             EventStore: source,
             TargetEventStore: this._targetEventStore,
             SubscriptionId: source,
             Owner: owner
         }));
-        if (!response || response.Refusal === RefusalContract.NotYetAvailable) return;
-        if (!response.Accepted) throw refusedBy(source, response, false);
-        this._recorded.delete(keyOf(owner, source));
+        if (!response?.Accepted) throw response ? refusedBy(source, response, false) : new ImplicitSubscriptionRefused(source, 'unknown');
+    }
+
+    private async logFailure({ owner }: TemporaryContribution, sourceEventStore: string, action: () => Promise<void>): Promise<void> {
+        try {
+            await action();
+        } catch (error) {
+            this._logger.warn('Could not clean up the temporary event store subscription contribution of a runtime registration; the subscription may forward more event types than needed',
+                { targetEventStore: this._targetEventStore, sourceEventStore, owner, error });
+        }
     }
 
     /** Sends a command, once more when other writers got in between. Returns undefined when the kernel does not serve it. */
-    private async send(operation: string, call: () => Promise<CommandResultContributeToEventStoreSubscriptionResponse>):
+    private async send(operation: string, call: (contributions: EventStoreSubscriptionContributionsClient) => Promise<CommandResultContributeToEventStoreSubscriptionResponse>):
         Promise<ContributeToEventStoreSubscriptionResponse | undefined> {
-        const attempt = async () => ensureCommandResponse(operation, await call());
+        const contributions = this._connection.eventStoreSubscriptionContributions;
+        if (!contributions) return undefined;
+        const attempt = async () => ensureCommandResponse(operation, await call(contributions));
         try {
             const response = await attempt();
             return !response.Accepted && response.Refusal === RefusalContract.Contended ? await attempt() : response;
@@ -153,10 +177,6 @@ export class ImplicitSubscriptionContributions {
         }
     }
 
-    private ownerOf(projectionId: string | undefined): string {
-        return projectionId === undefined ? this._programIdentifier : `${this._programIdentifier}/projection/${projectionId}`;
-    }
-
     private expand(source: string, needs: readonly (readonly EventTypeId[])[]): string[] {
         const everything = () => new EventStoreSubscriptionBuilder(this._eventTypes, new EventStoreSubscriptionId(source), source)
             .build().eventTypes.map(type => type.id.value);
@@ -164,8 +184,14 @@ export class ImplicitSubscriptionContributions {
     }
 }
 
-function keyOf(owner: string, source: string): string {
-    return JSON.stringify([owner, source]);
+function sha256(text: string): string {
+    return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+/** Identifies the content of a contribution, regardless of order. Clients share it, so changing it adds contributions. */
+function fingerprintOf(eventTypes: readonly string[], namedTags: readonly NamedTag[]): string {
+    const tags = namedTags.map(tag => JSON.stringify([tag.name, tag.value]));
+    return sha256(JSON.stringify([[...eventTypes].sort(), tags.sort()])).slice(0, 32);
 }
 
 function refusedBy(source: string, { Refusal, Constraints }: ContributeToEventStoreSubscriptionResponse, filtered: boolean): Error {

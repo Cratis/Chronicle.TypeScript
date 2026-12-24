@@ -9,7 +9,7 @@ export type ImplicitSubscriptionRefusal =
 
 const descriptions: Record<ImplicitSubscriptionRefusal, string> = {
     kernelOwnedEventStore: 'the source or target event store is reserved for the kernel',
-    invalidOwner: 'the program identifier, together with the projection identifier for a projection registered at runtime, is longer than the kernel accepts',
+    invalidOwner: 'the kernel does not accept the owner name the client derived from the program identifier',
     constrained: 'the existing subscription does not have the configured audience filter',
     conflictingPin: 'the existing subscription pins another generation of an event type',
     contended: 'other clients kept changing the subscription at the same time',

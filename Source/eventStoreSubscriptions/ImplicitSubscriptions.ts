@@ -7,7 +7,7 @@ import { NamedTag } from '../events/NamedTag.js';
 import { EventTypeId } from '../events/EventTypeId.js';
 import type { EventStoreSubscriptionDefinition } from './EventStoreSubscriptionDefinition.js';
 import type { IEventStoreSubscriptionBuilder } from './IEventStoreSubscriptionBuilder.js';
-import type { ImplicitSubscriptionContributions } from './ImplicitSubscriptionContributions.js';
+import type { ImplicitSubscriptionContributions, TemporaryContribution } from './ImplicitSubscriptionContributions.js';
 import { ImplicitSubscriptionCannotBeVerified } from './ImplicitSubscriptionCannotBeVerified.js';
 import { ImplicitSubscriptionIdentifierInUse } from './ImplicitSubscriptionIdentifierInUse.js';
 import { ImplicitSubscriptionIsConstrained } from './ImplicitSubscriptionIsConstrained.js';
@@ -15,18 +15,17 @@ import { ImplicitSubscriptionWouldBeNarrowed } from './ImplicitSubscriptionWould
 import { prepareFilteredSubscription, type IEventStoreSubscriptions } from './IEventStoreSubscriptions.js';
 import type { ImplicitSubscription } from './resolveImplicitSubscriptions.js';
 
-/** What one contributor needs, and the projection it is needed for when that was registered at runtime. */
-type Needs = { readonly planned: readonly ImplicitSubscription[]; readonly projectionId?: string };
+/** Contributes to one source store. Answers false when it needs a direct subscription instead. */
+type Contribute = (source: string, contributions: ImplicitSubscriptionContributions) => Promise<boolean>;
 
 /**
  * Keeps the implicit subscription from one target store to each source store covering what every contributor
  * currently needs. One instance is shared by all namespaces of a target store, because the subscription belongs to the store.
  *
  * The subscription is identified by the name of its source store, as the .NET client does, so clients of either share it.
- * When the kernel takes contributions and the application has its own program identifier, each owner - the registration
- * passes of all namespaces together, and every projection registered at runtime - records what it needs as a contribution
- * of its own (see {@link ImplicitSubscriptionContributions}). Otherwise, and for every source the kernel cannot take a
- * contribution to yet, the subscription is registered directly, as described below.
+ * When the kernel takes contributions, the registration passes of all namespaces together, and every runtime registration,
+ * record what they need as a contribution of their own (see {@link ImplicitSubscriptionContributions}). Otherwise, and for
+ * every source the kernel cannot take a contribution to yet, the subscription is registered directly, as described below.
  *
  * The kernel replaces a subscription by identifier, and other clients - another service, or an older replica during a
  * rolling deploy - may need event types this one does not know. Every send therefore carries the event types the kernel
@@ -47,8 +46,9 @@ type Needs = { readonly planned: readonly ImplicitSubscription[]; readonly proje
  * needed is harmless.
  */
 export class ImplicitSubscriptions {
-    private readonly _registered = new Map<string, Needs>();
-    private readonly _registering = new Set<Needs>();
+    private readonly _passes = new Map<string, readonly ImplicitSubscription[]>();
+    private readonly _runtime = new Map<string, readonly ImplicitSubscription[]>();
+    private readonly _registering = new Set<readonly ImplicitSubscription[]>();
     private _sending: Promise<void> = Promise.resolve();
 
     constructor(
@@ -64,44 +64,42 @@ export class ImplicitSubscriptions {
      * @param planned - The subscriptions the pass plans.
      */
     replace(contributor: string, planned: readonly ImplicitSubscription[]): Promise<void> {
-        this._registered.set(contributor, { planned });
-        return this.send([...this.union().keys()]);
+        this._passes.set(contributor, planned);
+        return this.send([...this.union().keys()], (source, contributions) => this.contributeRegistered(source, contributions));
     }
 
     /**
-     * Subscribes to the source stores a runtime registration needs, then registers it. When subscribing or registration
-     * fails, its needs are withdrawn: from the kernel when it recorded them as a contribution, and from later sends. What an
-     * earlier registration by the same contributor needs stays, as does what the kernel acknowledged for a direct subscription.
+     * Subscribes to the source stores a runtime registration needs, then registers it. Until it is registered, the kernel
+     * has its needs as a temporary contribution, which is withdrawn when subscribing or registration fails; later sends then
+     * leave its needs out too. What an earlier registration by the same contributor needs stays, as does what the kernel
+     * acknowledged for a direct subscription.
      * @param contributor - Identifies the runtime registration.
      * @param planned - The subscriptions the registration needs.
      * @param register - Registers the artifact once the subscriptions are acknowledged.
-     * @param projectionId - Identifies the projection in every namespace of the store; the contributor when not given.
      */
-    async registerWith(contributor: string, planned: readonly ImplicitSubscription[], register: () => Promise<void>, projectionId = contributor): Promise<void> {
+    async registerWith(contributor: string, planned: readonly ImplicitSubscription[], register: () => Promise<void>): Promise<void> {
         if (planned.length === 0) return register();
-        const needs: Needs = { planned, projectionId };
-        const sources = planned.map(subscription => subscription.sourceEventStore);
-        this._registering.add(needs);
+        const temporary = this._contributions?.begin();
+        this._registering.add(planned);
         try {
-            await this.send(sources, projectionId);
+            await this.send(planned.map(subscription => subscription.sourceEventStore), (source, contributions) =>
+                contributions.tryContribute(source, eventTypesFrom(source, [planned]), this.filterFor(source), temporary));
             await register();
-            this._registered.set(contributor, needs);
-            this._registering.delete(needs);
+            this._runtime.set(contributor, planned);
         } catch (error) {
-            this._registering.delete(needs);
-            await this.restore(sources, projectionId);
+            this._registering.delete(planned);
+            await this.finish(temporary, (contributions, attempt) => contributions.withdraw(attempt));
             throw error;
         }
-    }
-
-    /** What is registered, and what is being registered, which may still replace what is. */
-    private needs(): Needs[] {
-        return [...this._registered.values(), ...this._registering];
+        this._registering.delete(planned);
+        await this.finish(temporary, (contributions, attempt) =>
+            contributions.keep(attempt, source => eventTypesFrom(source, [planned]), source => this.filterFor(source)));
     }
 
     private union(): Map<string, Set<string>> {
         const union = new Map<string, Set<string>>();
-        for (const { planned } of this.needs()) {
+        // What is being registered may still replace what is registered, so both are needed.
+        for (const planned of [...this._passes.values(), ...this._runtime.values(), ...this._registering]) {
             for (const { sourceEventStore, eventTypes } of planned) {
                 let types = union.get(sourceEventStore);
                 if (!types) union.set(sourceEventStore, types = new Set());
@@ -111,10 +109,10 @@ export class ImplicitSubscriptions {
         return union;
     }
 
-    private send(sources: readonly string[], projectionId?: string): Promise<void> {
+    private send(sources: readonly string[], contribute: Contribute): Promise<void> {
         // One at a time, each computing the union when it is sent, so an older union never lands after a newer one.
         return this.enqueue(async () => {
-            const contributed = await this.contribute(sources, projectionId);
+            const contributed = await this.contribute(sources, contribute);
             const union = this.union();
             const needed = [...new Set(sources)].filter(source => union.has(source) && !contributed.has(source)).sort();
             if (needed.length === 0) return;
@@ -136,42 +134,31 @@ export class ImplicitSubscriptions {
         return sending;
     }
 
-    /**
-     * Contributes what each owner needs from the source stores, or only the given projection.
-     * @returns The source stores that need no direct subscription.
-     */
-    private async contribute(sources: readonly string[], projectionId?: string): Promise<Set<string>> {
+    /** Contributes to each source store, and returns those that need no direct subscription. */
+    private async contribute(sources: readonly string[], contribute: Contribute): Promise<Set<string>> {
         const contributed = new Set<string>();
         const contributions = this._contributions;
         if (!contributions || !await contributions.isAvailable()) return contributed;
-        const owners = projectionId === undefined ? new Set(this.needs().map(needs => needs.projectionId)) : new Set([projectionId]);
         for (const source of [...new Set(sources)].sort()) {
-            if (await this.contributeTo(source, owners, contributions)) contributed.add(source);
+            if (await contribute(source, contributions)) contributed.add(source);
         }
         return contributed;
     }
 
-    private async contributeTo(source: string, owners: ReadonlySet<string | undefined>, contributions: ImplicitSubscriptionContributions): Promise<boolean> {
-        for (const owner of owners) {
-            const needs = this.eventTypesFor(owner, source);
-            // A direct subscription covers every owner, so the rest need not contribute once one cannot.
-            if (needs.length > 0 && !await contributions.tryContribute(owner, source, needs, this.filterFor(source))) return false;
+    /** Contributes what the passes need together, and what each runtime registration needs separately. */
+    private async contributeRegistered(source: string, contributions: ImplicitSubscriptionContributions): Promise<boolean> {
+        for (const planned of [[...this._passes.values()], ...[...this._runtime.values()].map(needed => [needed])]) {
+            const needs = eventTypesFrom(source, planned);
+            // A direct subscription covers all of them, so the rest need not contribute once one cannot.
+            if (needs.length > 0 && !await contributions.tryContribute(source, needs, this.filterFor(source))) return false;
         }
         return true;
     }
 
-    private restore(sources: readonly string[], projectionId: string): Promise<void> {
-        return this.enqueue(async () => {
-            for (const source of new Set(sources)) {
-                await this._contributions?.restore(projectionId, source, this.eventTypesFor(projectionId, source), this.filterFor(source));
-            }
-        });
-    }
-
-    private eventTypesFor(projectionId: string | undefined, source: string): (readonly EventTypeId[])[] {
-        return this.needs().filter(needs => needs.projectionId === projectionId)
-            .flatMap(needs => needs.planned.filter(subscription => subscription.sourceEventStore === source))
-            .map(subscription => subscription.eventTypes);
+    private finish(temporary: TemporaryContribution | undefined, action: (contributions: ImplicitSubscriptionContributions, temporary: TemporaryContribution) => Promise<void>): Promise<void> {
+        const contributions = this._contributions;
+        if (!contributions || !temporary?.sources.size) return Promise.resolve();
+        return this.enqueue(() => action(contributions, temporary));
     }
 
     private filterFor(source: string): NamedTag[] {
@@ -204,6 +191,10 @@ export class ImplicitSubscriptions {
             throw error;
         }
     }
+}
+
+function eventTypesFrom(source: string, plans: readonly (readonly ImplicitSubscription[])[]): (readonly EventTypeId[])[] {
+    return plans.flat().filter(subscription => subscription.sourceEventStore === source).map(subscription => subscription.eventTypes);
 }
 
 function isNotPermitted(error: unknown): boolean {

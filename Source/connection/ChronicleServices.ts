@@ -50,7 +50,8 @@ export interface ChronicleServices {
     constraints: ConstraintsClient;
     observers: ObserversClient;
     eventStoreSubscriptions: EventStoreSubscriptionsClient;
-    eventStoreSubscriptionContributions: EventStoreSubscriptionContributionsClient;
+    /** Missing when the implementation does not support it; subscriptions are then registered directly. */
+    eventStoreSubscriptionContributions?: EventStoreSubscriptionContributionsClient;
     failedPartitions: FailedPartitionsClient;
     reactors: ReactorsClient;
     reducers: ReducersClient;
