@@ -8,6 +8,7 @@ import type {
     EventSequencesClient,
     EventSourcesClient,
     EventStoresClient,
+    EventStoreSubscriptionContributionsClient,
     EventTypesClient,
     ExternalServicesClient,
     FailedPartitionsClient,
@@ -49,6 +50,8 @@ export interface ChronicleServices {
     constraints: ConstraintsClient;
     observers: ObserversClient;
     eventStoreSubscriptions: EventStoreSubscriptionsClient;
+    /** Missing when the implementation does not support it; subscriptions are then registered directly. */
+    eventStoreSubscriptionContributions?: EventStoreSubscriptionContributionsClient;
     failedPartitions: FailedPartitionsClient;
     reactors: ReactorsClient;
     reducers: ReducersClient;

@@ -9,10 +9,11 @@ export class ImplicitSubscriptionIdentifierInUse extends Error {
     /**
      * Initializes a new instance of {@link ImplicitSubscriptionIdentifierInUse}.
      * @param sourceEventStore - The source store the implicit subscription reads, which is also its identifier.
-     * @param existingSourceEventStore - The source store the subscription with that identifier reads.
+     * @param existingSourceEventStore - The source store the subscription with that identifier reads; empty when it is not known.
      */
-    constructor(readonly sourceEventStore: string, readonly existingSourceEventStore: string) {
-        super(`The implicit subscription to '${sourceEventStore}' has the identifier '${sourceEventStore}', which already names a subscription reading '${existingSourceEventStore}'. Rename that subscription so it is not replaced.`);
+    constructor(readonly sourceEventStore: string, readonly existingSourceEventStore: string = '') {
+        const existing = existingSourceEventStore ? `'${existingSourceEventStore}'` : 'another event store';
+        super(`The implicit subscription to '${sourceEventStore}' has the identifier '${sourceEventStore}', which already names a subscription reading ${existing}. Rename that subscription so it is not replaced.`);
         this.name = 'ImplicitSubscriptionIdentifierInUse';
     }
 }

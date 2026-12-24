@@ -15,6 +15,7 @@ import {
     EventSequencesDefinition,
     EventSourcesDefinition,
     EventStoresDefinition,
+    EventStoreSubscriptionContributionsDefinition,
     EventTypesDefinition,
     ExternalServicesDefinition,
     FailedPartitionsDefinition,
@@ -245,6 +246,10 @@ export class ChronicleConnection implements ChronicleServices {
 
     get eventStoreSubscriptions() {
         return this._services.eventStoreSubscriptions;
+    }
+
+    get eventStoreSubscriptionContributions() {
+        return this._services.eventStoreSubscriptionContributions;
     }
 
     get failedPartitions() {
@@ -483,6 +488,7 @@ export class ChronicleConnection implements ChronicleServices {
             constraints: factory.create(ConstraintsDefinition, this._channel),
             observers: factory.create(ObserversDefinition, this._channel),
             eventStoreSubscriptions: factory.create(EventStoreSubscriptionsDefinition, this._channel),
+            eventStoreSubscriptionContributions: factory.create(EventStoreSubscriptionContributionsDefinition, this._channel),
             failedPartitions: factory.create(FailedPartitionsDefinition, this._channel),
             reactors: observation.reactors,
             reducers: observation.reducers,

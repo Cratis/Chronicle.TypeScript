@@ -12,4 +12,6 @@ export { EventStoreSubscriptions } from './EventStoreSubscriptions.js';
 export { ImplicitSubscriptionCannotBeVerified } from './ImplicitSubscriptionCannotBeVerified.js';
 export { ImplicitSubscriptionIdentifierInUse } from './ImplicitSubscriptionIdentifierInUse.js';
 export { ImplicitSubscriptionIsConstrained } from './ImplicitSubscriptionIsConstrained.js';
+export { ImplicitSubscriptionRefusal } from './ImplicitSubscriptionRefusal.js';
+export { ImplicitSubscriptionRefused } from './ImplicitSubscriptionRefused.js';
 export { ImplicitSubscriptionWouldBeNarrowed } from './ImplicitSubscriptionWouldBeNarrowed.js';
