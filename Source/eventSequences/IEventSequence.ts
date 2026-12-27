@@ -282,7 +282,7 @@ export interface IEventSequence {
      * Redacts a single event at a specific sequence number.
      * @param sequenceNumber - The sequence number of the event to redact.
      * @param reason - The reason for redacting the event.
-     * @returns A promise that resolves when the redaction has completed.
+     * @returns A promise that resolves when Chronicle has accepted the request. The content is erased afterwards, in the background.
      * @remarks
      * This is a permanent, destructive rewrite of the event's content — typically used to satisfy GDPR
      * or other compliance erasure requirements. It is not a field-level mask.
@@ -294,7 +294,7 @@ export interface IEventSequence {
      * @param eventSourceId - The event source identifier to redact events for.
      * @param reason - The reason for redacting the events.
      * @param eventTypes - Optional collection of event type constructors to limit the redaction to.
-     * @returns A promise that resolves when the redaction has completed.
+     * @returns A promise that resolves when Chronicle has accepted the request. The content is erased afterwards, in the background.
      * @remarks
      * This is a permanent, destructive rewrite of the events' content — typically used to satisfy GDPR
      * or other compliance erasure requirements. It is not a field-level mask.

@@ -35,8 +35,8 @@ export async function redactLastEmailChange(store: IEventStore, person: Person):
     const sequenceNumber = new EventSequenceNumber(mostRecent.context.sequenceNumber);
     await store.eventLog.redact(sequenceNumber, 'Console sample: correcting a mistakenly entered email address');
 
-    logger.info('Redacted event', { eventSourceId: person.id, sequenceNumber: sequenceNumber.value.toString() });
-    console.log(`[redact] Permanently redacted the EmployeeEmailSet event at sequence ${sequenceNumber.value} for ${person.firstName} ${person.lastName}. This cannot be undone.`);
+    logger.info('Requested redaction of event', { eventSourceId: person.id, sequenceNumber: sequenceNumber.value.toString() });
+    console.log(`[redact] Chronicle accepted the redaction of the EmployeeEmailSet event at sequence ${sequenceNumber.value} for ${person.firstName} ${person.lastName}. It erases the content in the background, and this cannot be undone.`);
 }
 
 /**
@@ -45,7 +45,7 @@ export async function redactLastEmailChange(store: IEventStore, person: Person):
  *
  * Unlike {@link redactLastEmailChange}, which redacts a single fact, this redacts the
  * employee's **entire** history: hiring, promotions, address changes, everything. After
- * this call completes, replaying this event source produces only redacted (empty)
+ * Chronicle has carried it out, replaying this event source produces only redacted (empty)
  * content at every sequence number the employee ever appended to — the facts themselves
  * are gone, permanently. Only use this when the whole event source must be erased, e.g.
  * because the person has exercised their right to erasure.
@@ -56,6 +56,6 @@ export async function redactLastEmailChange(store: IEventStore, person: Person):
 export async function eraseEmployee(store: IEventStore, person: Person): Promise<void> {
     await store.eventLog.redactForEventSource(person.id, 'Console sample: GDPR erasure request');
 
-    logger.info('Redacted all events for event source', { eventSourceId: person.id });
-    console.log(`[redact] Permanently erased ALL events for ${person.firstName} ${person.lastName} (${person.id}). This cannot be undone.`);
+    logger.info('Requested redaction of all events for event source', { eventSourceId: person.id });
+    console.log(`[redact] Chronicle accepted the erasure of ALL events for ${person.firstName} ${person.lastName} (${person.id}). It erases them in the background, and this cannot be undone.`);
 }

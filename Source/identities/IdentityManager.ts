@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { ensureCommandSuccess } from '../connection/callResults.js';
 import { ChronicleConnection } from '../connection/index.js';
 import { IIdentityManager } from './IIdentityManager.js';
 
@@ -22,11 +23,12 @@ export class IdentityManager implements IIdentityManager {
 
     /** @inheritdoc */
     async rename(subject: string, name: string): Promise<void> {
-        await this._connection.identities.renameIdentity({
+        const result = await this._connection.identities.renameIdentity({
             EventStore: this._eventStore,
             Namespace: this._namespace,
             Subject: subject,
             Name: name
         });
+        ensureCommandSuccess('rename identity', result);
     }
 }
