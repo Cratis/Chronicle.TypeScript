@@ -23,6 +23,9 @@ export const WellKnownSinks = {
     /** Neo4j graph sink, the default sink of property graphs. */
     Neo4j: 'Neo4j',
 
+    /** Sink that stores the read model in an external HTTP or gRPC service. */
+    ExternalService: 'ExternalService',
+
     /** In-memory graph sink, which keeps a property graph in the kernel's memory. */
     InMemoryGraph: 'InMemoryGraph'
 } as const;

@@ -41,7 +41,7 @@ The TypeScript examples on those pages are compiled with legacy decorators (`exp
 - [Occurrences](./occurrences.md) — record occurrences, read and observe their delivery state, and look up and record effect receipts
 - [Constraints](./constraints.md) — unique event properties and event types
 - [Webhooks](./webhooks.md) — register webhooks in code or with decorators
-- [External Services](./external-services.md) — register HTTP and database services in code
+- [External Services](./external-services.md) — register HTTP, gRPC and database services in code, and store read models in them
 - [Seeding](./seeding.md) — seed events with `@seeder` classes
 - [Identity](./identity.md), [Causation](./auditing.md), and [Correlation](./correlation.md) — the metadata the client attaches to every append
 - [Failed Partitions](./failed-partitions.md) — find observers that stopped processing an event source

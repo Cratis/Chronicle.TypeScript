@@ -1,6 +1,9 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { HttpOperationMethod } from './HttpOperationMethod.js';
+import type { IHttpOperationBuilder } from './IHttpOperationBuilder.js';
+
 /**
  * Defines a fluent builder for configuring an external service.
  */
@@ -110,4 +113,69 @@ export interface IExternalServiceBuilder {
      * @returns The builder for chaining.
      */
     withOption(key: string, value: string): IExternalServiceBuilder;
+
+    /**
+     * Allows Chronicle to write to this service. Without it the service is read-only, which is what a capture needs; a
+     * read model or reducer stored in the service (see `@externalServiceSink`) requires it.
+     * @returns The builder for chaining.
+     */
+    allowWrites(): IExternalServiceBuilder;
+
+    /**
+     * Declares an HTTP operation that creates or replaces an instance. Only valid on an HTTP endpoint.
+     * @param name - The name of the operation, which a sink refers to.
+     * @param method - The HTTP method, e.g. `PUT`.
+     * @param route - The route relative to the base URL, with `{key}` where the key of the instance goes.
+     * @param configure - Optional configuration of headers and body.
+     * @returns The builder for chaining.
+     */
+    httpUpsert(name: string, method: HttpOperationMethod, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder;
+
+    /**
+     * Declares an HTTP operation that removes an instance. Without one, removals are refused. Only valid on an HTTP endpoint.
+     * @param name - The name of the operation.
+     * @param method - The HTTP method, e.g. `DELETE`.
+     * @param route - The route relative to the base URL, with `{key}` where the key of the instance goes.
+     * @param configure - Optional configuration of headers and body.
+     * @returns The builder for chaining.
+     */
+    httpRemove(name: string, method: HttpOperationMethod, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder;
+
+    /**
+     * Declares an HTTP operation that reads an instance back, so the previous state is available. Only valid on an HTTP endpoint.
+     * @param name - The name of the operation.
+     * @param method - The HTTP method, e.g. `GET`.
+     * @param route - The route relative to the base URL, with `{key}` where the key of the instance goes.
+     * @param configure - Optional configuration of headers and body.
+     * @returns The builder for chaining.
+     */
+    httpRead(name: string, method: HttpOperationMethod, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder;
+
+    /**
+     * Declares a unary gRPC operation that creates or replaces an instance. Only valid on a gRPC endpoint.
+     * @param name - The name of the operation, which a sink refers to.
+     * @param method - The method as `package.Service/Method`.
+     * @param keyField - The request field that carries the key of the instance.
+     * @param bodyField - The request field that carries the read model. Empty means the read model is the request message.
+     * @returns The builder for chaining.
+     */
+    grpcUpsert(name: string, method: string, keyField: string, bodyField?: string): IExternalServiceBuilder;
+
+    /**
+     * Declares a unary gRPC operation that removes an instance. Without one, removals are refused. Only valid on a gRPC endpoint.
+     * @param name - The name of the operation.
+     * @param method - The method as `package.Service/Method`.
+     * @param keyField - The request field that carries the key of the instance.
+     * @returns The builder for chaining.
+     */
+    grpcRemove(name: string, method: string, keyField: string): IExternalServiceBuilder;
+
+    /**
+     * Declares a unary gRPC operation that reads an instance back, so the previous state is available. Only valid on a gRPC endpoint.
+     * @param name - The name of the operation.
+     * @param method - The method as `package.Service/Method`.
+     * @param keyField - The request field that carries the key of the instance.
+     * @returns The builder for chaining.
+     */
+    grpcRead(name: string, method: string, keyField: string): IExternalServiceBuilder;
 }

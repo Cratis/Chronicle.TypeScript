@@ -6,6 +6,7 @@ import { Constructor, Guid } from '@cratis/fundamentals';
 import { toContractsGuid } from '../connection/Guid.js';
 import { getEventTypeSchemaRegistration } from '../events/eventTypeDecorator.js';
 import { rejectReadModelEventOptions } from '../schemas/eventSchemaDeclarations.js';
+import { externalServiceSinkFor } from '../sinks/externalServiceSinkFor.js';
 import { eventPublicationSinkFor } from '../sinks/eventPublicationSinkFor.js';
 import { WellKnownSinks } from '../sinks/WellKnownSinks.js';
 import { getIndexesForType } from './indexDecorator.js';
@@ -27,6 +28,13 @@ interface ReadModelDefinitionOptions {
 /** Builds the registration payload shared by projections, reducers, and direct read-model registration. */
 export function buildReadModelDefinition(options: ReadModelDefinitionOptions) {
     const eventPublication = eventPublicationSinkFor(options.type, options.eventStore);
+    const externalService = externalServiceSinkFor(options.type);
+    if (externalService && eventPublication) {
+        throw new Error(`'${options.type?.name}' is stored in an external service and cannot also be published to an event sequence with @publishTo.`);
+    }
+    if (externalService && options.sinkTypeId === WellKnownSinks.None) {
+        throw new Error(`'${options.type?.name}' is passive and cannot be stored in an external service: a passive read model has no sink.`);
+    }
     if (!eventPublication && options.type) rejectReadModelEventOptions(options.type);
     return {
         Type: {
@@ -39,7 +47,9 @@ export function buildReadModelDefinition(options: ReadModelDefinitionOptions) {
             ConfigurationId: toContractsGuid(Guid.empty),
             ...(eventPublication
                 ? { TypeId: WellKnownSinks.EventSequence, EventSequence: eventPublication }
-                : { TypeId: options.sinkTypeId })
+                : externalService
+                    ? { TypeId: WellKnownSinks.ExternalService, ExternalService: externalService }
+                    : { TypeId: options.sinkTypeId })
         },
         Schema: eventPublication && options.type ? getEventTypeSchemaRegistration(options.type).schema : options.schema,
         Indexes: !eventPublication && options.type ? getIndexesForType(options.type) : [],

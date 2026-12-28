@@ -72,6 +72,54 @@ What the client registers is what the kernel reads with, so register again when 
 
 A kernel without gRPC external services refuses the endpoint type.
 
+## Write to a service
+
+An external service is read-only by default, which is all a capture needs. A read model or reducer can also be stored in an HTTP or gRPC service, which makes the service the storage: nothing is materialized in Chronicle. The service allows that with `allowWrites()` and declares named operations with a role: *upsert* creates or replaces an instance, *remove* removes it and *read* reads it back, so previous state comes from the service. See [External Services](/chronicle/external-services/) and the [external service sink](/chronicle/sinks/external-service/) for the behaviour: idempotency keys, read-back and echo protection.
+
+The HTTP and gRPC shapes are separate. An HTTP operation has a verb and a route relative to the base URL, with `{key}` where the key of the instance goes. By default the read model is the request body; `withoutBody()` sends none, and `withHeader` adds headers to that operation:
+
+```typescript
+await eventStore.externalServices.register('CustomersApi', builder => builder
+    .http('https://api.example.com')
+    .withBearerToken(token)
+    .allowWrites()
+    .httpUpsert('PutCustomer', 'PUT', '/customers/{key}')
+    .httpRemove('DeleteCustomer', 'DELETE', '/customers/{key}', operation => operation.withHeader('X-Reason', 'sync').withoutBody())
+    .httpRead('GetCustomer', 'GET', '/customers/{key}'));
+```
+
+A gRPC operation is a unary method as `package.Service/Method` and the request field that carries the key. An upsert can name the field that carries the read model; without one, the read model is the request message:
+
+```typescript
+await eventStore.externalServices.register('Customers', builder => builder
+    .grpc('https://customers.example.com')
+    .allowWrites()
+    .grpcUpsert('Put', 'customers.Customers/Put', 'id', 'customer')
+    .grpcRemove('Delete', 'customers.Customers/Delete', 'id')
+    .grpcRead('Get', 'customers.Customers/Get', 'id'));
+```
+
+Building fails, naming the service and operation, when an HTTP operation is declared on a gRPC service or the reverse, when an HTTP route has no `{key}`, or when a gRPC method is not `package.Service/Method`.
+
+Then name the service and operations on the read model with `@externalServiceSink`. A read model that has it is registered with the `ExternalService` sink. `read` is required; without `remove`, removals are refused; `replay` is `'allowed'` (the default) or `'disallowed'`, which makes the observer non-replayable:
+
+```typescript
+import { externalServiceSink } from '@cratis/chronicle';
+
+@externalServiceSink('CustomersApi', {
+    upsert: 'PutCustomer',
+    remove: 'DeleteCustomer',
+    read: 'GetCustomer',
+    replay: 'allowed'
+})
+class Customer {
+    id = '';
+    name = '';
+}
+```
+
+The decorator works on the read model of a projection or a reducer. Registration is refused client-side when it is combined with `@publishTo` or on a passive read model, and by the kernel when the service does not allow writes, a named operation is missing, or the read model carries compliance metadata. Needs a kernel with external service sinks.
+
 ## Register a PostgreSQL database service
 
 For the PostgreSQL alternative, reuse the `eventStore` setup above while its client is still alive, before `client.dispose()`. Supply `password` from your configuration.
@@ -97,3 +145,7 @@ The builder passed to `configure` exposes:
 - `msSql(host, database, username, password, port?)`
 - `postgreSql(host, database, username, password, port?)`
 - `withOption(key, value)`
+- `grpc(url)`, `withGrpcDescriptorSet(bytes)`, `withGrpcDescriptorSetFile(path)`, `withGrpcReflection()`
+- `allowWrites()`
+- `httpUpsert(name, method, route, configure?)`, `httpRemove(...)`, `httpRead(...)`; `configure` receives `withHeader(key, value)` and `withoutBody()`
+- `grpcUpsert(name, method, keyField, bodyField?)`, `grpcRemove(name, method, keyField)`, `grpcRead(name, method, keyField)`
