@@ -50,3 +50,14 @@ describe('when adding to an abandoned import', () => {
     it('should refuse the events', () => error.should.be.instanceOf(ImportWasAbandoned));
     it('should send nothing', () => kernel.chunks.should.be.empty);
 });
+
+describe('when abandoning an import and the progress read is refused', () => {
+    let result: ImportResult;
+    beforeEach(async () => {
+        const kernel = new a_kernel_import_session();
+        kernel.answerRead = () => ({ ExceptionMessages: ['Read unavailable'] });
+        result = await kernel.session().abandon();
+    });
+
+    it('should return the state from the abandon answer', () => result.state.should.equal(ImportState.Abandoned));
+});
