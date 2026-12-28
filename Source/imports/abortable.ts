@@ -9,8 +9,12 @@
  */
 export function delay(milliseconds: number, signal?: AbortSignal): Promise<void> {
     return untilAborted(new Promise<void>(resolve => {
-        const timer = setTimeout(resolve, milliseconds);
-        signal?.addEventListener('abort', () => clearTimeout(timer), { once: true });
+        const onAbort = () => clearTimeout(timer);
+        const timer = setTimeout(() => {
+            signal?.removeEventListener('abort', onAbort);
+            resolve();
+        }, milliseconds);
+        signal?.addEventListener('abort', onAbort, { once: true });
     }), signal);
 }
 
