@@ -18,6 +18,7 @@ WellKnownSinks.InMemory;  // 'InMemory'
 WellKnownSinks.None;      // 'None' — no sink
 WellKnownSinks.Neo4j;     // 'Neo4j' — the default sink of graph projections
 WellKnownSinks.InMemoryGraph; // 'InMemoryGraph' — a graph kept in the kernel's memory
+WellKnownSinks.ExternalService; // 'ExternalService' — an HTTP or gRPC service is the storage
 ```
 
 A sink type identifier is a string, so you can also pass the identifier of a custom sink registered in your Chronicle Kernel.
@@ -54,6 +55,27 @@ const client = new ChronicleClient(options);
 The `EventSequence` sink publishes the output of a projection or reducer as events. Like .NET v19.258.0, the TypeScript client rejects the event log as a destination and rejects outbox publication for a non-public event type. Use [`@publishTo`](./event-types.md#public-events-and-the-outbox) on the target event type to select the output sequence.
 
 The default differs deliberately: .NET implicitly targets the outbox when the target is an event type. TypeScript requires `@publishTo` and preserves the existing sink when it is absent. Changing that default is reserved for a major release.
+
+## External service sink
+
+A read model or reducer can be stored in an external HTTP or gRPC service instead of in Chronicle. Declare it with `@externalServiceSink` on the read model type, naming a service registered with `allowWrites()` and its operations. The service is the storage, so `read` is required; omit `remove` to refuse removals; set `replay: 'disallowed'` to make the observer non-replayable.
+
+```typescript
+import { externalServiceSink } from '@cratis/chronicle';
+
+@externalServiceSink('CustomersApi', {
+    upsert: 'PutCustomer',
+    remove: 'DeleteCustomer',
+    read: 'GetCustomer',
+    replay: 'allowed'
+})
+class Customer {
+    id = '';
+    name = '';
+}
+```
+
+See [External services](./external-services.md#write-to-a-service) for registering the service and its operations, and [External service sink](/chronicle/sinks/external-service/) for what happens on a write.
 
 ## Reading the Configured Sink Type
 
