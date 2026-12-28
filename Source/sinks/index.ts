@@ -5,3 +5,6 @@ export { WellKnownSinks } from './WellKnownSinks.js';
 export { publishTo } from './publishToDecorator.js';
 export { EventLogIsNotAPublicationTarget } from './EventLogIsNotAPublicationTarget.js';
 export { PrivateEventTypeCannotBePublishedToOutbox } from './PrivateEventTypeCannotBePublishedToOutbox.js';
+export { externalServiceSink, getExternalServiceSink } from './externalServiceSinkDecorator.js';
+export type { ExternalServiceSinkOptions, ExternalServiceSinkMetadata } from './externalServiceSinkDecorator.js';
+export type { ExternalServiceReplay } from './ExternalServiceReplay.js';
