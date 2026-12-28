@@ -1,10 +1,10 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import type { Guid } from '@cratis/fundamentals';
-import type { ImportEvent } from '@cratis/chronicle.contracts';
+import { Guid } from '@cratis/fundamentals';
+import type { ImportEvent, ImportProgressResponse } from '@cratis/chronicle.contracts';
 import { toContractsGuid } from '../connection/Guid.js';
-import { ensureCommandResponse, ensureQuerySuccess } from '../connection/callResults.js';
+import { ChronicleCallFailed, ensureCommandResponse, isCallSuccess, type CallResultLike, type QueryResultLike } from '../connection/callResults.js';
 import type { EventForEventSourceId } from '../eventSequences/EventForEventSourceId.js';
 import { delay, readUntilAborted, untilAborted } from './abortable.js';
 import type { EventImportSettings } from './EventImportSettings.js';
@@ -23,6 +23,16 @@ const defaultMaxChunksInFlight = 4;
 const defaultMaxChunkAttempts = 5;
 const defaultPollInterval = 500;
 const terminalStates = new Set([ImportState.Completed, ImportState.Failed, ImportState.Abandoned]);
+
+function isReadNotPermitted(response: CallResultLike): boolean {
+    return response.IsAuthorized === false || Boolean(response.AuthorizationFailureReason);
+}
+
+function toExistingImportResult(progress?: ImportProgressResponse): ImportResult | undefined {
+    if (!progress) return undefined;
+    const result = toImportResult(progress);
+    return result.importId.equals(Guid.empty) ? undefined : result;
+}
 
 /**
  * Represents an implementation of {@link IEventImport} that cuts events into chunks within the kernel's limits and
@@ -243,15 +253,26 @@ export class EventImport implements IEventImport {
     async #waitForCommit(waiting: AbortSignal): Promise<ImportResult> {
         const pollInterval = this.#settings.pollInterval ?? defaultPollInterval;
         while (true) {
-            const result = await this.#read(waiting);
+            const result = await this.#read(waiting, { waitingForCommit: true });
             if (result && terminalStates.has(result.state)) return result;
             await delay(pollInterval, waiting);
         }
     }
 
-    async #read(signal?: AbortSignal): Promise<ImportResult | undefined> {
-        const progress = ensureQuerySuccess('get import', await this.#settings.imports.getImport(this.#identity(), { signal }));
-        return progress ? toImportResult(progress) : undefined;
+    async #read(signal?: AbortSignal, options?: { waitingForCommit: boolean }): Promise<ImportResult | undefined> {
+        const waitingForCommit = options?.waitingForCommit;
+        const response: QueryResultLike<ImportProgressResponse | undefined> =
+            await this.#settings.imports.getImport(this.#identity(), { signal });
+        if (!isCallSuccess(response)) {
+            if (waitingForCommit && isReadNotPermitted(response)) {
+                throw new ChronicleCallFailed('get import', response);
+            }
+            return undefined;
+        }
+
+        return toExistingImportResult(response.Data) ?? (waitingForCommit
+            ? this.#resultFrom(ImportState.Failed, `Import '${this.importId}' does not exist.`)
+            : undefined);
     }
 
     #resultFrom(state: ImportState, reason: string): ImportResult {

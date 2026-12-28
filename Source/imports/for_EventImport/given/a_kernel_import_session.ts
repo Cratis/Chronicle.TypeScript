@@ -75,7 +75,7 @@ export class a_kernel_import_session {
             this.reads = [{ State: ContractsImportState.Abandoned }];
             return this.commandResult({ ImportId: toContractsGuid(this.importId), State: ContractsImportState.Abandoned, Error: '' });
         },
-        getImport: async () => {
+        getImport: async (): Promise<QueryResultImportProgressResponse> => {
             const read = this.reads[Math.min(this.readCount++, this.reads.length - 1)];
             return { IsAuthorized: true, ValidationResults: [], ExceptionMessages: [], ExceptionStackTrace: '', CorrelationId: undefined,
                 Data: this.progress(read), ...this.answerRead() };

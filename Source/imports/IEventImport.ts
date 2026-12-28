@@ -41,7 +41,13 @@ export interface IEventImport {
     /**
      * Completes the import: waits for every chunk to be acknowledged, closes staging and starts the commit.
      * @param signal - Stops waiting when aborted.
-     * @returns The {@link ImportResult}, once committed unless {@link ImportOptions.waitForCommit} is false.
+     * @returns The final {@link ImportResult} when waiting for the commit. If the import is missing, returns a failed
+     * result without counts or sequence numbers. This does not tell you whether any events were committed.
+     * @remarks
+     * While waiting, a read that is not permitted rejects the call. Other refused reads are retried after the poll
+     * interval. A refused read does not stop the commit.
+     * When {@link ImportOptions.waitForCommit} is false or the completion reports an error, the client reads once.
+     * If that read is refused for any reason or the import is missing, the result carries the completion's state and reason.
      */
     complete(signal?: AbortSignal): Promise<ImportResult>;
 
@@ -49,7 +55,8 @@ export interface IEventImport {
      * Abandons the import, discarding everything staged. Nothing is committed.
      * @param signal - Stops waiting for chunks already being sent; when it aborts first, the import is not abandoned on
      * the kernel, which abandons it once its staging retention runs out.
-     * @returns The {@link ImportResult}.
+     * @returns The {@link ImportResult}. If the read after abandoning is refused for any reason, including lack of
+     * permission, or the import is missing, returns the state and reason from the abandon response.
      * @remarks
      * No chunk is sent once abandoning begins. An {@link IEventImport.add} in progress is stopped rather than waited for,
      * and ends with {@link ImportWasAbandoned}. Adding to or completing the import afterwards throws {@link ImportWasAbandoned}.
