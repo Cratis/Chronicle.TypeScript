@@ -7,7 +7,8 @@ import {
     type AddImportChunkRequest,
     type ImportEvent,
     type ImportProgressResponse,
-    type ImportsClient
+    type ImportsClient,
+    type QueryResultImportProgressResponse
 } from '@cratis/chronicle.contracts';
 import { toContractsGuid } from '../../../connection/Guid.js';
 import type { EventForEventSourceId } from '../../../eventSequences/EventForEventSourceId.js';
@@ -31,6 +32,10 @@ export class a_kernel_import_session {
     maxInFlight = 0;
     /** Answers each chunk; replace it to fail, refuse or hold chunks. */
     answerChunk: (request: AddImportChunkRequest) => Promise<{ Error: string }> = async () => ({ Error: '' });
+    /** The state and error the kernel returns when completing. */
+    completion = { State: ContractsImportState.Validating, Error: '' };
+    /** Overrides the envelope on a read, independently of the reported progress. */
+    answerRead: () => Partial<QueryResultImportProgressResponse> & { AuthorizationFailureReason?: string } = () => ({});
     /** The progress the kernel reports on each read, the last one repeating. */
     reads: Partial<ImportProgressResponse>[] = [{ State: ContractsImportState.Completed }];
     readCount = 0;
@@ -63,17 +68,17 @@ export class a_kernel_import_session {
         },
         completeImport: async (request: { ExpectedChunks: number; ExpectedEvents: bigint }) => {
             this.completions.push({ ExpectedChunks: request.ExpectedChunks, ExpectedEvents: request.ExpectedEvents });
-            return this.commandResult({ ImportId: toContractsGuid(this.importId), State: ContractsImportState.Validating, Error: '' });
+            return this.commandResult({ ImportId: toContractsGuid(this.importId), ...this.completion });
         },
         abandonImport: async () => {
             this.abandons.push(this.chunks.length);
             this.reads = [{ State: ContractsImportState.Abandoned }];
             return this.commandResult({ ImportId: toContractsGuid(this.importId), State: ContractsImportState.Abandoned, Error: '' });
         },
-        getImport: async () => {
+        getImport: async (): Promise<QueryResultImportProgressResponse> => {
             const read = this.reads[Math.min(this.readCount++, this.reads.length - 1)];
             return { IsAuthorized: true, ValidationResults: [], ExceptionMessages: [], ExceptionStackTrace: '', CorrelationId: undefined,
-                Data: this.progress(read) };
+                Data: this.progress(read), ...this.answerRead() };
         },
         observeImport: () => this.observe()
     };
