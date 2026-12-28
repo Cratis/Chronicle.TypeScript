@@ -73,16 +73,22 @@ describe('when completing an import without waiting for the commit', () => {
 });
 
 describe('when completing an import and the first progress read is refused', () => {
+    let kernel: a_kernel_import_session;
     let result: ImportResult;
     beforeEach(async () => {
-        const kernel = new a_kernel_import_session();
-        kernel.reads = [{ State: ContractsImportState.Completed, EventsCommitted: 3n }];
+        kernel = new a_kernel_import_session();
+        kernel.reads = [
+            { State: ContractsImportState.Completed, EventsCommitted: 1n },
+            { State: ContractsImportState.Completed, EventsCommitted: 3n }
+        ];
         kernel.answerRead = () => kernel.readCount === 1 ? { ExceptionMessages: ['Read unavailable'] } : {};
         result = await kernel.session().complete();
     });
 
     it('should report the completed import with its commit count', () =>
         result.should.include({ state: ImportState.Completed, eventsCommitted: 3 }));
+
+    it('should read the progress again after the refusal', () => kernel.readCount.should.equal(2));
 });
 
 describe('when completing an import without permission to read its progress', () => {
