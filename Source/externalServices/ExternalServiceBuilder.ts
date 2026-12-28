@@ -5,11 +5,17 @@ import { readFileSync } from 'node:fs';
 import {
     type ExternalServiceDefinition,
     type ExternalServiceEndpoint,
+    ExternalServiceOperationBody,
+    ExternalServiceOperationRole,
+    type ExternalServiceOperation,
     ExternalServiceEndpointType,
     GrpcSchemaSource,
     type OneOfBasicAuthorizationBearerTokenAuthorizationOAuthAuthorization
 } from '@cratis/chronicle.contracts';
 import type { DatabaseSettings } from './DatabaseSettings.js';
+import { HttpOperationBuilder } from './HttpOperationBuilder.js';
+import type { HttpOperationMethod } from './HttpOperationMethod.js';
+import type { IHttpOperationBuilder } from './IHttpOperationBuilder.js';
 import { IExternalServiceBuilder } from './IExternalServiceBuilder.js';
 
 // The contracts this client is built against may predate the gRPC endpoint type. Protobuf keeps an enum number it does not
@@ -31,6 +37,10 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
     private _username = '';
     private _password = '';
     private _grpcDescriptorSet: Buffer | undefined;
+    private _allowWrites = false;
+    private readonly _operations = new Map<string, ExternalServiceOperation>();
+    private readonly _httpOperations = new Set<string>();
+    private readonly _grpcOperations = new Set<string>();
 
     /** @inheritdoc */
     http(url: string): IExternalServiceBuilder {
@@ -114,6 +124,42 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
     }
 
     /** @inheritdoc */
+    allowWrites(): IExternalServiceBuilder {
+        this._allowWrites = true;
+        return this;
+    }
+
+    /** @inheritdoc */
+    httpUpsert(name: string, method: HttpOperationMethod, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder {
+        return this.addHttp(name, ExternalServiceOperationRole.Upsert, method, route, configure);
+    }
+
+    /** @inheritdoc */
+    httpRemove(name: string, method: HttpOperationMethod, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder {
+        return this.addHttp(name, ExternalServiceOperationRole.Remove, method, route, configure);
+    }
+
+    /** @inheritdoc */
+    httpRead(name: string, method: HttpOperationMethod, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder {
+        return this.addHttp(name, ExternalServiceOperationRole.Read, method, route, configure);
+    }
+
+    /** @inheritdoc */
+    grpcUpsert(name: string, method: string, keyField: string, bodyField = ''): IExternalServiceBuilder {
+        return this.addGrpc(name, ExternalServiceOperationRole.Upsert, method, keyField, bodyField);
+    }
+
+    /** @inheritdoc */
+    grpcRemove(name: string, method: string, keyField: string): IExternalServiceBuilder {
+        return this.addGrpc(name, ExternalServiceOperationRole.Remove, method, keyField, '');
+    }
+
+    /** @inheritdoc */
+    grpcRead(name: string, method: string, keyField: string): IExternalServiceBuilder {
+        return this.addGrpc(name, ExternalServiceOperationRole.Read, method, keyField, '');
+    }
+
+    /** @inheritdoc */
     withOption(key: string, value: string): IExternalServiceBuilder {
         this._options.set(key, value);
         return this;
@@ -124,14 +170,20 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
      * @param id - The identifier of the external service.
      * @param name - The human-readable name of the external service.
      * @returns The built external service definition.
-     * @throws {Error} A gRPC descriptor set was given to an endpoint that is not gRPC.
+     * @throws {Error} A gRPC descriptor set was given to an endpoint that is not gRPC, or an operation does not suit the endpoint.
      */
     build(id: string, name: string): ExternalServiceDefinition {
         if (this._grpcDescriptorSet !== undefined && this._type !== grpcEndpointType) {
             throw new Error(`The external service '${name}' has a gRPC descriptor set, but it is not a gRPC endpoint.`);
         }
 
-        const endpoint: ExternalServiceEndpoint = { Type: this._type, Http: undefined, Database: undefined, Schema: undefined };
+        this.validateOperations(name);
+
+        const endpoint: ExternalServiceEndpoint = { Type: this._type, Http: undefined, Database: undefined, Schema: undefined, Writes: undefined };
+
+        if (this._allowWrites || this._operations.size > 0) {
+            endpoint.Writes = { AllowWrites: this._allowWrites, Operations: Object.fromEntries(this._operations) };
+        }
 
         if (this._type === ExternalServiceEndpointType.Http || this._type === grpcEndpointType) {
             endpoint.Http = {
@@ -161,6 +213,56 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
         };
     }
 
+    private addHttp(name: string, role: ExternalServiceOperationRole, method: HttpOperationMethod, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder {
+        requireText(name, 'name');
+        requireText(method, 'method');
+        requireText(route, 'route');
+        const builder = new HttpOperationBuilder(role, method, route);
+        configure?.(builder);
+        this._operations.set(name, builder.build());
+        this._httpOperations.add(name);
+        return this;
+    }
+
+    private addGrpc(name: string, role: ExternalServiceOperationRole, method: string, keyField: string, bodyField: string): IExternalServiceBuilder {
+        requireText(name, 'name');
+        requireText(method, 'method');
+        requireText(keyField, 'keyField');
+        this._operations.set(name, {
+            Role: role,
+            Method: method,
+            Route: '',
+            Headers: {},
+            Body: ExternalServiceOperationBody.ReadModel,
+            KeyField: keyField,
+            BodyField: bodyField
+        });
+        this._grpcOperations.add(name);
+        return this;
+    }
+
+    private validateOperations(serviceName: string): void {
+        if (this._httpOperations.size > 0 && this._type !== ExternalServiceEndpointType.Http) {
+            throw new Error(`The external service '${serviceName}' declares HTTP operations (${[...this._httpOperations].join(', ')}), but it is not an HTTP endpoint.`);
+        }
+
+        if (this._grpcOperations.size > 0 && this._type !== grpcEndpointType) {
+            throw new Error(`The external service '${serviceName}' declares gRPC operations (${[...this._grpcOperations].join(', ')}), but it is not a gRPC endpoint.`);
+        }
+
+        for (const name of this._httpOperations) {
+            if (!this._operations.get(name)!.Route.includes('{key}')) {
+                throw new Error(`The route of operation '${name}' of the external service '${serviceName}' must contain '{key}' where the key of the instance goes.`);
+            }
+        }
+
+        for (const name of this._grpcOperations) {
+            if (!isServiceMethod(this._operations.get(name)!.Method)) {
+                throw new Error(`The method of operation '${name}' of the external service '${serviceName}' must be 'package.Service/Method'.`);
+            }
+        }
+    }
+
     private configureDatabase(type: ExternalServiceEndpointType, { host, database, username, password, port }: DatabaseSettings): IExternalServiceBuilder {
         this._type = type;
         this._host = host;
@@ -170,4 +272,15 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
         this._port = port;
         return this;
     }
+}
+
+function requireText(value: string, parameter: string): void {
+    if (value.trim().length === 0) {
+        throw new Error(`The ${parameter} of an external service operation cannot be empty.`);
+    }
+}
+
+function isServiceMethod(method: string): boolean {
+    const slash = method.indexOf('/');
+    return slash > 0 && slash < method.length - 1 && method.indexOf('/', slash + 1) < 0;
 }

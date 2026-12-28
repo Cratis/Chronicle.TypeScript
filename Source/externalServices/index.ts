@@ -5,3 +5,5 @@ export type { IExternalServiceBuilder } from './IExternalServiceBuilder.js';
 export { ExternalServiceBuilder } from './ExternalServiceBuilder.js';
 export type { IExternalServices } from './IExternalServices.js';
 export { ExternalServices } from './ExternalServices.js';
+export type { IHttpOperationBuilder } from './IHttpOperationBuilder.js';
+export type { HttpOperationMethod } from './HttpOperationMethod.js';
