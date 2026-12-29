@@ -7,6 +7,29 @@ import { SEQUENCE_NUMBER_UNAVAILABLE } from '../observation/batches/PartitionSet
 
 const stackOf = (error: unknown): string => error instanceof Error ? (error.stack ?? '') : '';
 
+const mapError = (path: string): TypeError =>
+    new TypeError(`Cannot serialize reducer state${path ? ` property '${path}'` : ''}: Map is not supported because its entries are lost when serialized to JSON; use a plain object.`);
+
+function assertNoMap(value: unknown, path = '', seen = new WeakSet<object>()): void {
+    if (value instanceof Map) throw mapError(path);
+    if (!value || typeof value !== 'object' || seen.has(value)) return;
+    seen.add(value);
+    if (Array.isArray(value)) {
+        for (const item of value) {
+            assertNoMap(item, path, seen);
+        }
+        return;
+    }
+    for (const [key, entry] of Object.entries(value)) {
+        assertNoMap(entry, key, seen);
+    }
+}
+
+function rejectMapReplacer(key: string, value: unknown): unknown {
+    if (value instanceof Map) throw mapError(key);
+    return value;
+}
+
 /**
  * Accumulates the result of reducing one reduce operation: the state, the failure details and the
  * last event that was successfully reduced.
@@ -72,10 +95,17 @@ export class ReductionOutcome {
         }
     }
 
+    /** Records the next read model state and the event that produced it. */
+    recordState(state: unknown, sequenceNumber: bigint): void {
+        assertNoMap(state);
+        this.currentState = state;
+        this.lastSuccessfullyObservedEvent = sequenceNumber;
+    }
+
     /** The read model state as JSON, or an empty string when there is nothing to write. */
     get readModelState(): string {
         return this.state === ObservationState.Success && this.currentState !== undefined
-            ? JSON.stringify(this.currentState)
+            ? JSON.stringify(this.currentState, rejectMapReplacer)
             : '';
     }
 
