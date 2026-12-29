@@ -983,6 +983,11 @@ export class ChronicleClient implements IChronicleClient {
             );
         }
 
+        // A read model stored in an external service is refused until its service exists.
+        for (const service of this.options.externalServices) {
+            await store.externalServices.register(service.name, service.configure);
+        }
+
         await store.registerArtifacts(reason);
 
         this._logger.info('Registered artifacts for event store', {

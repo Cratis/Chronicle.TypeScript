@@ -136,6 +136,29 @@ class Customer {
 }
 ```
 
+The kernel refuses a read model whose service is not registered, and the client registers its read models as the event store opens, so the service must exist by then. Declare it in the options, and the client registers it first, on every connection and reconnection (registering again overwrites):
+
+```typescript
+import { ChronicleClient, ChronicleOptions } from '@cratis/chronicle';
+
+const connectionString = process.env.CHRONICLE_CONNECTION_STRING!;
+const token = process.env.CUSTOMERS_API_TOKEN!;
+const client = new ChronicleClient(ChronicleOptions.fromConnectionString(connectionString, {
+    externalServices: [{
+        name: 'CustomersApi',
+        configure: builder => builder
+            .http('https://api.example.com')
+            .withBearerToken(token)
+            .allowWrites()
+            .httpUpsert('PutCustomer', 'PUT', '/customers/{key}')
+            .httpRemove('DeleteCustomer', 'DELETE', '/customers/{key}')
+            .httpRead('GetCustomer', 'GET', '/customers/{key}')
+    }]
+}));
+```
+
+Registering with `eventStore.externalServices.register` after `getEventStore` is too late for a read model that is stored in the service.
+
 To write the same state to more than one service in a declared order, name the further services in `then`. A removal goes the other way, the last service first, so a resource that depends on another is removed before the one it depends on. Every service needs a read operation and a service can be named only once:
 
 ```typescript
@@ -149,7 +172,7 @@ class User {
 }
 ```
 
-The decorator works on the read model of a projection or a reducer. Registration is refused client-side when it is combined with `@publishTo` or on a passive read model, and by the kernel when the service does not allow writes, a named operation is missing, or the read model carries compliance metadata. Needs a kernel with external service sinks.
+The decorator works on the read model of a projection or a reducer. Registration is refused client-side when it is combined with `@publishTo` or on a passive read model, and by the kernel when the service does not allow writes, a named operation is missing, or the read model carries compliance metadata. Needs Chronicle 19.281.0 or later; earlier kernels refuse every read model stored in an external service when it is registered.
 
 ## Register a PostgreSQL database service
 
@@ -161,6 +184,8 @@ await eventStore.externalServices.register('CustomersDb', builder => builder
 ```
 
 ## API
+
+`ChronicleOptions` takes `externalServices: { name, configure }[]`, registered before any artifact.
 
 `eventStore.externalServices` exposes:
 

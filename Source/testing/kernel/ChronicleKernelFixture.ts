@@ -16,7 +16,7 @@ import { testcontainersLauncher, type ModuleLoader } from './testcontainersLaunc
 export const DefaultConnectionStringEnvironmentVariable = 'CHRONICLE_INTEGRATION_CONNECTION_STRING';
 
 /** The image started when no kernel is given, matching the primary Chronicle integration CI service. */
-export const DefaultKernelImage = 'cratis/chronicle:19.274.2-development';
+export const DefaultKernelImage = 'cratis/chronicle:19.281.0-development';
 
 const defaultStartupTimeoutMs = 120_000;
 
