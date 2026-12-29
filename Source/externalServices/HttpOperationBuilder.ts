@@ -10,13 +10,18 @@ import type { IHttpOperationBuilder } from './IHttpOperationBuilder.js';
  */
 export class HttpOperationBuilder implements IHttpOperationBuilder {
     private readonly _headers = new Map<string, string>();
-    private _withoutBody = false;
+    private _body = ExternalServiceOperationBody.ReadModel;
+    private readonly _bodyMap = new Map<string, string>();
+    private readonly _bodyOmit: string[] = [];
+    private readonly _bodyValues = new Map<string, string>();
+    private _responsePath = '';
+    private readonly _responseMatch = new Map<string, string>();
 
     /**
      * Creates a new {@link HttpOperationBuilder}.
      * @param _role - The role of the operation.
      * @param _method - The HTTP method.
-     * @param _route - The route relative to the base URL, with `{key}` where the key goes.
+     * @param _route - The route relative to the base URL, with `{key}`, or a placeholder such as `{group}` for a part of a composite key, where the key goes.
      */
     constructor(
         private readonly _role: ExternalServiceOperationRole,
@@ -32,7 +37,54 @@ export class HttpOperationBuilder implements IHttpOperationBuilder {
 
     /** @inheritdoc */
     withoutBody(): IHttpOperationBuilder {
-        this._withoutBody = true;
+        this._body = ExternalServiceOperationBody.Empty;
+        return this;
+    }
+
+    /** @inheritdoc */
+    withPatchBody(): IHttpOperationBuilder {
+        this._body = ExternalServiceOperationBody.Patch;
+        return this;
+    }
+
+    /** @inheritdoc */
+    withMergePatchBody(): IHttpOperationBuilder {
+        this._body = ExternalServiceOperationBody.MergePatch;
+        return this;
+    }
+
+    /** @inheritdoc */
+    renameProperty(serviceName: string, readModelProperty: string): IHttpOperationBuilder {
+        this._bodyMap.set(serviceName, readModelProperty);
+        return this;
+    }
+
+    /** @inheritdoc */
+    omitProperty(readModelProperty: string): IHttpOperationBuilder {
+        this._bodyOmit.push(readModelProperty);
+        return this;
+    }
+
+    /** @inheritdoc */
+    withValue(serviceName: string, value: string): IHttpOperationBuilder {
+        this._bodyValues.set(serviceName, value);
+        return this;
+    }
+
+    /** @inheritdoc */
+    withEnvironmentValue(serviceName: string, environmentVariable: string): IHttpOperationBuilder {
+        return this.withValue(serviceName, `{env:${environmentVariable}}`);
+    }
+
+    /** @inheritdoc */
+    selectFromResponse(path: string): IHttpOperationBuilder {
+        this._responsePath = path;
+        return this;
+    }
+
+    /** @inheritdoc */
+    matchResponse(responseProperty: string, valueOrPlaceholder: string): IHttpOperationBuilder {
+        this._responseMatch.set(responseProperty, valueOrPlaceholder);
         return this;
     }
 
@@ -46,9 +98,15 @@ export class HttpOperationBuilder implements IHttpOperationBuilder {
             Method: this._method,
             Route: this._route,
             Headers: Object.fromEntries(this._headers),
-            Body: this._withoutBody ? ExternalServiceOperationBody.Empty : ExternalServiceOperationBody.ReadModel,
+            Body: this._body,
             KeyField: '',
-            BodyField: ''
+            BodyField: '',
+            HeaderValuesSet: {},
+            BodyMap: Object.fromEntries(this._bodyMap),
+            BodyOmit: [...this._bodyOmit],
+            BodyValues: Object.fromEntries(this._bodyValues),
+            ResponsePath: this._responsePath,
+            ResponseMatch: Object.fromEntries(this._responseMatch)
         };
     }
 }

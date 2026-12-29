@@ -234,4 +234,23 @@ describe('standard decorator syntax', () => {
         expect(() => getEventTypeMetadata(UntypedArray)!.schema).toThrow(/Cannot determine the element type of UntypedArray.items/);
         expect(() => JsonSchemaGenerator.generate(UndecoratedModel)).toThrow(/Cannot determine the element type of UndecoratedModel.items/);
     });
+
+    it('rejects native Map properties on events and read models', () => {
+        @eventType('event-with-map')
+        class EventWithMap {
+            @field(Map) prices!: Map<string, number>;
+        }
+
+        class ModelWithMap {
+            @field(Map) prices!: Map<string, number>;
+        }
+
+        class ModelWithInitializedMap {
+            prices = new Map<string, number>();
+        }
+
+        expect(() => getEventTypeMetadata(EventWithMap)!.schema).toThrow(/EventWithMap\.prices:.*Map/);
+        expect(() => JsonSchemaGenerator.generate(ModelWithMap)).toThrow(/ModelWithMap\.prices:.*Map/);
+        expect(() => JsonSchemaGenerator.generate(ModelWithInitializedMap)).toThrow(/ModelWithInitializedMap\.prices:.*Map/);
+    });
 });

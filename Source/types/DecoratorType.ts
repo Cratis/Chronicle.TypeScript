@@ -32,6 +32,9 @@ export enum DecoratorType {
     /** Webhook artifacts discovered through the webhook decorator. */
     Webhook = 'webhook',
 
+    /** Capture artifacts discovered through the capture decorator. */
+    Capture = 'capture',
+
     /** Event type migration artifacts discovered through the eventTypeMigration decorator. */
     EventTypeMigration = 'eventTypeMigration',
 

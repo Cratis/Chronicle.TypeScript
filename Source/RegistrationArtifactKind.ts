@@ -14,6 +14,7 @@ export enum RegistrationArtifactKind {
     ReadModelReactor = 'readModelReactor',
     Graph = 'graph',
     Webhook = 'webhook',
+    Capture = 'capture',
     ExternalSubscription = 'externalSubscription',
     SeedData = 'seedData'
 }

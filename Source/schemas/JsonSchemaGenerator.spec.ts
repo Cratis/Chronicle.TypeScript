@@ -209,4 +209,41 @@ describe('JsonSchemaGenerator', () => {
             expect(schema.properties!.items.items).toEqual({ type: 'object' });
         });
     });
+
+    describe('when a nested value object contains a native Map', () => {
+        class Pricing {
+            prices = new Map<string, number>();
+        }
+        class Catalog {
+            pricing = new Pricing();
+        }
+
+        it('should reject the Map property instead of emitting an empty object schema', () => {
+            expect(() => schemaFor(Catalog)).toThrow(/Pricing\.prices:.*Map/);
+        });
+    });
+
+    describe('when a value object contains a native Set', () => {
+        class Tagged {
+            tags = new Set<string>();
+        }
+        class Holder {
+            tagged = new Tagged();
+        }
+
+        it('should reject the Set property instead of emitting an empty object schema', () => {
+            expect(() => schemaFor(Holder)).toThrow(/Tagged\.tags:.*Set/);
+        });
+    });
+
+    describe('when an array element is a native Map in strict mode', () => {
+        class Matrix {
+            rows: Map<string, number>[] = [];
+        }
+        field(Array, { enumerable: true, genericArguments: [Map] })(Matrix.prototype, 'rows');
+
+        it('should reject the Map element type', () => {
+            expect(() => JsonSchemaGenerator.generate(Matrix, undefined, { requireResolvedTypes: true })).toThrow(/Map/);
+        });
+    });
 });

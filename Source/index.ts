@@ -14,6 +14,7 @@ import * as occurrences from './occurrences/index.js';
 import * as patterns from './patterns/index.js';
 import * as webhooks from './webhooks/index.js';
 import * as externalServices from './externalServices/index.js';
+import * as captures from './captures/index.js';
 import * as identities from './identities/index.js';
 import * as observation from './observation/index.js';
 import * as sinks from './sinks/index.js';
@@ -77,6 +78,7 @@ export * from './namespaces/index.js';
 export * from './patterns/index.js';
 export * from './webhooks/index.js';
 export * from './externalServices/index.js';
+export * from './captures/index.js';
 export * from './identities/index.js';
 export * from './observation/index.js';
 export * from './sinks/index.js';
@@ -109,6 +111,7 @@ export {
     patterns,
     webhooks,
     externalServices,
+    captures,
     identities,
     observation,
     sinks,

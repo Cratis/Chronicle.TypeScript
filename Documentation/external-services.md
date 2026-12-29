@@ -76,7 +76,7 @@ A kernel without gRPC external services refuses the endpoint type.
 
 An external service is read-only by default, which is all a capture needs. A read model or reducer can also be stored in an HTTP or gRPC service, which makes the service the storage: nothing is materialized in Chronicle. The service allows that with `allowWrites()` and declares named operations with a role: *upsert* creates or replaces an instance, *remove* removes it and *read* reads it back, so previous state comes from the service. See [External Services](/chronicle/external-services/) and the [external service sink](/chronicle/sinks/external-service/) for the behaviour: idempotency keys, read-back and echo protection.
 
-The HTTP and gRPC shapes are separate. An HTTP operation has a verb and a route relative to the base URL, with `{key}` where the key of the instance goes. By default the read model is the request body; `withoutBody()` sends none, and `withHeader` adds headers to that operation:
+The HTTP and gRPC shapes are separate. An HTTP operation has a verb and a route relative to the base URL, with `{key}`, or a placeholder such as `{group}` for a part of a composite key, where the instance goes. By default the read model is the request body; `withoutBody()` sends none, and `withHeader` adds headers to that operation:
 
 ```typescript
 await eventStore.externalServices.register('CustomersApi', builder => builder
@@ -99,7 +99,25 @@ await eventStore.externalServices.register('Customers', builder => builder
     .grpcRead('Get', 'customers.Customers/Get', 'id'));
 ```
 
-Building fails, naming the service and operation, when an HTTP operation is declared on a gRPC service or the reverse, when an HTTP route has no `{key}`, or when a gRPC method is not `package.Service/Method`.
+Building fails, naming the service and operation, when an HTTP operation is declared on a gRPC service or the reverse, when an HTTP route has no `{key}` or other placeholder, or when a gRPC method is not `package.Service/Method`.
+
+A resource addressed by several values uses a placeholder for each part of the composite key, in the path and in the query string: `/groups/{group}/members/{member}`. An operation can also shape its request and say where the instance is in the response:
+
+```typescript
+await eventStore.externalServices.register('Groups', builder => builder
+    .http('https://api.example.com')
+    .allowWrites()
+    .httpUpsert('PatchMember', 'PATCH', '/groups/{group}/members/{member}', operation => operation
+        .withPatchBody()
+        .renameProperty('display_name', 'DisplayName')
+        .omitProperty('Id')
+        .withEnvironmentValue('password', 'MEMBER_PASSWORD'))
+    .httpRead('ListMembers', 'GET', '/groups/{group}/members', operation => operation
+        .selectFromResponse('items')
+        .matchResponse('id', '{member}')));
+```
+
+`withMergePatchBody()` sends a JSON Merge Patch and `withValue` adds a fixed value. A patch is computed from what differs between the state the service holds and the desired state, over the top level properties. `withEnvironmentValue` names an environment variable of the Chronicle server that the value is read from when the request is built, so a secret is neither stored in the registration nor recorded in an event.
 
 Then name the service and operations on the read model with `@externalServiceSink`. A read model that has it is registered with the `ExternalService` sink. `read` is required; without `remove`, removals are refused; `replay` is `'allowed'` (the default) or `'disallowed'`, which makes the observer non-replayable:
 
@@ -141,8 +159,18 @@ const client = new ChronicleClient(ChronicleOptions.fromConnectionString(connect
 
 Registering with `eventStore.externalServices.register` after `getEventStore` is too late for a read model that is stored in the service.
 
-> [!WARNING]
-> Chronicle 19.280.0 to 19.280.3 refuse every read model stored in an external service when it is registered, with the message "Access to the System event store requires administrator privileges", whoever the caller is. This is the kernel's read-admission check treating the external service sink as one that refuses reads, not a permissions problem. Use a kernel release that fixes it before storing a read model in an external service.
+To write the same state to more than one service in a declared order, name the further services in `then`. A removal goes the other way, the last service first, so a resource that depends on another is removed before the one it depends on. Every service needs a read operation and a service can be named only once:
+
+```typescript
+@externalServiceSink('Directory', {
+    upsert: 'PutUser',
+    read: 'GetUser',
+    then: [{ service: 'Groups', upsert: 'PutMembership', read: 'GetMembership', remove: 'DeleteMembership' }]
+})
+class User {
+    id = '';
+}
+```
 
 The decorator works on the read model of a projection or a reducer. Registration is refused client-side when it is combined with `@publishTo` or on a passive read model, and by the kernel when the service does not allow writes, a named operation is missing, or the read model carries compliance metadata. Needs a kernel with external service sinks.
 
@@ -175,5 +203,5 @@ The builder passed to `configure` exposes:
 - `withOption(key, value)`
 - `grpc(url)`, `withGrpcDescriptorSet(bytes)`, `withGrpcDescriptorSetFile(path)`, `withGrpcReflection()`
 - `allowWrites()`
-- `httpUpsert(name, method, route, configure?)`, `httpRemove(...)`, `httpRead(...)`; `configure` receives `withHeader(key, value)` and `withoutBody()`
+- `httpUpsert(name, method, route, configure?)`, `httpRemove(...)`, `httpRead(...)`; `configure` receives `withHeader(key, value)`, `withoutBody()`, `withPatchBody()`, `withMergePatchBody()`, `renameProperty(serviceName, readModelProperty)`, `omitProperty(readModelProperty)`, `withValue(serviceName, value)`, `withEnvironmentValue(serviceName, variable)`, `selectFromResponse(path)` and `matchResponse(property, valueOrPlaceholder)`
 - `grpcUpsert(name, method, keyField, bodyField?)`, `grpcRemove(name, method, keyField)`, `grpcRead(name, method, keyField)`

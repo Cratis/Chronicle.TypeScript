@@ -27,6 +27,7 @@ import type { IReadModelReactors } from './readModels/IReadModelReactors.js';
 import { IReadModels } from './readModels/IReadModels.js';
 import type { IDecisionReads } from './readModels/decisionReads/IDecisionReads.js';
 import { IExternalServices } from './externalServices/IExternalServices.js';
+import type { ICaptures } from './captures/ICaptures.js';
 import { IIdentityManager } from './identities/IIdentityManager.js';
 import { IPIIManager } from './compliance/IPIIManager.js';
 import { IFailedPartitions } from './observation/IFailedPartitions.js';
@@ -117,6 +118,13 @@ export interface IEventStore {
 
     /** The external services manager for this event store. */
     readonly externalServices: IExternalServices;
+
+    /**
+     * The captures of this event store: sources outside Chronicle, pulled in and appended as events.
+     * Optional so custom {@link IEventStore} implementations written before captures existed keep compiling;
+     * the built-in `EventStore` always provides it.
+     */
+    readonly captures?: ICaptures;
 
     /** The identities manager for this event store. */
     readonly identities: IIdentityManager;
