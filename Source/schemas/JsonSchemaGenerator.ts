@@ -141,6 +141,11 @@ export class JsonSchemaGenerator {
             return this.mapArrayTypeToSchema(declaringType, propertyName, requireResolvedTypes);
         }
 
+        if (runtimeType === Map) {
+            const location = declaringType && propertyName ? `${declaringType.name}.${propertyName}: ` : '';
+            throw new TypeError(`${location}Map is not supported because its entries are lost when serialized to JSON; use a plain object declared with @field(Object).`);
+        }
+
         if (!runtimeType) {
             return {};
         }

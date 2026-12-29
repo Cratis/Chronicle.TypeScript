@@ -692,8 +692,7 @@ export class Reducers implements IReducers {
             } else if (reported) {
                 outcome.recordFailure(reported.error ?? new PartitionFailedInBatch(partition.partition));
             } else {
-                outcome.currentState = next;
-                outcome.lastSuccessfullyObservedEvent = events.at(-1)!.Context!.SequenceNumber;
+                outcome.recordState(next, events.at(-1)!.Context!.SequenceNumber);
             }
         } catch (err) {
             this._logger.error('Error handling events in reducer batch method', { reducerId: id, error: err });
@@ -739,8 +738,7 @@ export class Reducers implements IReducers {
     }
 
     private async invokeHandler(invoke: () => Promise<unknown>, outcome: ReductionOutcome, sequenceNumber: bigint): Promise<void> {
-        outcome.currentState = await invoke();
-        outcome.lastSuccessfullyObservedEvent = sequenceNumber;
+        outcome.recordState(await invoke(), sequenceNumber);
     }
 
     private disconnectAll(): void {
