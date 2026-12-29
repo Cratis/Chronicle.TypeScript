@@ -223,6 +223,19 @@ describe('JsonSchemaGenerator', () => {
         });
     });
 
+    describe('when a value object contains a native Set', () => {
+        class Tagged {
+            tags = new Set<string>();
+        }
+        class Holder {
+            tagged = new Tagged();
+        }
+
+        it('should reject the Set property instead of emitting an empty object schema', () => {
+            expect(() => schemaFor(Holder)).toThrow(/Tagged\.tags:.*Set/);
+        });
+    });
+
     describe('when an array element is a native Map in strict mode', () => {
         class Matrix {
             rows: Map<string, number>[] = [];

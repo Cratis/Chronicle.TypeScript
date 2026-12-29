@@ -141,9 +141,9 @@ export class JsonSchemaGenerator {
             return this.mapArrayTypeToSchema(declaringType, propertyName, requireResolvedTypes);
         }
 
-        if (runtimeType === Map) {
+        if (runtimeType === Map || runtimeType === Set || runtimeType === WeakMap || runtimeType === WeakSet) {
             const location = declaringType && propertyName ? `${declaringType.name}.${propertyName}: ` : '';
-            throw new TypeError(`${location}Map is not supported because its entries are lost when serialized to JSON; use a plain object declared with @field(Object).`);
+            throw new TypeError(`${location}${runtimeType.name} is not supported because its entries are lost when serialized to JSON; use a plain object declared with @field(Object) (an untyped { type: 'object' } schema) or an array.`);
         }
 
         if (!runtimeType) {
