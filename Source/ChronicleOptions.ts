@@ -8,6 +8,7 @@ import { validatedCallDeadline } from './connection/defaultCallDeadline.js';
 import { DefaultClientArtifactsProvider, IClientArtifactsProvider } from './artifacts/index.js';
 import { ChronicleConnectionString } from './connection/index.js';
 import { WellKnownSinks } from './sinks/index.js';
+import type { ExternalServiceDeclaration } from './externalServices/ExternalServiceDeclaration.js';
 import type { ReactorResultHandler } from './reactors/ReactorResultHandler.js';
 import type { EventEnrichmentProvider } from './eventSequences/EventEnrichmentProvider.js';
 import { ConcurrencyScopeStrategies } from './eventSequences/ConcurrencyScopeStrategies.js';
@@ -62,6 +63,7 @@ type ChronicleOptionsConstructorParams = ReadModelReactorOptions & OccurrenceLif
     defaultSinkTypeId?: string;
     defaultGraphSinkTypeId?: string;
     reactorResultHandler?: ReactorResultHandler;
+    externalServices?: ReadonlyArray<ExternalServiceDeclaration>;
     artifactActivator?: ClientArtifactsActivator;
     readModelNamingPolicy?: ReadModelNamingPolicy;
     maxReceiveMessageSize?: number | null;
@@ -87,6 +89,7 @@ type ChronicleOptionsFactoryParams = ReadModelReactorOptions & OccurrenceLifecyc
     defaultSinkTypeId?: string;
     defaultGraphSinkTypeId?: string;
     reactorResultHandler?: ReactorResultHandler;
+    externalServices?: ReadonlyArray<ExternalServiceDeclaration>;
     artifactActivator?: ClientArtifactsActivator;
     readModelNamingPolicy?: ReadModelNamingPolicy;
     maxReceiveMessageSize?: number | null;
@@ -183,6 +186,14 @@ export class ChronicleOptions {
     /** Optional handler for application-owned reactor returns, installed before observations begin. */
     readonly reactorResultHandler?: ReactorResultHandler;
 
+    /**
+     * External services to register with the kernel before any other artifact, on every registration (the first
+     * connection and each reconnect). A read model stored in an external service (`@externalServiceSink`) is refused by
+     * the kernel unless its service already exists, and artifacts are registered as the event store opens, so the
+     * services it needs are declared here. Registering again overwrites, which is what makes that safe.
+     */
+    readonly externalServices: ReadonlyArray<ExternalServiceDeclaration>;
+
     /** Separate activation context for read-model deliveries, not appended events. */
     readonly readModelReactorActivator?: ReadModelReactorActivator;
     /** Return true to handle a result, false to use explicit EventForEventSourceId destinations. */
@@ -260,6 +271,7 @@ export class ChronicleOptions {
         this.defaultSinkTypeId = options.defaultSinkTypeId ?? WellKnownSinks.MongoDB;
         this.defaultGraphSinkTypeId = options.defaultGraphSinkTypeId ?? WellKnownSinks.Neo4j;
         this.reactorResultHandler = options.reactorResultHandler;
+        this.externalServices = [...(options.externalServices ?? [])];
         this.readModelReactorActivator = options.readModelReactorActivator;
         this.readModelReactorResultHandler = options.readModelReactorResultHandler;
         this.readModelReactorOnError = options.readModelReactorOnError;
@@ -379,6 +391,7 @@ export class ChronicleOptions {
             defaultSinkTypeId: factoryOptions.defaultSinkTypeId,
             defaultGraphSinkTypeId: factoryOptions.defaultGraphSinkTypeId,
             reactorResultHandler: factoryOptions.reactorResultHandler,
+            externalServices: factoryOptions.externalServices,
             readModelReactorActivator: factoryOptions.readModelReactorActivator,
             readModelReactorResultHandler: factoryOptions.readModelReactorResultHandler,
             readModelReactorOnError: factoryOptions.readModelReactorOnError,
