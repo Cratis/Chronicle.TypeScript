@@ -7,24 +7,20 @@ import { field } from '@cratis/fundamentals';
 import { ChronicleClient } from '../../../ChronicleClient.js';
 import { ChronicleOptions } from '../../../ChronicleOptions.js';
 import type { IClientArtifactsProvider } from '../../../artifacts/index.js';
-import type { ChronicleConnection } from '../../../connection/index.js';
 import { eventType } from '../../../events/index.js';
 import type { IEventStore } from '../../../IEventStore.js';
 import { fromEvent, removedWith } from '../../../projections/modelBound/index.js';
 import { readModel } from '../../../readModels/index.js';
 import { externalServiceSink } from '../../index.js';
+import { findObserver, waitForObserverToHandle } from './given/observerProgress.fixture.js';
 import { ExternalServiceReceiver } from './given/ExternalServiceReceiver.fixture.js';
 
 chai.should();
 
-// Runs against a real Chronicle kernel with external service sinks, and only when CHRONICLE_INTEGRATION_EXTERNAL_SERVICE_SINKS
-// is set. Chronicle 19.280.0 to 19.280.3 refuse every read model stored in an external service at registration, with the
-// misleading "Access to the System event store requires administrator privileges": the kernel's read-admission check
-// (ReadModelSinkProvenance.EnsureReadable) treats the ExternalService sink as one that refuses public reads. Until a kernel
-// release fixes that, these specifications cannot pass there and would fail the integration job, so they stay opt-in.
+// Runs against a real Chronicle kernel (19.281.0 or later; earlier ones refuse external service read models at registration).
 // The kernel must reach this process over HTTP; see ExternalServiceReceiver for the address it uses.
 const connectionString = process.env.CHRONICLE_INTEGRATION_CONNECTION_STRING;
-const enabled = connectionString !== undefined && process.env.CHRONICLE_INTEGRATION_EXTERNAL_SERVICE_SINKS !== undefined;
+const enabled = connectionString !== undefined || process.env.CI !== undefined;
 
 @eventType()
 class CustomerRegistered {
@@ -55,17 +51,6 @@ const artifacts: IClientArtifactsProvider = {
     eventTypeMigrations: [], globalForHandlers: []
 };
 
-async function eventually<T>(read: () => Promise<T>, accept: (value: T) => boolean, timeoutMs = 30_000): Promise<T> {
-    const deadline = Date.now() + timeoutMs;
-    let value = await read();
-    while (!accept(value)) {
-        if (Date.now() > deadline) throw new Error('Timed out waiting for the kernel');
-        await new Promise(resolve => setTimeout(resolve, 100));
-        value = await read();
-    }
-    return value;
-}
-
 describe.skipIf(!enabled)('when projecting into an external service against a kernel', () => {
     const storeName = `ExternalSink${randomUUID().replaceAll('-', '').slice(0, 12)}`;
     const key = randomUUID();
@@ -74,6 +59,7 @@ describe.skipIf(!enabled)('when projecting into an external service against a ke
     let store: IEventStore;
     let observerId: string;
     let putsAfterRegistration: number;
+    let putsAfterUnchanged: number;
     let putsAfterRename: number;
     let isReplayable: boolean;
 
@@ -82,6 +68,7 @@ describe.skipIf(!enabled)('when projecting into an external service against a ke
         result.isSuccess.should.be.true;
         const completion = await result.waitForCompletion(20_000);
         completion.isSuccess.should.equal(true, `Observer completion failed: ${JSON.stringify(completion.failedPartitions)}`);
+        await waitForObserverToHandle(store, storeName, observerId, result.sequenceNumber.value);
     }
 
     beforeAll(async () => {
@@ -101,18 +88,21 @@ describe.skipIf(!enabled)('when projecting into an external service against a ke
             }]
         }));
         store = await client.getEventStore(storeName);
+        const observer = await findObserver(store, storeName, 'customer');
+        observerId = observer.id;
+        isReplayable = observer.isReplayable;
 
         await append(Object.assign(new CustomerRegistered(), { name: 'Ada' }));
         putsAfterRegistration = receiver.requestsWith('PUT').length;
 
+        // The same state again: the previous state is read back from the service and nothing is written.
+        await append(Object.assign(new CustomerRenamed(), { name: 'Ada' }));
+        putsAfterUnchanged = receiver.requestsWith('PUT').length;
+
         await append(Object.assign(new CustomerRenamed(), { name: 'Ada Lovelace' }));
         putsAfterRename = receiver.requestsWith('PUT').length;
 
-        const connection = (store as unknown as { _connection: ChronicleConnection })._connection;
-        const response = await connection.observers.getObservers({ EventStore: storeName, Namespace: 'Default' });
-        const projection = (response.items ?? []).find(_ => _.Id.toLowerCase().includes('customer'))!;
-        observerId = projection.Id;
-        isReplayable = projection.IsReplayable;
+        
 
         await append(Object.assign(new CustomerRemoved(), {}));
     });
@@ -133,7 +123,8 @@ describe.skipIf(!enabled)('when projecting into an external service against a ke
     it('should send a different idempotency key for each write', () =>
         receiver.requestsWith('PUT')[1].headers['idempotency-key']!.should.not.equal(receiver.requestsWith('PUT')[0].headers['idempotency-key']));
     it('should read the previous state back from the service', () => receiver.requestsWith('GET').length.should.be.greaterThan(0));
-    it('should upsert the changed state', () => putsAfterRename.should.equal(putsAfterRegistration + 1));
+    it('should not write when the state is unchanged', () => putsAfterUnchanged.should.equal(putsAfterRegistration));
+    it('should upsert the changed state', () => putsAfterRename.should.equal(putsAfterUnchanged + 1));
     it('should remove the instance with the remove operation', () => {
         const removals = receiver.requestsWith('DELETE');
         removals.length.should.equal(1);

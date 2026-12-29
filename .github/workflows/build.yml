@@ -79,7 +79,7 @@ jobs:
     # specification for guarded reactor effects needs.
     services:
       chronicle:
-        image: cratis/chronicle:19.274.2-development
+        image: cratis/chronicle:19.281.0-development
         # Host ports below 32768, where Linux starts taking ports for outgoing connections.
         ports:
           - 15000:35000

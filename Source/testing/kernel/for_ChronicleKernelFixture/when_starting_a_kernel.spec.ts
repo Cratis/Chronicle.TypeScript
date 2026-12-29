@@ -16,7 +16,7 @@ describe('when starting a kernel', () => {
         await fixture.stop();
         await fixture.stop();
 
-        const image = 'cratis/chronicle:19.274.2-development';
+        const image = 'cratis/chronicle:19.281.0-development';
         expect(given.launcher).toHaveBeenCalledWith({ image, startupTimeoutMs: 120_000 });
         expect(given.createClient).toHaveBeenCalledWith(startedConnectionString, clientOptions);
         expect(given.getEventStore).toHaveBeenCalledWith('Orders', 'tenant');

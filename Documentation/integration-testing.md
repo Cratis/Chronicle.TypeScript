@@ -33,7 +33,7 @@ The fixture picks the first of:
 
 1. The `connectionString` option.
 2. The `CHRONICLE_INTEGRATION_CONNECTION_STRING` environment variable (or the variable named by `connectionStringEnvironmentVariable`). An empty value counts as unset.
-3. A kernel it starts itself, from `cratis/chronicle:19.274.2-development` by default, matching the primary CI kernel. Set `image` to use a different version.
+3. A kernel it starts itself, from `cratis/chronicle:19.281.0-development` by default, matching the primary CI kernel. Set `image` to use a different version.
 
 `fixture.ownsKernel` tells you whether the fixture started the kernel. `fixture.connectionString` is redacted for diagnostics; use `fixture.client` and `fixture.eventStore` to interact with the kernel. `stop()` always disposes the client, but stops the kernel only if the fixture started it; an already-running kernel keeps running. Calling `stop()` again does nothing.
 
@@ -51,7 +51,7 @@ yarn add --dev testcontainers@^11
 
 Importing the fixture never loads `testcontainers` or needs Docker; the package is loaded only when the fixture has to start a kernel. If it is missing, `start()` rejects with `TestcontainersNotInstalled`. Install the package, or point the environment variable at a running kernel.
 
-The started container publishes the kernel's port 35000 on a random host port bound to `127.0.0.1` on the Docker host. Use a local Docker daemon for this mode; for a remote kernel, configure its connection string or use a custom launcher. The fixture waits up to `startupTimeoutMs` (120 seconds by default) for `/health` to answer and connects with the development image's built-in client credentials. It maps `host.docker.internal` to the host, so the kernel can reach webhook receivers in the test process.
+The started container publishes the kernel's port 35000 on a random host port bound to `127.0.0.1` on the Docker host. Use a local Docker daemon for this mode; for a remote kernel, configure its connection string or use a custom launcher. The fixture waits up to `startupTimeoutMs` (120 seconds by default) for `/health` to answer and connects with the development image's built-in client credentials. It maps `host.docker.internal` to the host, so the kernel can reach webhook receivers, and HTTP or gRPC external services acting as a read model or reducer store, in the test process. A kernel you start yourself needs `--add-host=host.docker.internal:host-gateway` for the same.
 
 If Testcontainers fails to start a container after reporting that it was created, the fixture's launcher attempts to remove it immediately.
 

@@ -172,7 +172,7 @@ class User {
 }
 ```
 
-The decorator works on the read model of a projection or a reducer. Registration is refused client-side when it is combined with `@publishTo` or on a passive read model, and by the kernel when the service does not allow writes, a named operation is missing, or the read model carries compliance metadata. Needs a kernel with external service sinks.
+The decorator works on the read model of a projection or a reducer. Registration is refused client-side when it is combined with `@publishTo` or on a passive read model, and by the kernel when the service does not allow writes, a named operation is missing, or the read model carries compliance metadata. Needs Chronicle 19.281.0 or later; earlier kernels refuse every read model stored in an external service when it is registered.
 
 ## Register a PostgreSQL database service
 
