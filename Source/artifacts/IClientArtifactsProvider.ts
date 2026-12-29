@@ -40,6 +40,9 @@ export interface IClientArtifactsProvider {
     /** Gets discovered webhook constructors. */
     readonly webhooks: Constructor[];
 
+    /** Gets discovered capture constructors. Optional so existing providers keep working. */
+    readonly captures?: Constructor[];
+
     /** Gets discovered event type migration constructors. */
     readonly eventTypeMigrations: Constructor[];
 

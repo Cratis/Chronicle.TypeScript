@@ -154,7 +154,7 @@ export class ReactorScenario {
         const store = { name: new EventStoreName(this._options.eventStore ?? 'test-event-store'),
             namespace: new EventStoreNamespaceName(this._options.namespace ?? 'default'), eventLog: guardedLog, readModels };
         const unsupportedStoreProperties = new Set(['eventTypes', 'constraints', 'projections', 'reactors', 'reducers',
-            'unitOfWorkManager', 'jobs', 'webhooks', 'subscriptions', 'seeding', 'externalServices', 'identities',
+            'unitOfWorkManager', 'jobs', 'webhooks', 'subscriptions', 'seeding', 'externalServices', 'captures', 'identities',
             'pii', 'failedPartitions', 'observers', 'patterns']);
         return new Proxy(store, { get: (target, key) => {
             if (typeof key !== 'string') return undefined;

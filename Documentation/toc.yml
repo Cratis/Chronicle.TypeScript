@@ -32,6 +32,8 @@
       href: patterns.md
     - name: Webhooks
       href: webhooks.md
+    - name: Captures
+      href: captures.md
     - name: External Services
       href: external-services.md
     - name: Seeding

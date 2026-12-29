@@ -21,6 +21,7 @@ import type { IWebhooks } from '../webhooks/IWebhooks.js';
 import type { IEventStoreSubscriptions } from '../eventStoreSubscriptions/IEventStoreSubscriptions.js';
 import type { IEventSeeding } from '../seeding/IEventSeeding.js';
 import type { IExternalServices } from '../externalServices/IExternalServices.js';
+import type { ICaptures } from '../captures/ICaptures.js';
 import type { IIdentityManager } from '../identities/IIdentityManager.js';
 import type { IPIIManager } from '../compliance/IPIIManager.js';
 import type { IFailedPartitions } from '../observation/IFailedPartitions.js';
@@ -91,6 +92,7 @@ export class EventStoreForTesting implements IEventStore {
     get subscriptions(): IEventStoreSubscriptions { throw new UnsupportedEventStoreOperation('subscriptions', kernelOnly); }
     get seeding(): IEventSeeding { throw new UnsupportedEventStoreOperation('seeding', kernelOnly); }
     get externalServices(): IExternalServices { throw new UnsupportedEventStoreOperation('externalServices', kernelOnly); }
+    get captures(): ICaptures { throw new UnsupportedEventStoreOperation('captures', kernelOnly); }
     get identities(): IIdentityManager { throw new UnsupportedEventStoreOperation('identities', kernelOnly); }
     get pii(): IPIIManager { throw new UnsupportedEventStoreOperation('pii', kernelOnly); }
     get failedPartitions(): IFailedPartitions { throw new UnsupportedEventStoreOperation('failedPartitions', kernelOnly); }

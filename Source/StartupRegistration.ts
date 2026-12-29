@@ -5,7 +5,7 @@ import { RegistrationArtifactKind as Artifact } from './RegistrationArtifactKind
 import { RegistrationMode } from './RegistrationMode.js';
 
 const inline = [Artifact.EventType, Artifact.Trigger, Artifact.EventSource, Artifact.ReadModel, Artifact.Constraint, Artifact.Projection,
-    Artifact.Graph, Artifact.Webhook, Artifact.ExternalSubscription, Artifact.SeedData];
+    Artifact.Graph, Artifact.Webhook, Artifact.ExternalSubscription, Artifact.Capture, Artifact.SeedData];
 const hosted = [Artifact.Reactor, Artifact.Reducer, Artifact.ReadModelReactor];
 
 /** Determines which kinds belong to an automatic registration pass. */
