@@ -6,6 +6,21 @@ import type { ExternalServiceReplay } from './ExternalServiceReplay.js';
 
 const EXTERNAL_SERVICE_SINK_METADATA_KEY = 'chronicle:externalServiceSink';
 
+/** A further external service a read model is written to, after the first. */
+export interface ExternalServiceSinkTarget {
+    /** The name of the registered external service. A service can be named only once. */
+    readonly service: string;
+
+    /** The name of the operation that creates or replaces an instance. */
+    readonly upsert: string;
+
+    /** The name of the operation that reads an instance back. Required. */
+    readonly read: string;
+
+    /** The name of the operation that removes an instance. Without it, removals are refused. */
+    readonly remove?: string;
+}
+
 /** The operations of an external service a read model is stored with. */
 export interface ExternalServiceSinkOptions {
     /** The name of the operation that creates or replaces an instance. */
@@ -19,6 +34,12 @@ export interface ExternalServiceSinkOptions {
 
     /** Whether the state can be replayed. Defaults to `allowed`. */
     readonly replay?: ExternalServiceReplay;
+
+    /**
+     * Further services the same state is written to, in order after the first. A removal goes the other way, the last
+     * service first, so a resource that depends on another is removed before the one it depends on.
+     */
+    readonly then?: readonly ExternalServiceSinkTarget[];
 }
 
 /** The external service sink declared on a read model type. */

@@ -21,12 +21,23 @@ export function externalServiceSinkFor(type?: Function): ExternalServiceSinkConf
         throw new Error(`@externalServiceSink on '${type.name}' must name a read operation: the previous state is read back from the external service.`);
     }
 
+    const names = new Set<string>([sink.service.trim()]);
+    const then = (sink.then ?? []).map(target => {
+        if (isBlank(target.service)) throw new Error(`A further service of @externalServiceSink on '${type.name}' must be named.`);
+        if (isBlank(target.upsert)) throw new Error(`The further service '${target.service}' of @externalServiceSink on '${type.name}' must name an upsert operation.`);
+        if (isBlank(target.read)) throw new Error(`The further service '${target.service}' of @externalServiceSink on '${type.name}' must name a read operation.`);
+        if (names.has(target.service.trim())) throw new Error(`@externalServiceSink on '${type.name}' names the service '${target.service}' more than once.`);
+        names.add(target.service.trim());
+        return { Service: target.service, Upsert: target.upsert, Remove: target.remove ?? '', Read: target.read };
+    });
+
     return {
         Service: sink.service,
         Upsert: sink.upsert,
         Remove: sink.remove ?? '',
         Read: sink.read,
-        Replay: sink.replay === 'disallowed' ? WireReplay.Disallowed : WireReplay.Allowed
+        Replay: sink.replay === 'disallowed' ? WireReplay.Disallowed : WireReplay.Allowed,
+        Then: then
     };
 }
 
