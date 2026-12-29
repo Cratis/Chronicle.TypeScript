@@ -58,4 +58,20 @@ describe('legacy decorator syntax', () => {
         expect(getReducerMetadata(LegacyReducer)?.id.value).toBe('legacy-reducer');
         expect(getReactorMetadata(LegacyReactor)?.id.value).toBe('legacy-reactor');
     });
+
+    it('rejects native Map properties on events and read models', () => {
+        expect(() => {
+            @eventType('legacy-event-with-map')
+            class LegacyEventWithMap {
+                @field(Map) prices!: Map<string, number>;
+            }
+            void LegacyEventWithMap;
+        }).toThrow(/LegacyEventWithMap\.prices:.*Map/);
+
+        class LegacyModelWithMap {
+            @field(Map) prices!: Map<string, number>;
+        }
+
+        expect(() => JsonSchemaGenerator.generate(LegacyModelWithMap)).toThrow(/LegacyModelWithMap\.prices:.*Map/);
+    });
 });
