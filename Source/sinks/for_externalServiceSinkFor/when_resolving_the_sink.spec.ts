@@ -37,4 +37,29 @@ describe('resolving the external service sink of a read model', () => {
     it('refuses a missing service', () => {
         expect(() => externalServiceSinkFor(declared('', { upsert: 'P', read: 'G' }))).toThrow(/name the external service/);
     });
+
+    it('has no further services unless some are named', () => expect(externalServiceSinkFor(declared('C', { upsert: 'P', read: 'G' }))?.Then).toEqual([]));
+
+    it('keeps the further services in order', () => {
+        const sink = externalServiceSinkFor(declared('Directory', {
+            upsert: 'PutUser', read: 'GetUser',
+            then: [{ service: 'Mailbox', upsert: 'PutMailbox', read: 'GetMailbox' }, { service: 'Groups', upsert: 'PutMembership', read: 'GetMembership', remove: 'DeleteMembership' }]
+        }));
+
+        expect(sink?.Then).toEqual([
+            { Service: 'Mailbox', Upsert: 'PutMailbox', Remove: '', Read: 'GetMailbox' },
+            { Service: 'Groups', Upsert: 'PutMembership', Remove: 'DeleteMembership', Read: 'GetMembership' }]);
+    });
+
+    it('refuses a further service without a read operation', () => {
+        expect(() => externalServiceSinkFor(declared('C', { upsert: 'P', read: 'G', then: [{ service: 'M', upsert: 'P', read: '' }] }))).toThrow(/read operation/);
+    });
+
+    it('refuses a further service without an upsert operation', () => {
+        expect(() => externalServiceSinkFor(declared('C', { upsert: 'P', read: 'G', then: [{ service: 'M', upsert: '', read: 'G' }] }))).toThrow(/upsert operation/);
+    });
+
+    it('refuses a service named more than once', () => {
+        expect(() => externalServiceSinkFor(declared('C', { upsert: 'P', read: 'G', then: [{ service: 'C', upsert: 'P', read: 'G' }] }))).toThrow(/more than once/);
+    });
 });

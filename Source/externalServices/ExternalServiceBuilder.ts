@@ -235,7 +235,13 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
             Headers: {},
             Body: ExternalServiceOperationBody.ReadModel,
             KeyField: keyField,
-            BodyField: bodyField
+            BodyField: bodyField,
+            HeaderValuesSet: {},
+            BodyMap: {},
+            BodyOmit: [],
+            BodyValues: {},
+            ResponsePath: '',
+            ResponseMatch: {}
         });
         this._grpcOperations.add(name);
         return this;
@@ -251,8 +257,8 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
         }
 
         for (const name of this._httpOperations) {
-            if (!this._operations.get(name)!.Route.includes('{key}')) {
-                throw new Error(`The route of operation '${name}' of the external service '${serviceName}' must contain '{key}' where the key of the instance goes.`);
+            if (!/\{[A-Za-z_][A-Za-z0-9_.-]*\}/.test(this._operations.get(name)!.Route)) {
+                throw new Error(`The route of operation '${name}' of the external service '${serviceName}' must contain '{key}', or a placeholder such as '{group}' for a part of the key, where the instance goes.`);
             }
         }
 
