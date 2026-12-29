@@ -7,26 +7,45 @@ import { SEQUENCE_NUMBER_UNAVAILABLE } from '../observation/batches/PartitionSet
 
 const stackOf = (error: unknown): string => error instanceof Error ? (error.stack ?? '') : '';
 
-const mapError = (path: string): TypeError =>
-    new TypeError(`Cannot serialize reducer state${path ? ` property '${path}'` : ''}: Map is not supported because its entries are lost when serialized to JSON; use a plain object.`);
+/** Collections that JSON.stringify serializes as `{}`, silently losing their entries. */
+const unsupportedCollectionName = (value: unknown): string | undefined =>
+    value instanceof Map ? 'Map'
+        : value instanceof Set ? 'Set'
+            : value instanceof WeakMap ? 'WeakMap'
+                : value instanceof WeakSet ? 'WeakSet'
+                    : undefined;
 
-function assertNoMap(value: unknown, path = '', seen = new WeakSet<object>()): void {
-    if (value instanceof Map) throw mapError(path);
-    if (!value || typeof value !== 'object' || seen.has(value)) return;
+const collectionError = (collection: string, path: string): TypeError =>
+    new TypeError(`Cannot serialize reducer state${path ? ` property '${path}'` : ''}: ${collection} is not supported because its entries are lost when serialized to JSON; use a plain object or an array.`);
+
+/**
+ * Fails fast on the event that produced unsupported state, so the partition fails at that event.
+ * Honours `toJSON`, because that is what serialization sees. `path` is the full dotted path.
+ */
+function assertSerializable(value: unknown, path = '', seen = new WeakSet<object>()): void {
+    if (!value || typeof value !== 'object') return;
+    const collection = unsupportedCollectionName(value);
+    if (collection) throw collectionError(collection, path);
+    if (seen.has(value)) return;
     seen.add(value);
+    const toJSON = (value as { toJSON?: unknown }).toJSON;
+    if (typeof toJSON === 'function') {
+        assertSerializable((toJSON as (key: string) => unknown).call(value, path.split('.').at(-1) ?? ''), path, seen);
+        return;
+    }
     if (Array.isArray(value)) {
-        for (const item of value) {
-            assertNoMap(item, path, seen);
-        }
+        value.forEach((item, index) => assertSerializable(item, `${path}[${index}]`, seen));
         return;
     }
     for (const [key, entry] of Object.entries(value)) {
-        assertNoMap(entry, key, seen);
+        assertSerializable(entry, path ? `${path}.${key}` : key, seen);
     }
 }
 
-function rejectMapReplacer(key: string, value: unknown): unknown {
-    if (value instanceof Map) throw mapError(key);
+/** Settlement-time safety net behind `assertSerializable`: guarantees nothing unsupported reaches the wire. */
+function rejectUnsupportedReplacer(key: string, value: unknown): unknown {
+    const collection = unsupportedCollectionName(value);
+    if (collection) throw collectionError(collection, key);
     return value;
 }
 
@@ -97,7 +116,7 @@ export class ReductionOutcome {
 
     /** Records the next read model state and the event that produced it. */
     recordState(state: unknown, sequenceNumber: bigint): void {
-        assertNoMap(state);
+        assertSerializable(state);
         this.currentState = state;
         this.lastSuccessfullyObservedEvent = sequenceNumber;
     }
@@ -105,7 +124,7 @@ export class ReductionOutcome {
     /** The read model state as JSON, or an empty string when there is nothing to write. */
     get readModelState(): string {
         return this.state === ObservationState.Success && this.currentState !== undefined
-            ? JSON.stringify(this.currentState, rejectMapReplacer)
+            ? JSON.stringify(this.currentState, rejectUnsupportedReplacer)
             : '';
     }
 
