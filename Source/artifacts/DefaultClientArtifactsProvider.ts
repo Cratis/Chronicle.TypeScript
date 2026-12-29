@@ -94,6 +94,11 @@ export class DefaultClientArtifactsProvider implements IClientArtifactsProvider 
         return this.discoverer.getTypesByDecoratorType(DecoratorType.Webhook);
     }
 
+    /** @inheritdoc */
+    get captures(): Constructor[] {
+        return this.discoverer.getTypesByDecoratorType(DecoratorType.Capture);
+    }
+
     get eventTypeMigrations(): Constructor[] {
         return this.discoverer.getTypesByDecoratorType(DecoratorType.EventTypeMigration);
     }

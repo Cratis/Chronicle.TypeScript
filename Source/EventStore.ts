@@ -75,6 +75,8 @@ import { IEventStoreSubscriptions } from './eventStoreSubscriptions/IEventStoreS
 import { resolveImplicitSubscriptions, resolveProjectionSubscriptions } from './eventStoreSubscriptions/resolveImplicitSubscriptions.js';
 import { ImplicitSubscriptions } from './eventStoreSubscriptions/ImplicitSubscriptions.js';
 import { ExternalServices } from './externalServices/ExternalServices.js';
+import { Captures } from './captures/Captures.js';
+import type { ICaptures } from './captures/ICaptures.js';
 import { IExternalServices } from './externalServices/IExternalServices.js';
 import { IdentityManager } from './identities/IdentityManager.js';
 import { IIdentityManager } from './identities/IIdentityManager.js';
@@ -126,6 +128,9 @@ export class EventStore implements IEventStore {
     readonly subscriptions: IEventStoreSubscriptions;
     readonly seeding: IEventSeeding;
     readonly externalServices: IExternalServices;
+
+    /** @inheritdoc */
+    readonly captures: ICaptures;
     readonly identities: IIdentityManager;
     readonly pii: IPIIManager;
     readonly failedPartitions: IFailedPartitions;
@@ -217,6 +222,7 @@ export class EventStore implements IEventStore {
             `runtime:${namespace.value}/${definitions.map(definition => definition.Identifier).join(',')}`, resolveProjectionSubscriptions(definitions), register);
         this.seeding = new EventSeeding(name.value, _connection, artifacts, this.eventSources);
         this.externalServices = new ExternalServices(name.value, _connection);
+        this.captures = new Captures(name.value, namespace.value, _connection, artifacts);
         this.identities = new IdentityManager(name.value, namespace.value, _connection);
         this.pii = new PIIManager(name.value, namespace.value, _connection);
         this.failedPartitions = new FailedPartitions(name.value, namespace.value, _connection);
@@ -339,6 +345,8 @@ export class EventStore implements IEventStore {
             stage(Artifact.Webhook, () => this.webhooks.registerDiscovered())
         ]);
 
+        // A capture appends events the moment it starts, so like seeding it goes behind every observer that should see them.
+        await stage(Artifact.Capture, () => this.captures.registerDiscovered());
         await stage(Artifact.SeedData, () => this.seeding.register());
         if (!this._isShortLivedProcess) await stage(Artifact.ReadModelReactor, () => this.readModelReactors.start());
         await this._occurrences.startActivation();
