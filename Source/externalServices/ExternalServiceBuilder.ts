@@ -6,6 +6,7 @@ import {
     type ExternalServiceDefinition,
     type ExternalServiceEndpoint,
     ExternalServiceOperationBody,
+    ExternalServiceOperationIdempotency,
     ExternalServiceOperationRole,
     type ExternalServiceOperation,
     ExternalServiceEndpointType,
@@ -14,6 +15,7 @@ import {
 } from '@cratis/chronicle.contracts';
 import type { DatabaseSettings } from './DatabaseSettings.js';
 import { HttpOperationBuilder } from './HttpOperationBuilder.js';
+import type { ExternalServiceIdempotency } from './ExternalServiceIdempotency.js';
 import type { HttpOperationMethod } from './HttpOperationMethod.js';
 import type { IHttpOperationBuilder } from './IHttpOperationBuilder.js';
 import { IExternalServiceBuilder } from './IExternalServiceBuilder.js';
@@ -145,13 +147,62 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
     }
 
     /** @inheritdoc */
-    grpcUpsert(name: string, method: string, keyField: string, bodyField = ''): IExternalServiceBuilder {
-        return this.addGrpc(name, ExternalServiceOperationRole.Upsert, method, keyField, bodyField);
+    httpPutUpsert(name: string, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder {
+        return this.httpUpsert(name, 'PUT', route, configure);
     }
 
     /** @inheritdoc */
-    grpcRemove(name: string, method: string, keyField: string): IExternalServiceBuilder {
-        return this.addGrpc(name, ExternalServiceOperationRole.Remove, method, keyField, '');
+    httpPostUpsert(name: string, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder {
+        return this.httpUpsert(name, 'POST', route, configure);
+    }
+
+    /** @inheritdoc */
+    httpPatchUpsert(name: string, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder {
+        return this.httpUpsert(name, 'PATCH', route, configure);
+    }
+
+    /** @inheritdoc */
+    httpDeleteRemove(name: string, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder {
+        return this.httpRemove(name, 'DELETE', route, configure);
+    }
+
+    /** @inheritdoc */
+    httpPostRemove(name: string, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder {
+        return this.httpRemove(name, 'POST', route, configure);
+    }
+
+    /** @inheritdoc */
+    httpGetRead(name: string, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder {
+        return this.httpRead(name, 'GET', route, configure);
+    }
+
+    /** @inheritdoc */
+    httpPostRead(name: string, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder {
+        return this.httpRead(name, 'POST', route, configure);
+    }
+
+    /** @inheritdoc */
+    grpcUpsert(name: string, method: string, keyField: string, idempotency: ExternalServiceIdempotency, bodyField?: string): IExternalServiceBuilder;
+    /** @inheritdoc */
+    grpcUpsert(name: string, method: string, keyField: string, bodyField?: string): IExternalServiceBuilder;
+    grpcUpsert(name: string, method: string, keyField: string, idempotencyOrBodyField?: string, bodyField?: string): IExternalServiceBuilder {
+        if (isIdempotency(idempotencyOrBodyField)) {
+            return this.addGrpc(name, ExternalServiceOperationRole.Upsert, method, keyField, bodyField ?? '', idempotencyOrBodyField);
+        }
+
+        return this.addGrpc(name, ExternalServiceOperationRole.Upsert, method, keyField, idempotencyOrBodyField ?? '');
+    }
+
+    /** @inheritdoc */
+    grpcRemove(name: string, method: string, keyField: string, idempotency: ExternalServiceIdempotency): IExternalServiceBuilder;
+    /** @inheritdoc */
+    grpcRemove(name: string, method: string, keyField: string): IExternalServiceBuilder;
+    grpcRemove(name: string, method: string, keyField: string, idempotency?: ExternalServiceIdempotency): IExternalServiceBuilder {
+        if (idempotency !== undefined && !isIdempotency(idempotency)) {
+            throw new Error(`The idempotency of operation '${name}' must be 'idempotent' or 'notIdempotent'.`);
+        }
+
+        return this.addGrpc(name, ExternalServiceOperationRole.Remove, method, keyField, '', idempotency);
     }
 
     /** @inheritdoc */
@@ -224,7 +275,7 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
         return this;
     }
 
-    private addGrpc(name: string, role: ExternalServiceOperationRole, method: string, keyField: string, bodyField: string): IExternalServiceBuilder {
+    private addGrpc(name: string, role: ExternalServiceOperationRole, method: string, keyField: string, bodyField: string, idempotency?: ExternalServiceIdempotency): IExternalServiceBuilder {
         requireText(name, 'name');
         requireText(method, 'method');
         requireText(keyField, 'keyField');
@@ -241,7 +292,8 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
             BodyOmit: [],
             BodyValues: {},
             ResponsePath: '',
-            ResponseMatch: {}
+            ResponseMatch: {},
+            Idempotency: toWire(idempotency)
         });
         this._grpcOperations.add(name);
         return this;
@@ -289,4 +341,16 @@ function requireText(value: string, parameter: string): void {
 function isServiceMethod(method: string): boolean {
     const slash = method.indexOf('/');
     return slash > 0 && slash < method.length - 1 && method.indexOf('/', slash + 1) < 0;
+}
+
+function isIdempotency(value: string | undefined): value is ExternalServiceIdempotency {
+    return value === 'idempotent' || value === 'notIdempotent';
+}
+
+function toWire(idempotency: ExternalServiceIdempotency | undefined): ExternalServiceOperationIdempotency {
+    switch (idempotency) {
+        case 'idempotent': return ExternalServiceOperationIdempotency.Idempotent;
+        case 'notIdempotent': return ExternalServiceOperationIdempotency.NotIdempotent;
+        default: return ExternalServiceOperationIdempotency.Unspecified;
+    }
 }

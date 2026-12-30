@@ -18,8 +18,8 @@ function grpc() {
     return new ExternalServiceBuilder()
         .grpc('https://customers.example.com')
         .allowWrites()
-        .grpcUpsert('Put', 'customers.Customers/Put', 'id', 'customer')
-        .grpcRemove('Delete', 'customers.Customers/Delete', 'id')
+        .grpcUpsert('Put', 'customers.Customers/Put', 'id', 'idempotent', 'customer')
+        .grpcRemove('Delete', 'customers.Customers/Delete', 'id', 'notIdempotent')
         .grpcRead('Get', 'customers.Customers/Get', 'id');
 }
 
@@ -118,7 +118,7 @@ describe('refusing operations that do not suit the endpoint', () => {
     });
 
     it.each(['Put', 'a.B', 'a.B/', '/C', 'a.B/C/D'])('refuses the gRPC method "%s"', method => {
-        const builder = new ExternalServiceBuilder().grpc('https://x').grpcUpsert('Put', method, 'id');
+        const builder = new ExternalServiceBuilder().grpc('https://x').grpcUpsert('Put', method, 'id', 'idempotent');
 
         expect(() => builder.build('customers', 'Customers')).toThrow("'package.Service/Method'");
     });

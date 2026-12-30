@@ -83,8 +83,8 @@ describe.skipIf(!enabled)('when projecting into an external gRPC service against
                     .grpc(receiver.baseUrl)
                     .withGrpcDescriptorSet(customersDescriptorSet)
                     .allowWrites()
-                    .grpcUpsert('PutCustomer', 'customers.Customers/Put', 'id')
-                    .grpcRemove('DeleteCustomer', 'customers.Customers/Delete', 'id')
+                    .grpcUpsert('PutCustomer', 'customers.Customers/Put', 'id', 'idempotent')
+                    .grpcRemove('DeleteCustomer', 'customers.Customers/Delete', 'id', 'idempotent')
                     .grpcRead('GetCustomer', 'customers.Customers/Get', 'id')
             }]
         }));

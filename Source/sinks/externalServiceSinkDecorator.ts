@@ -32,7 +32,11 @@ export interface ExternalServiceSinkOptions {
     /** The name of the operation that reads an instance back. Required: the previous state is read back from the service. */
     readonly read: string;
 
-    /** Whether the state can be replayed. Defaults to `allowed`. */
+    /**
+     * Whether the state can be replayed. Only narrows what the write operations allow. Defaults to `derived`: replayable
+     * when every write operation the sink uses is idempotent. `allowed` over a write that is not idempotent is refused
+     * when the read model is registered.
+     */
     readonly replay?: ExternalServiceReplay;
 
     /**

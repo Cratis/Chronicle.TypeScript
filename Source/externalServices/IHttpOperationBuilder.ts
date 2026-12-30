@@ -6,6 +6,21 @@
  */
 export interface IHttpOperationBuilder {
     /**
+     * States that repeating the operation leaves the same result: the service honors the `Idempotency-Key` Chronicle
+     * sends, or the write is naturally repeatable. This overrides what the verb implies, such as for a POST. A replay
+     * can only go through idempotent writes.
+     * @returns The builder for chaining.
+     */
+    idempotent(): IHttpOperationBuilder;
+
+    /**
+     * States that repeating the operation can change the result again, such as a PUT that appends. This overrides what
+     * the verb implies.
+     * @returns The builder for chaining.
+     */
+    notIdempotent(): IHttpOperationBuilder;
+
+    /**
      * Adds a header to send with this operation, on top of the headers of the service.
      * @param key - The header key.
      * @param value - The header value.

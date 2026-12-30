@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { ExternalServiceIdempotency } from './ExternalServiceIdempotency.js';
 import type { HttpOperationMethod } from './HttpOperationMethod.js';
 import type { IHttpOperationBuilder } from './IHttpOperationBuilder.js';
 
@@ -152,21 +153,115 @@ export interface IExternalServiceBuilder {
     httpRead(name: string, method: HttpOperationMethod, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder;
 
     /**
-     * Declares a unary gRPC operation that creates or replaces an instance. Only valid on a gRPC endpoint.
+     * Declares an HTTP operation that creates or replaces an instance with a PUT, which is idempotent unless
+     * `notIdempotent()` says otherwise.
+     * @param name - The name of the operation, which a sink refers to.
+     * @param route - The route relative to the base URL, with `{key}` where the key of the instance goes.
+     * @param configure - Optional configuration of headers, body and idempotency.
+     * @returns The builder for chaining.
+     */
+    httpPutUpsert(name: string, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder;
+
+    /**
+     * Declares an HTTP operation that creates or replaces an instance with a POST, which is not idempotent unless
+     * `idempotent()` says the service honors the idempotency key.
+     * @param name - The name of the operation, which a sink refers to.
+     * @param route - The route relative to the base URL, with `{key}` where the key of the instance goes.
+     * @param configure - Optional configuration of headers, body and idempotency.
+     * @returns The builder for chaining.
+     */
+    httpPostUpsert(name: string, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder;
+
+    /**
+     * Declares an HTTP operation that creates or changes an instance with a PATCH, which is not idempotent unless
+     * `idempotent()` says so.
+     * @param name - The name of the operation, which a sink refers to.
+     * @param route - The route relative to the base URL, with `{key}` where the key of the instance goes.
+     * @param configure - Optional configuration of headers, body and idempotency.
+     * @returns The builder for chaining.
+     */
+    httpPatchUpsert(name: string, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder;
+
+    /**
+     * Declares an HTTP operation that removes an instance with a DELETE, which is idempotent unless `notIdempotent()`
+     * says otherwise.
+     * @param name - The name of the operation.
+     * @param route - The route relative to the base URL, with `{key}` where the key of the instance goes.
+     * @param configure - Optional configuration of headers, body and idempotency.
+     * @returns The builder for chaining.
+     */
+    httpDeleteRemove(name: string, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder;
+
+    /**
+     * Declares an HTTP operation that removes an instance with a POST, which is not idempotent unless `idempotent()` says so.
+     * @param name - The name of the operation.
+     * @param route - The route relative to the base URL, with `{key}` where the key of the instance goes.
+     * @param configure - Optional configuration of headers, body and idempotency.
+     * @returns The builder for chaining.
+     */
+    httpPostRemove(name: string, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder;
+
+    /**
+     * Declares an HTTP operation that reads an instance back with a GET. A read is always safe to repeat.
+     * @param name - The name of the operation.
+     * @param route - The route relative to the base URL, with `{key}` where the key of the instance goes.
+     * @param configure - Optional configuration of headers and body.
+     * @returns The builder for chaining.
+     */
+    httpGetRead(name: string, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder;
+
+    /**
+     * Declares an HTTP operation that reads an instance back with a POST. A read is always safe to repeat.
+     * @param name - The name of the operation.
+     * @param route - The route relative to the base URL, with `{key}` where the key of the instance goes.
+     * @param configure - Optional configuration of headers and body.
+     * @returns The builder for chaining.
+     */
+    httpPostRead(name: string, route: string, configure?: (operation: IHttpOperationBuilder) => void): IExternalServiceBuilder;
+
+    /**
+     * Declares a unary gRPC operation that creates or replaces an instance, stating whether repeating it is safe. There
+     * is no default for a gRPC write: a method has no verb to say it. Only valid on a gRPC endpoint.
+     * @param name - The name of the operation, which a sink refers to.
+     * @param method - The method as `package.Service/Method`.
+     * @param keyField - The request field that carries the key of the instance.
+     * @param idempotency - Whether repeating the call leaves the same result; a replay can only go through idempotent writes.
+     * @param bodyField - The request field that carries the read model. Empty means the read model is the request message.
+     * @returns The builder for chaining.
+     */
+    grpcUpsert(name: string, method: string, keyField: string, idempotency: ExternalServiceIdempotency, bodyField?: string): IExternalServiceBuilder;
+
+    /**
+     * Declares a unary gRPC operation that creates or replaces an instance, without stating whether repeating it is safe.
+     * A gRPC write that is not stated is treated as not idempotent.
      * @param name - The name of the operation, which a sink refers to.
      * @param method - The method as `package.Service/Method`.
      * @param keyField - The request field that carries the key of the instance.
      * @param bodyField - The request field that carries the read model. Empty means the read model is the request message.
      * @returns The builder for chaining.
+     * @deprecated State the idempotency: `grpcUpsert(name, method, keyField, 'idempotent' | 'notIdempotent', bodyField)`.
      */
     grpcUpsert(name: string, method: string, keyField: string, bodyField?: string): IExternalServiceBuilder;
 
     /**
-     * Declares a unary gRPC operation that removes an instance. Without one, removals are refused. Only valid on a gRPC endpoint.
+     * Declares a unary gRPC operation that removes an instance, stating whether repeating it is safe. Without one,
+     * removals are refused. Only valid on a gRPC endpoint.
+     * @param name - The name of the operation.
+     * @param method - The method as `package.Service/Method`.
+     * @param keyField - The request field that carries the key of the instance.
+     * @param idempotency - Whether repeating the call leaves the same result; a replay can only go through idempotent writes.
+     * @returns The builder for chaining.
+     */
+    grpcRemove(name: string, method: string, keyField: string, idempotency: ExternalServiceIdempotency): IExternalServiceBuilder;
+
+    /**
+     * Declares a unary gRPC operation that removes an instance, without stating whether repeating it is safe. A gRPC
+     * write that is not stated is treated as not idempotent.
      * @param name - The name of the operation.
      * @param method - The method as `package.Service/Method`.
      * @param keyField - The request field that carries the key of the instance.
      * @returns The builder for chaining.
+     * @deprecated State the idempotency: `grpcRemove(name, method, keyField, 'idempotent' | 'notIdempotent')`.
      */
     grpcRemove(name: string, method: string, keyField: string): IExternalServiceBuilder;
 

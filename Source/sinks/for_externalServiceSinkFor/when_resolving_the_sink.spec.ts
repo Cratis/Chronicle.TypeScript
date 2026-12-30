@@ -22,7 +22,9 @@ describe('resolving the external service sink of a read model', () => {
         expect(sink).toMatchObject({ Service: 'Customers', Upsert: 'Put', Remove: 'Delete', Read: 'Get' });
     });
 
-    it('allows replay unless said otherwise', () => expect(externalServiceSinkFor(declared('C', { upsert: 'P', read: 'G' }))?.Replay).toBe(ExternalServiceReplay.Allowed));
+    it('derives replay from the operations when it is not stated', () => expect(externalServiceSinkFor(declared('C', { upsert: 'P', read: 'G' }))?.Replay).toBe(ExternalServiceReplay.Derived));
+    it('derives replay when asked', () => expect(externalServiceSinkFor(declared('C', { upsert: 'P', read: 'G', replay: 'derived' }))?.Replay).toBe(ExternalServiceReplay.Derived));
+    it('states replay allowed when asked', () => expect(externalServiceSinkFor(declared('C', { upsert: 'P', read: 'G', replay: 'allowed' }))?.Replay).toBe(ExternalServiceReplay.Allowed));
     it('disallows replay when asked', () => expect(externalServiceSinkFor(declared('C', { upsert: 'P', read: 'G', replay: 'disallowed' }))?.Replay).toBe(ExternalServiceReplay.Disallowed));
     it('has no remove operation when none is named, so removals are refused', () => expect(externalServiceSinkFor(declared('C', { upsert: 'P', read: 'G' }))?.Remove).toBe(''));
 

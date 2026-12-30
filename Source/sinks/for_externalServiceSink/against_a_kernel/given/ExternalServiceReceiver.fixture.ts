@@ -19,7 +19,7 @@ export interface ReceivedServiceRequest {
 }
 
 /**
- * An in-memory external HTTP service: `PUT /customers/{key}` stores the body, `GET` reads it back (404 when absent)
+ * An in-memory external HTTP service: `PUT` or `POST /customers/{key}` stores the body, `GET` reads it back (404 when absent)
  * and `DELETE` removes it. Every request is recorded.
  */
 export class ExternalServiceReceiver {
@@ -54,7 +54,7 @@ export class ExternalServiceReceiver {
                 this._requests.push({ method: request.method ?? '', path, headers: request.headers, body });
                 const key = decodeURIComponent(path.split('?')[0].split('/').pop() ?? '');
 
-                if (request.method === 'PUT') {
+                if (request.method === 'PUT' || request.method === 'POST') {
                     this._instances.set(key, body);
                     response.statusCode = 200;
                     response.setHeader('content-type', 'application/json');

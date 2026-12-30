@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { type ExternalServiceOperation, ExternalServiceOperationBody, type ExternalServiceOperationRole } from '@cratis/chronicle.contracts';
+import { type ExternalServiceOperation, ExternalServiceOperationBody, ExternalServiceOperationIdempotency, type ExternalServiceOperationRole } from '@cratis/chronicle.contracts';
 import type { HttpOperationMethod } from './HttpOperationMethod.js';
 import type { IHttpOperationBuilder } from './IHttpOperationBuilder.js';
 
@@ -14,6 +14,7 @@ export class HttpOperationBuilder implements IHttpOperationBuilder {
     private readonly _bodyMap = new Map<string, string>();
     private readonly _bodyOmit: string[] = [];
     private readonly _bodyValues = new Map<string, string>();
+    private _idempotency = ExternalServiceOperationIdempotency.Unspecified;
     private _responsePath = '';
     private readonly _responseMatch = new Map<string, string>();
 
@@ -28,6 +29,18 @@ export class HttpOperationBuilder implements IHttpOperationBuilder {
         private readonly _method: HttpOperationMethod,
         private readonly _route: string
     ) {}
+
+    /** @inheritdoc */
+    idempotent(): IHttpOperationBuilder {
+        this._idempotency = ExternalServiceOperationIdempotency.Idempotent;
+        return this;
+    }
+
+    /** @inheritdoc */
+    notIdempotent(): IHttpOperationBuilder {
+        this._idempotency = ExternalServiceOperationIdempotency.NotIdempotent;
+        return this;
+    }
 
     /** @inheritdoc */
     withHeader(key: string, value: string): IHttpOperationBuilder {
@@ -106,7 +119,8 @@ export class HttpOperationBuilder implements IHttpOperationBuilder {
             BodyOmit: [...this._bodyOmit],
             BodyValues: Object.fromEntries(this._bodyValues),
             ResponsePath: this._responsePath,
-            ResponseMatch: Object.fromEntries(this._responseMatch)
+            ResponseMatch: Object.fromEntries(this._responseMatch),
+            Idempotency: this._idempotency
         };
     }
 }
