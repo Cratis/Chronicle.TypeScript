@@ -17,7 +17,7 @@ import { ExternalServiceReceiver } from './given/ExternalServiceReceiver.fixture
 
 chai.should();
 
-// Runs against a real Chronicle kernel (19.281.0 or later). The kernel must reach this process over HTTP; see ExternalServiceReceiver.
+// Runs against a real Chronicle kernel (19.283.0 or later). The kernel must reach this process over HTTP; see ExternalServiceReceiver.
 const connectionString = process.env.CHRONICLE_INTEGRATION_CONNECTION_STRING;
 const enabled = connectionString !== undefined || process.env.CI !== undefined;
 
