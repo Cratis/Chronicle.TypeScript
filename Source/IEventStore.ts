@@ -28,6 +28,7 @@ import { IReadModels } from './readModels/IReadModels.js';
 import type { IDecisionReads } from './readModels/decisionReads/IDecisionReads.js';
 import { IExternalServices } from './externalServices/IExternalServices.js';
 import type { ICaptures } from './captures/ICaptures.js';
+import type { ISecrets } from './secrets/ISecrets.js';
 import { IIdentityManager } from './identities/IIdentityManager.js';
 import { IPIIManager } from './compliance/IPIIManager.js';
 import { IFailedPartitions } from './observation/IFailedPartitions.js';
@@ -125,6 +126,13 @@ export interface IEventStore {
      * the built-in `EventStore` always provides it.
      */
     readonly captures?: ICaptures;
+
+    /**
+     * The write-only store of secrets operations of external services refer to by name.
+     * Optional so custom {@link IEventStore} implementations written before secrets existed keep compiling;
+     * the built-in `EventStore` always provides it.
+     */
+    readonly secrets?: ISecrets;
 
     /** The identities manager for this event store. */
     readonly identities: IIdentityManager;

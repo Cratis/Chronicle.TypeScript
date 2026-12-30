@@ -4,6 +4,7 @@
 import type {
     BranchesClient,
     CapturesClient,
+    SecretsClient,
     ConstraintsClient,
     EventSeedingClient,
     EventSequencesClient,
@@ -69,6 +70,7 @@ export interface ChronicleServices {
     compliance: ComplianceClient;
     externalServices: ExternalServicesClient;
     captures: CapturesClient;
+    secrets: SecretsClient;
     imports: ImportsClient;
     federation: FederationClient;
 }

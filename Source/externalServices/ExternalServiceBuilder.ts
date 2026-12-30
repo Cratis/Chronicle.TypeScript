@@ -11,6 +11,7 @@ import {
     type ExternalServiceOperation,
     ExternalServiceEndpointType,
     GrpcSchemaSource,
+    type ManagedIdentityAuthorization,
     type OneOfBasicAuthorizationBearerTokenAuthorizationOAuthAuthorization
 } from '@cratis/chronicle.contracts';
 import type { DatabaseSettings } from './DatabaseSettings.js';
@@ -33,6 +34,7 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
     private _type = ExternalServiceEndpointType.Http;
     private _url = '';
     private _authorization: OneOfBasicAuthorizationBearerTokenAuthorizationOAuthAuthorization | undefined;
+    private _managedIdentity: ManagedIdentityAuthorization | undefined;
     private _host = '';
     private _port = 0;
     private _database = '';
@@ -81,6 +83,7 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
 
     /** @inheritdoc */
     withBasicAuth(username: string, password: string): IExternalServiceBuilder {
+        this._managedIdentity = undefined;
         this._authorization = {
             Value0: { Username: username, Password: password },
             Value1: undefined,
@@ -91,6 +94,7 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
 
     /** @inheritdoc */
     withBearerToken(token: string): IExternalServiceBuilder {
+        this._managedIdentity = undefined;
         this._authorization = {
             Value0: undefined,
             Value1: { Token: token },
@@ -101,11 +105,20 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
 
     /** @inheritdoc */
     withOAuth(authority: string, clientId: string, clientSecret: string, scope?: string): IExternalServiceBuilder {
+        this._managedIdentity = undefined;
         this._authorization = {
             Value0: undefined,
             Value1: undefined,
             Value2: { Authority: authority, ClientId: clientId, ClientSecret: clientSecret, Scope: scope ?? '' }
         };
+        return this;
+    }
+
+    /** @inheritdoc */
+    withManagedIdentity(scope: string, clientId?: string): IExternalServiceBuilder {
+        requireText(scope, 'managed identity scope');
+        this._authorization = undefined;
+        this._managedIdentity = { ClientId: clientId ?? '', Scope: scope };
         return this;
     }
 
@@ -228,6 +241,10 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
             throw new Error(`The external service '${name}' has a gRPC descriptor set, but it is not a gRPC endpoint.`);
         }
 
+        if (this._managedIdentity !== undefined && this._type !== ExternalServiceEndpointType.Http && this._type !== grpcEndpointType) {
+            throw new Error(`The external service '${name}' uses a managed identity, which only an HTTP or gRPC endpoint can.`);
+        }
+
         this.validateOperations(name);
 
         const endpoint: ExternalServiceEndpoint = { Type: this._type, Http: undefined, Database: undefined, Schema: undefined, Writes: undefined };
@@ -240,7 +257,8 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
             endpoint.Http = {
                 Url: this._url,
                 Authorization: this._authorization,
-                Headers: Object.fromEntries(this._headers)
+                Headers: Object.fromEntries(this._headers),
+                ManagedIdentity: this._managedIdentity
             };
 
             if (this._grpcDescriptorSet !== undefined) {
@@ -293,7 +311,9 @@ export class ExternalServiceBuilder implements IExternalServiceBuilder {
             BodyValues: {},
             ResponsePath: '',
             ResponseMatch: {},
-            Idempotency: toWire(idempotency)
+            Idempotency: toWire(idempotency),
+            HeaderSecrets: {},
+            BodySecrets: {}
         });
         this._grpcOperations.add(name);
         return this;

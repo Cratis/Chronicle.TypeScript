@@ -78,6 +78,16 @@ export interface IExternalServiceBuilder {
     withOAuth(authority: string, clientId: string, clientSecret: string, scope?: string): IExternalServiceBuilder;
 
     /**
+     * Has the kernel authorize with its own Microsoft Entra managed identity: it acquires a token for the scope and sends
+     * it as a bearer token, so no credential is part of the registration. For an HTTP or gRPC endpoint; it replaces any
+     * other authorization of the service. The operator must have approved the scope in the kernel's configuration.
+     * @param scope - The scope to acquire the token for, e.g. `api://<application-id>/.default`.
+     * @param clientId - The client id of a user-assigned managed identity; omit it for the system-assigned identity.
+     * @returns The builder for chaining.
+     */
+    withManagedIdentity(scope: string, clientId?: string): IExternalServiceBuilder;
+
+    /**
      * Adds a header to send with every HTTP request.
      * @param key - The header key.
      * @param value - The header value.

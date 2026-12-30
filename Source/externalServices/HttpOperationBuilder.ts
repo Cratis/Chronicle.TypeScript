@@ -14,6 +14,8 @@ export class HttpOperationBuilder implements IHttpOperationBuilder {
     private readonly _bodyMap = new Map<string, string>();
     private readonly _bodyOmit: string[] = [];
     private readonly _bodyValues = new Map<string, string>();
+    private readonly _headerSecrets = new Map<string, string>();
+    private readonly _bodySecrets = new Map<string, string>();
     private _idempotency = ExternalServiceOperationIdempotency.Unspecified;
     private _responsePath = '';
     private readonly _responseMatch = new Map<string, string>();
@@ -85,8 +87,19 @@ export class HttpOperationBuilder implements IHttpOperationBuilder {
     }
 
     /** @inheritdoc */
-    withEnvironmentValue(serviceName: string, environmentVariable: string): IHttpOperationBuilder {
-        return this.withValue(serviceName, `{env:${environmentVariable}}`);
+    withSecretHeader(header: string, secretName: string): IHttpOperationBuilder {
+        requireText(header, 'header');
+        requireText(secretName, 'secret name');
+        this._headerSecrets.set(header, secretName);
+        return this;
+    }
+
+    /** @inheritdoc */
+    withSecretValue(serviceName: string, secretName: string): IHttpOperationBuilder {
+        requireText(serviceName, 'property name');
+        requireText(secretName, 'secret name');
+        this._bodySecrets.set(serviceName, secretName);
+        return this;
     }
 
     /** @inheritdoc */
@@ -120,7 +133,15 @@ export class HttpOperationBuilder implements IHttpOperationBuilder {
             BodyValues: Object.fromEntries(this._bodyValues),
             ResponsePath: this._responsePath,
             ResponseMatch: Object.fromEntries(this._responseMatch),
-            Idempotency: this._idempotency
+            Idempotency: this._idempotency,
+            HeaderSecrets: Object.fromEntries(this._headerSecrets),
+            BodySecrets: Object.fromEntries(this._bodySecrets)
         };
+    }
+}
+
+function requireText(value: string, what: string): void {
+    if (value.trim().length === 0) {
+        throw new Error(`The ${what} of an external service operation cannot be empty.`);
     }
 }
