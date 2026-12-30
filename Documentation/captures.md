@@ -30,6 +30,36 @@ The first argument is the GUID the capture is held under. Keep it stable: changi
 
 Registration is safe to repeat, and the client repeats it on every connect. A capture the kernel already holds with the same declaration is left alone, and started if it should run and is not. The kernel refuses to change a started capture, so one whose declaration changed is stopped, saved and started again. A declaration the kernel rejects is logged with its line and column, and does not stop the rest of the registration.
 
+## Wrapped lists and paging
+
+This client has no builder for a capture: a declaration is the Capture Declaration Language text, so the settings an API source takes for a response that wraps its list in an envelope, or serves it a page at a time, are written in the declaration, as `response`, `paging` and `pages` lines of the `source api` block. There is no separate client API for them, which is why nothing else in this client mirrors the .NET `SelectFromResponse`, `PagedByNextUrl`, `PagedByNextToken`, `PagedByLinkHeader` and `MaxPages`.
+
+```typescript
+import { capture } from '@cratis/chronicle';
+
+@capture('7a2e4f1c-9d0b-4c53-8f61-3b5d2e8a9c01', `
+    capture CustomerCapture
+      source api
+        api CustomersApi
+        route /customers
+        poll 5m
+        response data.items
+        paging token meta.cursor as after
+        pages 20
+      key id
+      append CustomerChanged
+        when name
+        name = $.name
+`)
+class CustomerCapture {}
+```
+
+- `response <path>` is the dot-separated path to the list (or a single instance) in each response. Without it the response itself is the list.
+- `paging` is one of `url <path>` (the next page's URL at a path), `token <path> as <parameter>` (a next-page token at a path, sent back as a query parameter) or `link` (the `rel="next"` target of the `Link` header). Chronicle stops when there is no next page.
+- `pages <n>` is the most pages to follow, at most the kernel's `Captures:MaximumPages`. Reaching it with more pages remaining fails the poll rather than reading a truncated list. It needs `paging`.
+
+These are for HTTP external services. See [Wrapped lists and paging](/chronicle/external-services/#wrapped-lists-and-paging) and the [Capture Declaration Language](/chronicle/captures/capture-declaration-language/). A kernel from before these settings refuses the declaration with a line and column, so `eventStore.captures.validate(declaration)` tells you.
+
 ## Manage captures
 
 `eventStore.captures` is the whole surface, for declarations that come from somewhere else, such as an editor or configuration, and for inspecting what is running:

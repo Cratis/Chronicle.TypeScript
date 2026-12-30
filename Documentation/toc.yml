@@ -36,6 +36,8 @@
       href: captures.md
     - name: External Services
       href: external-services.md
+    - name: Secrets
+      href: secrets.md
     - name: Seeding
       href: seeding.md
     - name: Identity

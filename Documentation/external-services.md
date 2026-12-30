@@ -135,14 +135,62 @@ await eventStore.externalServices.register('Groups', builder => builder
     .httpPatchUpsert('PatchMember', '/groups/{group}/members/{member}', operation => operation
         .withPatchBody()
         .renameProperty('display_name', 'DisplayName')
-        .omitProperty('Id')
-        .withEnvironmentValue('password', 'MEMBER_PASSWORD'))
+        .omitProperty('Id'))
     .httpGetRead('ListMembers', '/groups/{group}/members', operation => operation
         .selectFromResponse('items')
         .matchResponse('id', '{member}')));
 ```
 
-`withMergePatchBody()` sends a JSON Merge Patch and `withValue` adds a fixed value. A patch is computed from what differs between the state the service holds and the desired state, over the top level properties. `withEnvironmentValue` names an environment variable of the Chronicle server that the value is read from when the request is built, so a secret is neither stored in the registration nor recorded in an event.
+`withMergePatchBody()` sends a JSON Merge Patch and `withValue` adds a fixed value. A patch is computed from what differs between the state the service holds and the desired state, over the top level properties.
+
+`withEnvironmentValue`, which read a value from an environment variable of the Chronicle server through a `{env:NAME}` value, is removed: the kernel refuses an operation that uses `{env:...}`. It was released in 19.281.0 and removed two days later, so it is gone from the client without a deprecation period. Store the secret with `eventStore.secrets` and name it with `withSecretValue` (below).
+
+### Secrets operations use
+
+A credential an operation sends, such as an API key header, is kept in the write-only secret store of the event store and named by the operation; the registration carries the name and never the value. Store the secret first, as registering a service that names a plain secret that is not stored in any scope the event store sees is refused, naming the secret and the operation. `withSecretHeader(header, secretName)` sends a header whose value is the secret and `withSecretValue(propertyName, secretName)` adds a body property whose value is the secret. They are for HTTP operations; a gRPC operation cannot name a secret. The name can hold `{key}`, or a part of a composite key, so each instance is written with its own secret, for example `customer-{key}-token`.
+
+```typescript
+// Store the secrets first: registering a service that names a secret that is not stored is refused.
+await eventStore.secrets.set('orders-api-key', apiKey);
+await eventStore.secrets.set('orders-client-secret', clientSecret);
+await eventStore.secrets.set(`customer-${customerId}-token`, customerToken);
+
+await eventStore.externalServices.register('OrdersApi', builder => builder
+    .http('https://orders.example.com')
+    .allowWrites()
+    .httpPutUpsert('PutOrder', '/orders/{key}', operation => operation
+        // The header value comes from the stored secret when the request is built.
+        .withSecretHeader('X-Api-Key', 'orders-api-key')
+        // {key} is the key of the instance, so every order is written with its own customer's token.
+        .withSecretHeader('X-Customer-Token', 'customer-{key}-token')
+        // A body property takes its value from a secret the same way.
+        .withSecretValue('client_secret', 'orders-client-secret'))
+    .httpDeleteRemove('DeleteOrder', '/orders/{key}', operation => operation
+        .withoutBody()
+        .withSecretHeader('X-Api-Key', 'orders-api-key')));
+```
+
+`eventStore.secrets` is the whole store: `set(name, value, scope?)`, `remove(name, scope?)` and `list()`. The scope is `'eventStore'` (the default, every namespace of the store sees it), `'namespace'` (the namespace of the event store the client uses, which takes precedence over a secret of the same name in the event store) or `'global'` (every event store, so only an administrator can set it). `list()` returns name, scope, namespace and when each secret was last set, and nothing else: a value is write-only and no client can read it back. A value is sent to the kernel and never repeated in an error, a log line or an event. See [Secrets](/chronicle/hosting/configuration/secrets/) for scopes, the backends and rotation, and the [TypeScript secrets page](secrets.md). Needs a Chronicle kernel with the secret store.
+
+### Credentials are encrypted at rest
+
+The kernel stores the basic password, bearer token, OAuth secret, database password and sensitive header values of an external service encrypted with its encryption certificate; nothing in the client changes. A production kernel without an encryption certificate refuses to register a service that carries a credential. See [External Services](/chronicle/external-services/#credentials-are-encrypted-at-rest).
+
+### Managed identity
+
+`withManagedIdentity(scope, clientId?)` has the kernel authorize with its own Microsoft Entra managed or workload identity, so no credential is part of the registration. It applies to an HTTP or gRPC endpoint and replaces any other authorization of the service; a later `withBearerToken`, `withBasicAuth` or `withOAuth` replaces it again. `clientId` selects a user-assigned identity; leave it out for the system-assigned one. The operator must approve the identity, scope and host in the kernel's `ExternalServices:ManagedIdentity` options, otherwise registering is refused. A token is acquired when the service is called, not when it is registered. See [Managed identity](/chronicle/external-services/#managed-identity).
+
+```typescript
+// The kernel acquires the token with its own identity, for the scope the operator approved.
+await eventStore.externalServices.register('OrdersApi', builder => builder
+    .http('https://orders.example.com')
+    .withManagedIdentity('api://<orders-application-id>/.default'));
+
+// A user-assigned identity names its client id.
+await eventStore.externalServices.register('BillingApi', builder => builder
+    .http('https://billing.example.com')
+    .withManagedIdentity('api://<billing-application-id>/.default', '<managed-identity-client-id>'));
+```
 
 Then name the service and operations on the read model with `@externalServiceSink`. A read model that has it is registered with the `ExternalService` sink. `read` is required; without `remove`, removals are refused; `replay` is optional and only narrows what the operations allow: not stated (or `'derived'`) it follows the operations, `'disallowed'` makes the observer non-replayable and `'allowed'` is refused over a write that is not idempotent:
 
@@ -224,8 +272,9 @@ The builder passed to `configure` exposes:
 - `withHeader(key, value)`
 - `msSql(host, database, username, password, port?)`
 - `postgreSql(host, database, username, password, port?)`
+- `withManagedIdentity(scope, clientId?)`
 - `withOption(key, value)`
 - `grpc(url)`, `withGrpcDescriptorSet(bytes)`, `withGrpcDescriptorSetFile(path)`, `withGrpcReflection()`
 - `allowWrites()`
-- `httpPutUpsert(name, route, configure?)`, `httpPostUpsert`, `httpPatchUpsert`, `httpDeleteRemove`, `httpPostRemove`, `httpGetRead`, `httpPostRead`, or the generic `httpUpsert(name, method, route, configure?)`, `httpRemove(...)`, `httpRead(...)`; `configure` receives `idempotent()`, `notIdempotent()`, `withHeader(key, value)`, `withoutBody()`, `withPatchBody()`, `withMergePatchBody()`, `renameProperty(serviceName, readModelProperty)`, `omitProperty(readModelProperty)`, `withValue(serviceName, value)`, `withEnvironmentValue(serviceName, variable)`, `selectFromResponse(path)` and `matchResponse(property, valueOrPlaceholder)`
+- `httpPutUpsert(name, route, configure?)`, `httpPostUpsert`, `httpPatchUpsert`, `httpDeleteRemove`, `httpPostRemove`, `httpGetRead`, `httpPostRead`, or the generic `httpUpsert(name, method, route, configure?)`, `httpRemove(...)`, `httpRead(...)`; `configure` receives `idempotent()`, `notIdempotent()`, `withHeader(key, value)`, `withoutBody()`, `withPatchBody()`, `withMergePatchBody()`, `renameProperty(serviceName, readModelProperty)`, `omitProperty(readModelProperty)`, `withValue(serviceName, value)`, `withSecretHeader(header, secretName)`, `withSecretValue(serviceName, secretName)`, `selectFromResponse(path)` and `matchResponse(property, valueOrPlaceholder)`
 - `grpcUpsert(name, method, keyField, idempotency, bodyField?)`, `grpcRemove(name, method, keyField, idempotency)` with `idempotency` `'idempotent'` or `'notIdempotent'`, and `grpcRead(name, method, keyField)`; the overloads without `idempotency` are deprecated
