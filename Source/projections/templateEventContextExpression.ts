@@ -42,7 +42,7 @@ identityMembers.OnBehalfOf = identity;
 const sequenceNumber = concept(scalar, scalarMembers('IsActualValue', 'IsUnavailable', 'IsBeforeFirst'));
 const generation = concept(scalar);
 
-// Both pinned kernels (CI v19.281.0 and oracle v19.266.0) read public CLR EventContext
+// Both pinned kernels (CI v19.283.0 and oracle v19.266.0) read public CLR EventContext
 // properties. TemplateExpression.IsScalarContextPath unwraps concepts at the leaf.
 const eventContext: ContextType = { members: {
     EventType: { members: { Id: concept(text), Generation: generation, Tombstone: scalar } },

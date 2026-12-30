@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { type ExternalServiceSinkConfiguration, ExternalServiceReplay as WireReplay } from '@cratis/chronicle.contracts';
+import type { ExternalServiceReplay } from './ExternalServiceReplay.js';
 import { getExternalServiceSink } from './externalServiceSinkDecorator.js';
 
 /**
@@ -36,9 +37,17 @@ export function externalServiceSinkFor(type?: Function): ExternalServiceSinkConf
         Upsert: sink.upsert,
         Remove: sink.remove ?? '',
         Read: sink.read,
-        Replay: sink.replay === 'disallowed' ? WireReplay.Disallowed : WireReplay.Allowed,
+        Replay: toWire(sink.replay),
         Then: then
     };
+}
+
+function toWire(replay: ExternalServiceReplay | undefined): WireReplay {
+    switch (replay) {
+        case 'allowed': return WireReplay.Allowed;
+        case 'disallowed': return WireReplay.Disallowed;
+        default: return WireReplay.Derived;
+    }
 }
 
 function isBlank(value: string | undefined): boolean {

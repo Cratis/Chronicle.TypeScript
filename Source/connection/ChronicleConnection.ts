@@ -18,6 +18,7 @@ import {
     EventStoreSubscriptionContributionsDefinition,
     EventTypesDefinition,
     CapturesDefinition,
+    SecretsDefinition,
     ExternalServicesDefinition,
     FailedPartitionsDefinition,
     FederationDefinition,
@@ -317,6 +318,10 @@ export class ChronicleConnection implements ChronicleServices {
         return this._services.captures;
     }
 
+    get secrets() {
+        return this._services.secrets;
+    }
+
     get imports() {
         return this._services.imports;
     }
@@ -512,6 +517,7 @@ export class ChronicleConnection implements ChronicleServices {
             compliance: factory.create(ComplianceDefinition as any, this._channel) as any,
             externalServices: factory.create(ExternalServicesDefinition, this._channel),
             captures: factory.create(CapturesDefinition, this._channel),
+            secrets: factory.create(SecretsDefinition, this._channel),
             imports: factory.create(ImportsDefinition, this._channel),
             federation: federationFactory.create(FederationDefinition, this._channel)
         };

@@ -12,7 +12,9 @@ describe('shaping an http operation', () => {
         .renameProperty('display_name', 'DisplayName')
         .omitProperty('Id')
         .withValue('source', 'chronicle')
-        .withEnvironmentValue('password', 'MEMBER_PASSWORD')
+        .withSecretHeader('X-Api-Key', 'orders-api-key')
+        .withSecretHeader('X-Customer-Token', 'customer-{key}-token')
+        .withSecretValue('password', 'member-password')
         .selectFromResponse('items')
         .matchResponse('id', '{member}')
         .build();
@@ -20,7 +22,11 @@ describe('shaping an http operation', () => {
     it('sends a patch', () => expect(operation.Body).toBe(ExternalServiceOperationBody.Patch));
     it('renames a property', () => expect(operation.BodyMap).toEqual({ display_name: 'DisplayName' }));
     it('omits a property', () => expect(operation.BodyOmit).toEqual(['Id']));
-    it('adds values, naming the environment variable of a secret', () => expect(operation.BodyValues).toEqual({ source: 'chronicle', password: '{env:MEMBER_PASSWORD}' }));
+    it('adds fixed values', () => expect(operation.BodyValues).toEqual({ source: 'chronicle' }));
+    it('names the stored secrets of headers, allowing a key placeholder', () => expect(operation.HeaderSecrets).toEqual({ 'X-Api-Key': 'orders-api-key', 'X-Customer-Token': 'customer-{key}-token' }));
+    it('names the stored secret of a body property', () => expect(operation.BodySecrets).toEqual({ password: 'member-password' }));
+    it('sends no secret value, only its name', () => expect(JSON.stringify(operation)).not.toContain('{env:'));
+    it('refuses a secret without a name', () => expect(() => new HttpOperationBuilder(ExternalServiceOperationRole.Upsert, 'PUT', '/a/{key}').withSecretHeader('X-Key', ' ')).toThrow(/secret name/));
     it('selects from the response', () => {
         expect(operation.ResponsePath).toBe('items');
         expect(operation.ResponseMatch).toEqual({ id: '{member}' });

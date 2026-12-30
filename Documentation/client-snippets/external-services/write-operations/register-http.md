@@ -9,9 +9,9 @@ class ExternalServicesWriteOperationsRegisterHttp {
             .http('https://api.example.com')
             .withBearerToken('token')
             .allowWrites()
-            .httpUpsert('PutCustomer', 'PUT', '/customers/{key}')
-            .httpRemove('DeleteCustomer', 'DELETE', '/customers/{key}', operation => operation.withHeader('X-Reason', 'sync').withoutBody())
-            .httpRead('GetCustomer', 'GET', '/customers/{key}'));
+            .httpPutUpsert('PutCustomer', '/customers/{key}')
+            .httpDeleteRemove('DeleteCustomer', '/customers/{key}', operation => operation.withHeader('X-Reason', 'sync').withoutBody())
+            .httpGetRead('GetCustomer', '/customers/{key}'));
     }
 }
 ```

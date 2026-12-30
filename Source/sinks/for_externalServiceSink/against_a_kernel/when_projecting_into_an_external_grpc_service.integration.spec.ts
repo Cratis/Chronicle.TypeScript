@@ -17,7 +17,7 @@ import { ExternalGrpcServiceReceiver, customersDescriptorSet } from './given/Ext
 
 chai.should();
 
-// Runs against a real Chronicle kernel with a descriptor set (19.281.0 or later).
+// Runs against a real Chronicle kernel with a descriptor set (19.283.0 or later).
 // The kernel must reach this process over gRPC (h2c); see ExternalGrpcServiceReceiver for the address it uses.
 const connectionString = process.env.CHRONICLE_INTEGRATION_CONNECTION_STRING;
 const enabled = connectionString !== undefined || process.env.CI !== undefined;
@@ -83,8 +83,8 @@ describe.skipIf(!enabled)('when projecting into an external gRPC service against
                     .grpc(receiver.baseUrl)
                     .withGrpcDescriptorSet(customersDescriptorSet)
                     .allowWrites()
-                    .grpcUpsert('PutCustomer', 'customers.Customers/Put', 'id')
-                    .grpcRemove('DeleteCustomer', 'customers.Customers/Delete', 'id')
+                    .grpcUpsert('PutCustomer', 'customers.Customers/Put', 'id', 'idempotent')
+                    .grpcRemove('DeleteCustomer', 'customers.Customers/Delete', 'id', 'idempotent')
                     .grpcRead('GetCustomer', 'customers.Customers/Get', 'id')
             }]
         }));

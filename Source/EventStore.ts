@@ -77,6 +77,8 @@ import { ImplicitSubscriptions } from './eventStoreSubscriptions/ImplicitSubscri
 import { ExternalServices } from './externalServices/ExternalServices.js';
 import { Captures } from './captures/Captures.js';
 import type { ICaptures } from './captures/ICaptures.js';
+import { Secrets } from './secrets/Secrets.js';
+import type { ISecrets } from './secrets/ISecrets.js';
 import { IExternalServices } from './externalServices/IExternalServices.js';
 import { IdentityManager } from './identities/IdentityManager.js';
 import { IIdentityManager } from './identities/IIdentityManager.js';
@@ -131,6 +133,9 @@ export class EventStore implements IEventStore {
 
     /** @inheritdoc */
     readonly captures: ICaptures;
+
+    /** @inheritdoc */
+    readonly secrets: ISecrets;
     readonly identities: IIdentityManager;
     readonly pii: IPIIManager;
     readonly failedPartitions: IFailedPartitions;
@@ -223,6 +228,7 @@ export class EventStore implements IEventStore {
         this.seeding = new EventSeeding(name.value, _connection, artifacts, this.eventSources);
         this.externalServices = new ExternalServices(name.value, _connection);
         this.captures = new Captures(name.value, namespace.value, _connection, artifacts);
+        this.secrets = new Secrets(name.value, namespace.value, _connection);
         this.identities = new IdentityManager(name.value, namespace.value, _connection);
         this.pii = new PIIManager(name.value, namespace.value, _connection);
         this.failedPartitions = new FailedPartitions(name.value, namespace.value, _connection);

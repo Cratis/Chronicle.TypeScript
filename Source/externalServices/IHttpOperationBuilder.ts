@@ -6,6 +6,21 @@
  */
 export interface IHttpOperationBuilder {
     /**
+     * States that repeating the operation leaves the same result: the service honors the `Idempotency-Key` Chronicle
+     * sends, or the write is naturally repeatable. This overrides what the verb implies, such as for a POST. A replay
+     * can only go through idempotent writes.
+     * @returns The builder for chaining.
+     */
+    idempotent(): IHttpOperationBuilder;
+
+    /**
+     * States that repeating the operation can change the result again, such as a PUT that appends. This overrides what
+     * the verb implies.
+     * @returns The builder for chaining.
+     */
+    notIdempotent(): IHttpOperationBuilder;
+
+    /**
      * Adds a header to send with this operation, on top of the headers of the service.
      * @param key - The header key.
      * @param value - The header value.
@@ -56,13 +71,24 @@ export interface IHttpOperationBuilder {
     withValue(serviceName: string, value: string): IHttpOperationBuilder;
 
     /**
-     * Adds a property whose value the kernel reads from its own environment variable when the request is built, so a
-     * secret is neither stored in the registration nor recorded in an event.
-     * @param serviceName - The property name the service expects.
-     * @param environmentVariable - The environment variable of the Chronicle server.
+     * Adds a header whose value the kernel takes from a stored secret (see `eventStore.secrets`) when the request is
+     * built, so the credential is neither part of the registration nor recorded in an event. Registering the service is
+     * refused when a plain secret name is not stored in any scope the event store sees.
+     * @param header - The header name.
+     * @param secretName - The name of the stored secret. `{key}` is the key of the instance, so
+     * `customer-{key}-token` is a secret per instance; a part of a composite key works the same way.
      * @returns The builder for chaining.
      */
-    withEnvironmentValue(serviceName: string, environmentVariable: string): IHttpOperationBuilder;
+    withSecretHeader(header: string, secretName: string): IHttpOperationBuilder;
+
+    /**
+     * Adds a body property whose value the kernel takes from a stored secret when the request is built. Only for an
+     * operation that has a body.
+     * @param serviceName - The property name the service expects.
+     * @param secretName - The name of the stored secret; `{key}` is allowed as for {@link withSecretHeader}.
+     * @returns The builder for chaining.
+     */
+    withSecretValue(serviceName: string, secretName: string): IHttpOperationBuilder;
 
     /**
      * Says where in the response the instance is, or the list that holds it, as a dot separated path such as `items`.
