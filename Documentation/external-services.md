@@ -83,23 +83,48 @@ await eventStore.externalServices.register('CustomersApi', builder => builder
     .http('https://api.example.com')
     .withBearerToken(token)
     .allowWrites()
-    .httpUpsert('PutCustomer', 'PUT', '/customers/{key}')
-    .httpRemove('DeleteCustomer', 'DELETE', '/customers/{key}', operation => operation.withHeader('X-Reason', 'sync').withoutBody())
-    .httpRead('GetCustomer', 'GET', '/customers/{key}'));
+    .httpPutUpsert('PutCustomer', '/customers/{key}')
+    .httpDeleteRemove('DeleteCustomer', '/customers/{key}', operation => operation.withHeader('X-Reason', 'sync').withoutBody())
+    .httpGetRead('GetCustomer', '/customers/{key}'));
 ```
 
-A gRPC operation is a unary method as `package.Service/Method` and the request field that carries the key. An upsert can name the field that carries the read model; without one, the read model is the request message:
+A gRPC operation is a unary method as `package.Service/Method` and the request field that carries the key. An upsert can name the field that carries the read model; without one, the read model is the request message. A gRPC method has no verb to imply whether repeating it is safe, so every gRPC write states it, as `'idempotent'` or `'notIdempotent'`:
 
 ```typescript
 await eventStore.externalServices.register('Customers', builder => builder
     .grpc('https://customers.example.com')
     .allowWrites()
-    .grpcUpsert('Put', 'customers.Customers/Put', 'id', 'customer')
-    .grpcRemove('Delete', 'customers.Customers/Delete', 'id')
+    .grpcUpsert('Put', 'customers.Customers/Put', 'id', 'idempotent', 'customer')
+    .grpcRemove('Delete', 'customers.Customers/Delete', 'id', 'idempotent')
     .grpcRead('Get', 'customers.Customers/Get', 'id'));
 ```
 
+The older `grpcUpsert(name, method, keyField, bodyField?)` and `grpcRemove(name, method, keyField)` without a statement still work, are deprecated, and register the write with its idempotency unstated, which the kernel treats as not idempotent. A body field named exactly `idempotent` or `notIdempotent` cannot be passed through the older overload; state the idempotency to pass it.
+
 Building fails, naming the service and operation, when an HTTP operation is declared on a gRPC service or the reverse, when an HTTP route has no `{key}` or other placeholder, or when a gRPC method is not `package.Service/Method`.
+
+### Idempotent operation, idempotency key and replay policy
+
+Three things are easy to mix up:
+
+- **Idempotent operation** is a property of one write operation, stated by its author: repeating it leaves the same result, so a replay can go through it. An HTTP operation is idempotent by its verb (`GET`, `PUT`, `DELETE`, `HEAD`, `OPTIONS`) or not (`POST`, `PATCH`), as RFC 9110 defines it; `idempotent()` and `notIdempotent()` on the operation override the verb. A gRPC write has no verb, so it has no default and you state it.
+- **Idempotency key** is the mechanism: the stable `Idempotency-Key` header (HTTP) or metadata (gRPC) Chronicle sends with every write, the same value when a write is sent again. Marking an operation idempotent says the service honors the key, or that the write is naturally repeatable; the key alone does not make an operation idempotent.
+- **Replay policy** is the `replay` of the sink. It can only narrow what the operations allow. Not stated (or `'derived'`), the state can be replayed when every write operation the sink uses, including those of `then` services, is idempotent; otherwise the observer is not replayable. `'disallowed'` makes the observer non-replayable. `'allowed'` over a write that is not idempotent is refused when the read model is registered, with a message that names the operation and how to fix it: mark it idempotent if the service honors the key, or declare replay none.
+
+Declare an HTTP operation with the typed method for its verb, which keeps the verb and its default in one decision: `httpPutUpsert`, `httpPostUpsert`, `httpPatchUpsert`, `httpDeleteRemove`, `httpPostRemove`, `httpGetRead` and `httpPostRead`. A read is always safe to repeat and carries no statement. The generic `httpUpsert`, `httpRemove` and `httpRead` with a verb keep working.
+
+```typescript
+await eventStore.externalServices.register('OrdersApi', builder => builder
+    .http('https://orders.example.com')
+    .allowWrites()
+    // A POST is not idempotent by its verb; the service honors the Idempotency-Key header, so say so.
+    .httpPostUpsert('CreateOrder', '/orders/{key}', operation => operation.idempotent())
+    // A DELETE is idempotent by its verb; this service appends to an audit trail, so it is not.
+    .httpDeleteRemove('CancelOrder', '/orders/{key}', operation => operation.notIdempotent())
+    .httpGetRead('GetOrder', '/orders/{key}'));
+```
+
+Existing registrations that state nothing keep working: an operation with no statement is resolved by the kernel from its verb, and a gRPC one as not idempotent. What changes is the default of `replay`: it was `'allowed'`, and is now derived from the operations, so a read model stored through a `POST`, a `PATCH` or an unstated gRPC write is no longer replayable until you state the operation idempotent or `replay: 'disallowed'`. Needs a Chronicle kernel with per-operation idempotency; an earlier kernel ignores the statement and never refuses.
 
 A resource addressed by several values uses a placeholder for each part of the composite key, in the path and in the query string: `/groups/{group}/members/{member}`. An operation can also shape its request and say where the instance is in the response:
 
@@ -107,19 +132,19 @@ A resource addressed by several values uses a placeholder for each part of the c
 await eventStore.externalServices.register('Groups', builder => builder
     .http('https://api.example.com')
     .allowWrites()
-    .httpUpsert('PatchMember', 'PATCH', '/groups/{group}/members/{member}', operation => operation
+    .httpPatchUpsert('PatchMember', '/groups/{group}/members/{member}', operation => operation
         .withPatchBody()
         .renameProperty('display_name', 'DisplayName')
         .omitProperty('Id')
         .withEnvironmentValue('password', 'MEMBER_PASSWORD'))
-    .httpRead('ListMembers', 'GET', '/groups/{group}/members', operation => operation
+    .httpGetRead('ListMembers', '/groups/{group}/members', operation => operation
         .selectFromResponse('items')
         .matchResponse('id', '{member}')));
 ```
 
 `withMergePatchBody()` sends a JSON Merge Patch and `withValue` adds a fixed value. A patch is computed from what differs between the state the service holds and the desired state, over the top level properties. `withEnvironmentValue` names an environment variable of the Chronicle server that the value is read from when the request is built, so a secret is neither stored in the registration nor recorded in an event.
 
-Then name the service and operations on the read model with `@externalServiceSink`. A read model that has it is registered with the `ExternalService` sink. `read` is required; without `remove`, removals are refused; `replay` is `'allowed'` (the default) or `'disallowed'`, which makes the observer non-replayable:
+Then name the service and operations on the read model with `@externalServiceSink`. A read model that has it is registered with the `ExternalService` sink. `read` is required; without `remove`, removals are refused; `replay` is optional and only narrows what the operations allow: not stated (or `'derived'`) it follows the operations, `'disallowed'` makes the observer non-replayable and `'allowed'` is refused over a write that is not idempotent:
 
 ```typescript
 import { externalServiceSink } from '@cratis/chronicle';
@@ -127,8 +152,7 @@ import { externalServiceSink } from '@cratis/chronicle';
 @externalServiceSink('CustomersApi', {
     upsert: 'PutCustomer',
     remove: 'DeleteCustomer',
-    read: 'GetCustomer',
-    replay: 'allowed'
+    read: 'GetCustomer'
 })
 class Customer {
     id = '';
@@ -150,9 +174,9 @@ const client = new ChronicleClient(ChronicleOptions.fromConnectionString(connect
             .http('https://api.example.com')
             .withBearerToken(token)
             .allowWrites()
-            .httpUpsert('PutCustomer', 'PUT', '/customers/{key}')
-            .httpRemove('DeleteCustomer', 'DELETE', '/customers/{key}')
-            .httpRead('GetCustomer', 'GET', '/customers/{key}')
+            .httpPutUpsert('PutCustomer', '/customers/{key}')
+            .httpDeleteRemove('DeleteCustomer', '/customers/{key}')
+            .httpGetRead('GetCustomer', '/customers/{key}')
     }]
 }));
 ```
@@ -203,5 +227,5 @@ The builder passed to `configure` exposes:
 - `withOption(key, value)`
 - `grpc(url)`, `withGrpcDescriptorSet(bytes)`, `withGrpcDescriptorSetFile(path)`, `withGrpcReflection()`
 - `allowWrites()`
-- `httpUpsert(name, method, route, configure?)`, `httpRemove(...)`, `httpRead(...)`; `configure` receives `withHeader(key, value)`, `withoutBody()`, `withPatchBody()`, `withMergePatchBody()`, `renameProperty(serviceName, readModelProperty)`, `omitProperty(readModelProperty)`, `withValue(serviceName, value)`, `withEnvironmentValue(serviceName, variable)`, `selectFromResponse(path)` and `matchResponse(property, valueOrPlaceholder)`
-- `grpcUpsert(name, method, keyField, bodyField?)`, `grpcRemove(name, method, keyField)`, `grpcRead(name, method, keyField)`
+- `httpPutUpsert(name, route, configure?)`, `httpPostUpsert`, `httpPatchUpsert`, `httpDeleteRemove`, `httpPostRemove`, `httpGetRead`, `httpPostRead`, or the generic `httpUpsert(name, method, route, configure?)`, `httpRemove(...)`, `httpRead(...)`; `configure` receives `idempotent()`, `notIdempotent()`, `withHeader(key, value)`, `withoutBody()`, `withPatchBody()`, `withMergePatchBody()`, `renameProperty(serviceName, readModelProperty)`, `omitProperty(readModelProperty)`, `withValue(serviceName, value)`, `withEnvironmentValue(serviceName, variable)`, `selectFromResponse(path)` and `matchResponse(property, valueOrPlaceholder)`
+- `grpcUpsert(name, method, keyField, idempotency, bodyField?)`, `grpcRemove(name, method, keyField, idempotency)` with `idempotency` `'idempotent'` or `'notIdempotent'`, and `grpcRead(name, method, keyField)`; the overloads without `idempotency` are deprecated

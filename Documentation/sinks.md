@@ -58,7 +58,7 @@ The default differs deliberately: .NET implicitly targets the outbox when the ta
 
 ## External service sink
 
-A read model or reducer can be stored in an external HTTP or gRPC service instead of in Chronicle. Declare it with `@externalServiceSink` on the read model type, naming a service registered with `allowWrites()` and its operations. The service is the storage, so `read` is required; omit `remove` to refuse removals; set `replay: 'disallowed'` to make the observer non-replayable.
+A read model or reducer can be stored in an external HTTP or gRPC service instead of in Chronicle. Declare it with `@externalServiceSink` on the read model type, naming a service registered with `allowWrites()` and its operations. The service is the storage, so `read` is required; omit `remove` to refuse removals; `replay` is optional and only narrows what the write operations allow: not stated, the state is replayable when every write operation the sink uses is idempotent; `'disallowed'` makes the observer non-replayable; `'allowed'` over a write that is not idempotent is refused when the read model is registered. Idempotency is declared on each operation, see [idempotent operation, idempotency key and replay policy](./external-services.md#idempotent-operation-idempotency-key-and-replay-policy).
 
 ```typescript
 import { externalServiceSink } from '@cratis/chronicle';
@@ -66,8 +66,7 @@ import { externalServiceSink } from '@cratis/chronicle';
 @externalServiceSink('CustomersApi', {
     upsert: 'PutCustomer',
     remove: 'DeleteCustomer',
-    read: 'GetCustomer',
-    replay: 'allowed'
+    read: 'GetCustomer'
 })
 class Customer {
     id = '';

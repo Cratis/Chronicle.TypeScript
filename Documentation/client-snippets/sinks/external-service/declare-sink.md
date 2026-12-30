@@ -4,8 +4,7 @@ import { externalServiceSink } from '@cratis/chronicle';
 @externalServiceSink('CustomersApi', {
     upsert: 'PutCustomer',
     remove: 'DeleteCustomer',
-    read: 'GetCustomer',
-    replay: 'allowed'
+    read: 'GetCustomer'
 })
 class Customer {
     id = '';
