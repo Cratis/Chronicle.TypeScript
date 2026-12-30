@@ -3,7 +3,7 @@ title: Occurrences
 description: Declare triggers, record and retry occurrences, inspect delivery state, and work with effect receipts from TypeScript.
 ---
 
-See [Occurrences](/chronicle/occurrences/) for what an occurrence is, and [Effect receipts](/chronicle/occurrences/effect-receipts/) for how receipts make effects idempotent. Use `eventStore.occurrences` to record occurrences, read their delivery state and look up and record effect receipts in the namespace the event store is bound to.
+See [Occurrences](/chronicle/occurrences/triggers-and-handlers/) for what an occurrence is, and [Effect receipts](/chronicle/occurrences/effect-receipts/) for how receipts make effects idempotent. Use `eventStore.occurrences` to record occurrences, read their delivery state and look up and record effect receipts in the namespace the event store is bound to.
 
 The TypeScript client registers trigger schemas, records occurrences, and delivers claimed occurrences to discovered handlers. It also records lifecycle occurrences and can commit an effect receipt atomically with an append.
 
